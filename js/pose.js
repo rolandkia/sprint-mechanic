@@ -97,40 +97,67 @@ function shirtColor(ctx, pts, sx, sy, side, cropSize) {
   return { r: R / sum, g: G / sum, v: sum / (3 * n) };
 }
 
-function colorDistance(a, b) {
+/** Écart de teinte entre deux maillots (couleur normalisée, insensible à l'ombre et au soleil). */
+function hueGap(a, b) {
   if (!a || !b) return 0;
-  return 10 * Math.hypot(a.r - b.r, a.g - b.g) + 0.5 * Math.abs(Math.log((a.v + 5) / (b.v + 5)));
+  return Math.hypot(a.r - b.r, a.g - b.g);
 }
+
+// Écarts de teinte mesurés sur une vraie course : même maillot ≤ 0,15 selon l'ombre et la posture,
+// maillot rouge contre maillot vert ≈ 0,3.
+const SHIRT_NEAR = 0.15; // en dessous : sans doute le même maillot
+const SHIRT_FAR = 0.25; // au-dessus : sûrement un autre coureur
+const SHIRT_READY = 15; // lectures nécessaires avant de se fier à la couleur du maillot
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
  * par rapport au décor), de taille et de couleur de maillot semblables.
  */
-function pickPose(poses, pred, track, toRef) {
+function pickPose(poses, pred, track, toRef, why = []) {
   let best = null;
   let bestCost = Infinity;
   const size = track.size;
-  const speed = Math.hypot(track.vel[0], track.vel[1]); // px/image, repère stabilisé
-  const moving = speed > 0.03 * track.sizeRef && track.missed < 30;
+  // Vitesse de course récente (médiane, px/image dans le repère stabilisé) : robuste aux à-coups.
+  const hist = [...track.speedHist].sort((a, b) => a - b);
+  const speed = hist.length ? hist[hist.length >> 1] : 0;
+  // Le filtre ne sert que juste après une détection sûre ; au-delà, on se fie à la position,
+  // à la taille et à la couleur pour retrouver l'athlète (sinon le suivi s'enferme dans ses pertes).
+  const moving = hist.length >= 3 && speed > 0.03 * track.sizeRef && track.missed <= 2;
+  // Maillot : un écart moyen n'écarte un coureur que si un autre maillot correspond mieux ;
+  // un écart franc l'écarte toujours (on préfère perdre l'athlète un instant que suivre quelqu'un d'autre).
+  const shirtKnown = track.colorN >= SHIRT_READY;
+  const someoneMatches = shirtKnown && poses.some((p) => p.color && hueGap(p.color, track.color) <= SHIRT_NEAR);
   for (const p of poses) {
     const d = Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / size;
-    if (d > 0.8 * (1 + track.missed)) continue;
+    if (d > 0.8 * (1 + track.missed)) {
+      why.push('loin');
+      continue;
+    }
     if (moving) {
-      // Un coureur lancé ne s'arrête pas net : une personne immobile (officiel, spectateur)
-      // qu'il croise est écartée ; on continue sur la trajectoire prévue en attendant de le revoir.
+      // Un coureur lancé ne s'arrête pas net : une personne quasi immobile (officiel, spectateur)
+      // qu'il croise est écartée. Seule la vitesse compte, pas sa direction (virages, zoom).
       const ref = toRef(p.center);
       const k = track.missed + 1;
-      const v = [(ref[0] - track.pos[0]) / k, (ref[1] - track.pos[1]) / k];
-      const along = (v[0] * track.vel[0] + v[1] * track.vel[1]) / speed;
-      if (along < 0.35 * speed || along > 3 * speed + 0.05 * track.sizeRef) continue;
+      const v = Math.hypot(ref[0] - track.pos[0], ref[1] - track.pos[1]) / k;
+      if (v < 0.3 * speed) {
+        why.push('immobile');
+        continue;
+      }
     }
-    // La taille change vite au départ (accroupi puis debout) et la couleur lue est bruitée : poids modérés.
-    const cost = d + Math.abs(Math.log(p.size / size)) + 0.6 * Math.min(1.5, colorDistance(p.color, track.color));
+    // Un maillot d'une autre couleur, c'est un autre coureur (quand celui de l'athlète est bien connu).
+    const gap = shirtKnown && p.color ? hueGap(p.color, track.color) : 0;
+    if (gap > SHIRT_FAR || (someoneMatches && gap > SHIRT_NEAR)) {
+      why.push('maillot');
+      continue;
+    }
+    // La taille change vite au départ (accroupi puis debout) : poids modéré.
+    const cost = d + Math.abs(Math.log(p.size / size)) + 6 * hueGap(p.color, track.color);
     if (cost < bestCost) {
       bestCost = cost;
       best = p;
     }
   }
+  if (best && bestCost >= 1.6 * (1 + 0.5 * track.missed)) why.push('ressemblance');
   return bestCost < 1.6 * (1 + 0.5 * track.missed) ? best : null;
 }
 
@@ -145,7 +172,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  * @returns frames [{ i, mediaTime, t (temps réel), pts | null, cam: { S, Ux, Uy, ok } }]
  *          cam : passage des pixels de cette image au repère de la première (p_ref = S·p + U)
  */
-export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, signal, onFrame }) {
+export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, signal, onFrame, debug }) {
   const W = video.videoWidth;
   const H = video.videoHeight;
 
@@ -170,6 +197,7 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
   const track = {
     pos: target ? [target.x, target.y] : [W / 2, H / 2],
     vel: [0, 0],
+    speedHist: [],
     size: target?.size || 0.35 * H,
     color: null,
     colorN: 0,
@@ -209,7 +237,9 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     const toRef = (p) => [S * p[0] + U[0], S * p[1] + U[1]];
 
     // 2. Squelette dans une fenêtre centrée sur la position prévue de l'athlète.
-    const predRef = [track.pos[0] + track.vel[0] * (track.missed + 1), track.pos[1] + track.vel[1] * (track.missed + 1)];
+    // Prédiction : trajectoire prolongée, mais pas indéfiniment pendant une perte (virage, zoom).
+    const ahead = Math.min(track.missed + 1, 8);
+    const predRef = [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
     const pred = toRaw(predRef);
     const sizeRaw = track.size / S;
     const side = Math.min(W, H, Math.max(160, sizeRaw * (2.2 + 0.5 * Math.min(track.missed, 6))));
@@ -224,16 +254,30 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       p.color = shirtColor(cctx, p.pts, sx, sy, side, CROP);
       return p;
     });
-    const pose = pickPose(poses, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef);
+    const why = [];
+    const pose = pickPose(poses, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why);
+    // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
+    debug?.push({
+      t: mediaTime, seen: poses.length, ok: !!pose, why, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed,
+      track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
+      cands: poses.map((p) => ({
+        chosen: p === pose,
+        d: +(Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / sizeRaw).toFixed(2),
+        c: p.color && { r: +p.color.r.toFixed(3), g: +p.color.g.toFixed(3), v: Math.round(p.color.v) },
+        x: Math.round(p.center[0]),
+      })),
+    });
     if (pose) {
       const ref = toRef(pose.center);
       const v = [(ref[0] - track.pos[0]) / (track.missed + 1), (ref[1] - track.pos[1]) / (track.missed + 1)];
       track.vel = frames.length ? [0.6 * track.vel[0] + 0.4 * v[0], 0.6 * track.vel[1] + 0.4 * v[1]] : [0, 0];
+      if (frames.length) track.speedHist = [...track.speedHist, Math.hypot(v[0], v[1])].slice(-10);
       track.pos = ref;
       track.size = frames.length ? 0.6 * track.size + 0.4 * pose.size * S : pose.size * S;
-      if (pose.color) {
-        // Couleur de référence : moyenne des premières images, puis mise à jour lente.
-        const w = track.colorN < 10 ? 1 / (track.colorN + 1) : 0.05;
+      // Couleur de référence : moyenne des premières images, puis mise à jour lente, et seulement avec
+      // des lectures proches (un échange de coureur ne doit pas pouvoir la faire dériver).
+      if (pose.color && (track.colorN < SHIRT_READY || hueGap(pose.color, track.color) < 0.12)) {
+        const w = track.colorN < SHIRT_READY ? 1 / (track.colorN + 1) : 0.04;
         track.color = track.color
           ? { r: (1 - w) * track.color.r + w * pose.color.r, g: (1 - w) * track.color.g + w * pose.color.g, v: (1 - w) * track.color.v + w * pose.color.v }
           : pose.color;

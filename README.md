@@ -73,8 +73,8 @@ flowchart LR
 5. **Les distances** viennent soit des plots au sol (une homographie convertit les pixels en mètres sur la piste),
    soit des temps de passage, complétés par la taille de l'athlète.
 
-Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs), ainsi que les
-silhouettes de taille ou de couleur de maillot trop différentes.
+Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs) et s'appuie sur la
+couleur du maillot, apprise au départ, pour ne pas confondre l'athlète avec un coureur voisin.
 
 ## Technologies
 
@@ -90,7 +90,7 @@ silhouettes de taille ou de couleur de maillot trop différentes.
 
 ## Précision
 
-Le moteur est testé sur **9 courses simulées** (`npm test`), avec un squelette volontairement bruité :
+Le moteur est testé sur **10 courses simulées** (`npm test`), avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face.
 
@@ -101,9 +101,10 @@ l'athlète, temps de passage, vue de face.
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | exacte par tronçon si les passages le sont |
 | Temps de contact | ±13 à 22 ms | ±25 ms et plus sous 100 i/s |
 
-Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique et zoom. L'athlète est suivi
-sur environ 70 % des images, 75 appuis sont détectés sur les quelque 97 de la course, et vitesse et longueur
-moyennes sont calées sur les temps de passage.
+Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom et quatre coureurs.
+L'athlète est suivi sur 82 % des images sans être confondu avec ses voisins, 86 appuis sont détectés,
+et la course ressort à environ 99 pas de 2,0 m à 4,3 pas par seconde (4,4 dans le virage, 3,7 dans la dernière
+ligne droite), calés sur les temps de passage.
 
 > Ces chiffres viennent de simulations et d'un premier essai : ils n'ont pas encore été comparés à un chronométrage
 > de référence (cellules, Freelap).
@@ -116,6 +117,7 @@ vue de face peu fiable pour les appuis lointains ; 3 000 images au maximum par a
 - **De côté** de préférence ; suivre le coureur et zoomer est accepté.
 - **60 i/s minimum**, ralenti 120 ou 240 i/s pour des temps de contact précis.
 - Le coureur **assez grand** à l'image, le moins souvent caché.
+- Pas besoin d'être seul : un **maillot d'une couleur différente** des coureurs voisins aide beaucoup le suivi.
 - **Au moins deux temps de passage** connus : le départ et l'arrivée suffisent.
 - Le **fichier d'origine** (AirDrop, câble, Drive) plutôt que WhatsApp, qui dégrade la vidéo.
 

@@ -519,18 +519,62 @@ export function analyzeRun(frames, opts = {}) {
     const last = passages[passages.length - 1];
     const real = Math.abs(last.d - first.d);
     const measured = Math.abs(interpAt(hipX, t, last.t) - interpAt(hipX, t, first.t));
+    // Vue de côté : les passages corrigent l'échelle estimée d'après la taille de l'athlète…
+    // … à condition que les pas ainsi mesurés soient cohérents entre eux. Sur une longue course filmée
+    // en panoramique avec zoom et virage, la mesure pas à pas dérive : on se rabat alors sur la vitesse.
+    let k = NaN;
     if (!frontal && finite(measured) && measured > 0.3 * real) {
-      // Vue de côté : les passages corrigent l'échelle estimée d'après la taille de l'athlète.
-      scaleCorrection = real / measured;
+      k = real / measured;
+      const lens = steps.map((st) => st.length * k).filter(finite);
+      const med = median(lens);
+      const coherent = lens.length ? lens.filter((l) => l > 0.6 * med && l < 1.6 * med).length / lens.length : 0;
+      if (!(coherent >= 0.75 && med > 0.5 && med < 3.3)) k = NaN;
+    }
+    if (finite(k)) {
+      scaleCorrection = k;
       for (const c of moving) c.X *= scaleCorrection;
       for (const st of steps) st.length *= scaleCorrection;
       for (let i = 0; i < n; i++) hipX[i] *= scaleCorrection;
     } else {
-      // Vue de face : longueur moyenne des pas du tronçon = vitesse du tronçon × durée médiane d'un pas
-      // (la durée de chaque pas, mesurée de face, est trop bruitée pour donner une longueur pas à pas).
+      // Vue de face, ou mesure pas à pas incohérente : longueur moyenne des pas du tronçon =
+      // vitesse du tronçon × durée médiane d'un pas (robuste quel que soit l'angle de vue).
       const segOf = (st) =>
         splits.find((sp) => st.t >= sp.t0 && st.t <= sp.t1) || (st.t < splits[0].t0 ? splits[0] : splits[splits.length - 1]);
-      for (const sp of splits) sp.stepTime = median(steps.filter((st) => segOf(st) === sp).map((st) => st.time));
+      // Durée typique d'un pas dans le tronçon, par comptage : temps entre le premier et le dernier appui
+      // divisé par le nombre de pas, les pas manqués étant déduits de la durée des trous. Insensible à
+      // l'alternance gauche / droite des erreurs de mesure comme aux appuis perdus pendant le suivi.
+      const mid = (c) => (c.tdKnown && c.toKnown ? (c.td + c.to) / 2 : c.td);
+      for (const sp of splits) {
+        const cs = moving.filter((c) => mid(c) >= sp.t0 && mid(c) <= sp.t1);
+        const gaps = [];
+        for (let i = 1; i < cs.length; i++) gaps.push(mid(cs[i]) - mid(cs[i - 1]));
+        const g0 = median(gaps);
+        const pairs = [];
+        for (let i = 0; i + 1 < gaps.length; i++) {
+          if (gaps[i] < 1.6 * g0 && gaps[i + 1] < 1.6 * g0) pairs.push((gaps[i] + gaps[i + 1]) / 2);
+        }
+        const unit = pairs.length >= 3 ? median(pairs) : g0;
+        // Numéro de pas de chaque appui (un trou de 2 pas compte 2), puis pente de la droite
+        // instant = f(numéro) : tous les appuis comptent, les erreurs aux extrémités se lissent.
+        const idx = [0];
+        // (Un appui détecté beaucoup trop tôt après le précédent est un doublon : il ne compte pas.)
+        for (const g of gaps) idx.push(idx[idx.length - 1] + Math.round(g / unit));
+        const ts = cs.map(mid);
+        const nI = idx.length;
+        if (nI >= 3) {
+          const mi = idx.reduce((a, b) => a + b, 0) / nI;
+          const mt = ts.reduce((a, b) => a + b, 0) / nI;
+          let num = 0;
+          let den = 0;
+          for (let i = 0; i < nI; i++) {
+            num += (idx[i] - mi) * (ts[i] - mt);
+            den += (idx[i] - mi) ** 2;
+          }
+          sp.stepTime = den > 0 ? num / den : NaN;
+        } else {
+          sp.stepTime = NaN;
+        }
+      }
       for (const st of steps) {
         const sp = segOf(st);
         st.length = sp.speed * (finite(sp.stepTime) ? sp.stepTime : st.time);
@@ -576,6 +620,11 @@ export function analyzeRun(frames, opts = {}) {
   // Longueurs estimées d'après les passages : vitesses = celles des tronçons (moyenne pondérée par le temps,
   // max = tronçon le plus rapide, seulement s'il y a plusieurs tronçons).
   const estimated = !!splits && steps.some((st) => st.estimated);
+  // Durée typique d'un pas sur l'ensemble des tronçons (moyenne pondérée par le temps de chaque tronçon).
+  const timed = estimated ? splits.filter((sp) => finite(sp.stepTime)) : [];
+  const splitStepTime = timed.length
+    ? timed.reduce((a, sp) => a + sp.time, 0) / timed.reduce((a, sp) => a + sp.time / sp.stepTime, 0)
+    : NaN;
   if (estimated) vmax = splits.length > 1 ? Math.max(...splits.map((sp) => sp.speed)) : NaN;
 
   const sumLen = measuredSteps.reduce((s, x) => s + x.length, 0);
@@ -591,9 +640,9 @@ export function analyzeRun(frames, opts = {}) {
     contacts: moving.length,
     validSteps: valid.length,
     stepLength: measuredSteps.length ? sumLen / measuredSteps.length : NaN,
-    // (Avec les temps de passage, durée médiane : cohérente avec la longueur estimée des pas.)
-    stepTime: estimated ? median(valid.map((x) => x.time)) : valid.length ? sumTime / valid.length : NaN,
-    frequency: estimated ? 1 / median(valid.map((x) => x.time)) : valid.length ? valid.length / sumTime : NaN,
+    // (Avec les temps de passage : durée typique des tronçons, la même que pour la longueur des pas.)
+    stepTime: estimated ? splitStepTime : valid.length ? sumTime / valid.length : NaN,
+    frequency: estimated ? 1 / splitStepTime : valid.length ? valid.length / sumTime : NaN,
     speed: estimated
       ? splits.reduce((a, sp) => a + Math.abs(sp.to - sp.from), 0) / splits.reduce((a, sp) => a + sp.time, 0)
       : sumLenTime

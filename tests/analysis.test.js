@@ -193,3 +193,24 @@ test('vue de face : longueurs seulement avec des temps de passage', () => {
   const e = evaluate(avec, sim.truth, [41, 53]);
   assert.ok(e.errLongueur_m < 0.15, `longueur ${e.errLongueur_m}`);
 });
+
+test('temps de passage : mesure pas à pas incohérente → repli sur la vitesse du tronçon', () => {
+  // Caméra qui suit l'athlète, mais échelle d'après la taille brouillée : les genoux sont décalés par
+  // vagues, la longueur apparente des jambes varie du simple au double. Les appuis restent visibles,
+  // mais les longueurs pas à pas deviennent incohérentes : le moteur doit se rabattre sur vitesse × durée.
+  const sim = simulateRun({ fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, seed: 23 });
+  const frames = stabilizeFrames(sim.frames).map((f) => {
+    if (!f.pts) return f;
+    const pts = Float32Array.from(f.pts);
+    const dx = 110 * Math.max(0, Math.sin((2 * Math.PI * f.t) / 1.1));
+    for (const knee of [25, 26]) pts[knee * 3] += dx;
+    return { ...f, pts };
+  });
+  const passages = [30, 50].map((d) => ({ t: sim.passageAt(d), d }));
+  const r = analyzeRun(frames, { H: null, athleteHeight: 0.86 / 0.49, passages });
+  assert.ok(r.ok, r.error);
+  assert.ok(r.summary.estimated, 'les longueurs doivent venir de la vitesse du tronçon');
+  const e = evaluate(r, sim.truth, [30, 50]);
+  assert.ok(Math.abs(e.biaisLongueur_m) < 0.15, `biais ${e.biaisLongueur_m}`);
+  assert.ok(r.summary.validSteps >= 8, `pas valides ${r.summary.validSteps}`);
+});
