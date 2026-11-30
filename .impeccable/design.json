@@ -1,0 +1,664 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T15:18:00Z",
+  "title": "Design System: Sprint Vidéo",
+  "extensions": {
+    "colorMeta": {
+      "ground-sand": {
+        "role": "neutral",
+        "displayName": "Sable",
+        "canonical": "#f6f1ea",
+        "tonalRamp": [
+          "#30281d",
+          "#52432d",
+          "#775e3b",
+          "#a68049",
+          "#bd9f75",
+          "#cfbea6",
+          "#e2dacf",
+          "#f5f3f0"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Blanc carte",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#787878",
+          "#999999",
+          "#bababa",
+          "#d9d9d9",
+          "#f2f2f2"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Filet",
+        "canonical": "#ece3d6",
+        "tonalRamp": [
+          "#2f281e",
+          "#51432f",
+          "#755e3e",
+          "#a2804d",
+          "#ba9f78",
+          "#cdbea7",
+          "#e1dad0",
+          "#f5f3f0"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Filet appuyé",
+        "canonical": "#dccfbd",
+        "tonalRamp": [
+          "#2d271f",
+          "#4e4232",
+          "#705d42",
+          "#9b7e54",
+          "#b59d7d",
+          "#cabdaa",
+          "#e0dad2",
+          "#f4f3f0"
+        ]
+      },
+      "field-cream": {
+        "role": "neutral",
+        "displayName": "Crème champ",
+        "canonical": "#fbf8f3",
+        "tonalRamp": [
+          "#32291a",
+          "#574629",
+          "#7f6334",
+          "#b2863e",
+          "#c6a46c",
+          "#d4c1a0",
+          "#e5dccd",
+          "#f5f3ef"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#1f1b16",
+        "tonalRamp": [
+          "#2a2722",
+          "#484138",
+          "#665b4d",
+          "#8c7a64",
+          "#a89b8a",
+          "#c3bbb1",
+          "#ddd9d5",
+          "#f3f2f1"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Encre 2",
+        "canonical": "#6f655a",
+        "tonalRamp": [
+          "#292624",
+          "#45403b",
+          "#615a51",
+          "#84786c",
+          "#a29990",
+          "#c0bab5",
+          "#dbd9d6",
+          "#f3f2f2"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Encre 3",
+        "canonical": "#b3a796",
+        "tonalRamp": [
+          "#2a2722",
+          "#474138",
+          "#655b4d",
+          "#8a7b65",
+          "#a89c8a",
+          "#c2bcb2",
+          "#ddd9d5",
+          "#f3f2f1"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Texte discret",
+        "canonical": "#7a6f63",
+        "tonalRamp": [
+          "#292624",
+          "#45403b",
+          "#615a51",
+          "#84786c",
+          "#a29990",
+          "#c0bab5",
+          "#dbd9d6",
+          "#f3f2f2"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Orange piste",
+        "canonical": "#d4420c",
+        "tonalRamp": [
+          "#3b1d11",
+          "#692d16",
+          "#9c3b17",
+          "#df4810",
+          "#ea7448",
+          "#e8a58c",
+          "#eecfc4",
+          "#f8f0ed"
+        ]
+      },
+      "action-press": {
+        "role": "primary",
+        "displayName": "Orange appuyé",
+        "canonical": "#bd3a0a",
+        "tonalRamp": [
+          "#3b1c11",
+          "#692c16",
+          "#9c3a16",
+          "#e04810",
+          "#eb7347",
+          "#e8a58c",
+          "#eecfc4",
+          "#f8f0ec"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Orange texte",
+        "canonical": "#b53c0b",
+        "tonalRamp": [
+          "#3b1d11",
+          "#692e17",
+          "#9b3d17",
+          "#de4c11",
+          "#e97749",
+          "#e8a78d",
+          "#eed0c4",
+          "#f8f0ed"
+        ]
+      },
+      "action-wash": {
+        "role": "primary",
+        "displayName": "Voile orange",
+        "canonical": "#fdeadf",
+        "tonalRamp": [
+          "#3b2111",
+          "#693517",
+          "#9b4817",
+          "#de5d12",
+          "#e98449",
+          "#e8ae8d",
+          "#eed3c4",
+          "#f8f1ed"
+        ]
+      },
+      "disabled-fill": {
+        "role": "neutral",
+        "displayName": "Fond indisponible",
+        "canonical": "#ebe3d8",
+        "tonalRamp": [
+          "#2e271f",
+          "#4f4231",
+          "#715d41",
+          "#9d7e53",
+          "#b69e7c",
+          "#cbbdaa",
+          "#e0dad1",
+          "#f4f3f0"
+        ]
+      },
+      "disabled-text": {
+        "role": "neutral",
+        "displayName": "Texte indisponible",
+        "canonical": "#8f8476",
+        "tonalRamp": [
+          "#292724",
+          "#44403b",
+          "#615a52",
+          "#83796c",
+          "#a29a90",
+          "#bfbbb5",
+          "#dbd9d6",
+          "#f3f2f2"
+        ]
+      },
+      "good": {
+        "role": "secondary",
+        "displayName": "Vert réussi",
+        "canonical": "#11805a",
+        "tonalRamp": [
+          "#14382c",
+          "#1c634b",
+          "#20926b",
+          "#1fd194",
+          "#54deaf",
+          "#93e2c7",
+          "#c7ebde",
+          "#edf7f4"
+        ]
+      },
+      "good-wash": {
+        "role": "secondary",
+        "displayName": "Voile vert",
+        "canonical": "#e3f4ec",
+        "tonalRamp": [
+          "#1c3127",
+          "#2c5441",
+          "#397a5b",
+          "#45aa7b",
+          "#71c19b",
+          "#a4d1bb",
+          "#cee3d9",
+          "#eff5f2"
+        ]
+      },
+      "warn": {
+        "role": "secondary",
+        "displayName": "Ambre note",
+        "canonical": "#a86a00",
+        "tonalRamp": [
+          "#3e2c0f",
+          "#6e4c12",
+          "#a46d0f",
+          "#ec9604",
+          "#f4b13e",
+          "#eec887",
+          "#f0dfc1",
+          "#f9f4ec"
+        ]
+      },
+      "warn-wash": {
+        "role": "secondary",
+        "displayName": "Voile ambre",
+        "canonical": "#fff3d9",
+        "tonalRamp": [
+          "#3e2f0f",
+          "#6e5112",
+          "#a4750f",
+          "#eca304",
+          "#f4ba3e",
+          "#eecd87",
+          "#f0e1c1",
+          "#f9f5ec"
+        ]
+      },
+      "warn-text": {
+        "role": "secondary",
+        "displayName": "Brun note",
+        "canonical": "#4d3a12",
+        "tonalRamp": [
+          "#352b18",
+          "#5c4a23",
+          "#886a2b",
+          "#c09130",
+          "#d1ad61",
+          "#dac69a",
+          "#e7deca",
+          "#f6f4ee"
+        ]
+      },
+      "critical-wash": {
+        "role": "secondary",
+        "displayName": "Voile erreur",
+        "canonical": "#fdecec",
+        "tonalRamp": [
+          "#391313",
+          "#651a1a",
+          "#961d1d",
+          "#d61a1a",
+          "#e25050",
+          "#e49191",
+          "#ecc6c6",
+          "#f7eded"
+        ]
+      },
+      "critical-text": {
+        "role": "secondary",
+        "displayName": "Rouge sombre",
+        "canonical": "#7a1d1d",
+        "tonalRamp": [
+          "#351818",
+          "#5c2323",
+          "#872b2b",
+          "#bf3030",
+          "#d16161",
+          "#da9a9a",
+          "#e7caca",
+          "#f6eeee"
+        ]
+      },
+      "stage": {
+        "role": "neutral",
+        "displayName": "Scène vidéo",
+        "canonical": "#1f1b16",
+        "tonalRamp": [
+          "#2a2722",
+          "#484138",
+          "#665b4d",
+          "#8c7a64",
+          "#a89b8a",
+          "#c3bbb1",
+          "#ddd9d5",
+          "#f3f2f1"
+        ]
+      },
+      "series-left": {
+        "role": "tertiary",
+        "displayName": "Bleu pied gauche",
+        "canonical": "#2a78d6",
+        "tonalRamp": [
+          "#162536",
+          "#203d5f",
+          "#27558c",
+          "#2971c6",
+          "#5c93d6",
+          "#97b7dd",
+          "#c9d7e9",
+          "#eef2f7"
+        ]
+      },
+      "series-right": {
+        "role": "tertiary",
+        "displayName": "Vert d'eau pied droit",
+        "canonical": "#1baf7a",
+        "tonalRamp": [
+          "#15372b",
+          "#1e6249",
+          "#239069",
+          "#23cd90",
+          "#56dcac",
+          "#94e0c5",
+          "#c8eade",
+          "#eef7f4"
+        ]
+      },
+      "viz-context": {
+        "role": "tertiary",
+        "displayName": "Gris contexte",
+        "canonical": "#b3a796",
+        "tonalRamp": [
+          "#2a2722",
+          "#474138",
+          "#655b4d",
+          "#8a7b65",
+          "#a89c8a",
+          "#c2bcb2",
+          "#ddd9d5",
+          "#f3f2f1"
+        ]
+      },
+      "viz-grid": {
+        "role": "tertiary",
+        "displayName": "Grille",
+        "canonical": "#f0e9df",
+        "tonalRamp": [
+          "#2f281e",
+          "#50432f",
+          "#745e3e",
+          "#a27f4e",
+          "#ba9f78",
+          "#cdbda8",
+          "#e1dad0",
+          "#f5f3f0"
+        ]
+      },
+      "viz-axis": {
+        "role": "tertiary",
+        "displayName": "Axe",
+        "canonical": "#dccfbd",
+        "tonalRamp": [
+          "#2d271f",
+          "#4e4232",
+          "#705d42",
+          "#9b7e54",
+          "#b59d7d",
+          "#cabdaa",
+          "#e0dad2",
+          "#f4f3f0"
+        ]
+      },
+      "calib-yellow": {
+        "role": "tertiary",
+        "displayName": "Jaune repère",
+        "canonical": "#ffd34d",
+        "tonalRamp": [
+          "#3e320f",
+          "#6e5712",
+          "#a47f0f",
+          "#ecb204",
+          "#f4c73e",
+          "#eed487",
+          "#f0e5c1",
+          "#f9f6ec"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "La mesure vedette des résultats (le temps)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titres de vue."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titres d'étape et de carte."
+      },
+      "number": {
+        "displayName": "Number",
+        "purpose": "Valeurs des mesures, unité plus petite à côté."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texte courant, aides en encre 2."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Libellés de bouton (18 px sur le principal)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Libellés de champ, puces, liens-boutons."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "En-têtes de tableau, libellés de la barre d'onglets."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(31, 27, 22, 0.05), 0 10px 28px -18px rgba(31, 27, 22, 0.28)",
+        "purpose": "Toutes les cartes et l'état vide."
+      },
+      {
+        "name": "lift",
+        "value": "0 2px 4px rgba(31, 27, 22, 0.08), 0 16px 32px -12px rgba(31, 27, 22, 0.32)",
+        "purpose": "Barre au pouce et carte de progression fixées en bas."
+      },
+      {
+        "name": "action-glow",
+        "value": "0 6px 16px -8px rgba(212, 66, 12, 0.7)",
+        "purpose": "Lueur sous le bouton principal ; retirée quand il est indisponible."
+      },
+      {
+        "name": "segment-selected",
+        "value": "0 1px 3px rgba(31, 27, 22, 0.12)",
+        "purpose": "Pastille blanche du segment choisi."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px rgba(212, 66, 12, 0.45)",
+        "purpose": "Anneau de focus clavier (implémenté en outline 3 px, décalage 2 px)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "spring",
+        "value": "cubic-bezier(0.34, 1.4, 0.5, 1)",
+        "purpose": "Retour d'appui des boutons (400 ms), tuiles d'onglet, coche d'étape."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Fondu de vue (opacité seule, 350 ms), montée des mesures (600 ms, échelon 50 ms), chevron de détails."
+      },
+      {
+        "name": "press",
+        "value": "80ms",
+        "purpose": "Durée de l'enfoncement : scale(0.97) boutons, 0.92 boutons ronds, 0.9 tuiles."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Toutes animations et transitions sous prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "max-width: 380px"
+      },
+      {
+        "name": "desktop",
+        "value": "min-width: 960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "L'action orange, en pilule de 56 px ; la seule surface remplie d'orange.",
+      "html": "<button class=\"ds-btn-primary\">Lancer l'analyse</button> <button class=\"ds-btn-primary\" disabled>Lancer l'analyse</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; min-height:56px; padding:0 20px; border:1.5px solid transparent; border-radius:999px; background:#d4420c; color:#fff; font:800 18px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; box-shadow:0 6px 16px -8px rgba(212,66,12,0.7); transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), background .15s; } .ds-btn-primary:hover:not(:disabled) { background:#bd3a0a; } .ds-btn-primary:active:not(:disabled) { transform:scale(0.97); transition-duration:.08s; } .ds-btn-primary:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-btn-primary:disabled { background:#ebe3d8; color:#8f8476; box-shadow:none; cursor:not-allowed; }"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Pilule blanche à filet ; enfoncé, il prend le voile orange.",
+      "html": "<button class=\"ds-btn-secondary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v11M7 10l5 5 5-5M5 19h14\"/></svg> Exporter en CSV</button> <button class=\"ds-btn-secondary\" aria-pressed=\"true\">Passage ici</button>",
+      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:0 20px; border:1.5px solid #dccfbd; border-radius:999px; background:#fff; color:#1f1b16; font:800 16px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), border-color .15s; } .ds-btn-secondary:hover { border-color:#b3a796; } .ds-btn-secondary:active { transform:scale(0.97); transition-duration:.08s; } .ds-btn-secondary:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-btn-secondary[aria-pressed=\"true\"] { background:#fdeadf; border-color:#d4420c; color:#b53c0b; }"
+    },
+    {
+      "name": "Puces et segment",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "Choix en pilule : sélectionné = voile orange et texte orange ; segment = pastille blanche sur piste sable.",
+      "html": "<div class=\"ds-chips\"><label class=\"ds-chip\"><input type=\"checkbox\" checked><span>Squelette</span></label><label class=\"ds-chip\"><input type=\"checkbox\"><span>Repères</span></label></div><div class=\"ds-seg\"><label><input type=\"radio\" name=\"ds-m\" checked><span>Caméra libre</span></label><label><input type=\"radio\" name=\"ds-m\"><span>Caméra fixe</span></label></div>",
+      "css": ".ds-chips { display:flex; gap:8px; margin-bottom:12px; } .ds-chip input, .ds-seg input { position:absolute; opacity:0; } .ds-chip span { display:inline-flex; align-items:center; height:36px; padding:0 14px; border-radius:999px; border:1.5px solid #dccfbd; color:#6f655a; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:background .15s, color .15s; } .ds-chip input:checked + span { background:#fdeadf; border-color:transparent; color:#b53c0b; } .ds-chip input:focus-visible + span { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-seg { display:flex; padding:4px; border-radius:999px; background:#f6f1ea; max-width:360px; } .ds-seg label { flex:1; cursor:pointer; } .ds-seg span { display:flex; align-items:center; justify-content:center; height:40px; border-radius:999px; font:700 15px Nunito, ui-rounded, system-ui, sans-serif; color:#6f655a; transition:background .2s, color .2s; } .ds-seg input:checked + span { background:#fff; color:#b53c0b; box-shadow:0 1px 3px rgba(31,27,22,0.12); }"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Champ crème de 48 px, chiffres tabulaires en 700 ; focus = bord orange, fond blanc.",
+      "html": "<label class=\"ds-field\"><span>Ta taille (m)</span><input type=\"text\" value=\"1,75\"></label>",
+      "css": ".ds-field { display:block; max-width:320px; } .ds-field span { display:block; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; color:#6f655a; margin-bottom:6px; } .ds-field input { width:100%; height:48px; padding:0 14px; border:1.5px solid #dccfbd; border-radius:14px; background:#fbf8f3; color:#1f1b16; font:700 16px Nunito, ui-rounded, system-ui, sans-serif; font-variant-numeric:tabular-nums; transition:border-color .15s, background-color .15s; } .ds-field input:hover { border-color:#b3a796; } .ds-field input:focus { border-color:#d4420c; background:#fff; outline:none; }"
+    },
+    {
+      "name": "Carte d'étape",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Carte blanche 24 px sur sable, pastille numérotée qui devient une coche verte quand l'étape est faite.",
+      "html": "<div class=\"ds-ground\"><section class=\"ds-card\"><header class=\"ds-step\"><span class=\"ds-mark\">3</span><h2>Les distances</h2></header><p>Avec au moins deux passages, vitesse et longueur de pas sont calées dessus.</p></section><section class=\"ds-card\"><header class=\"ds-step\"><span class=\"ds-mark ds-done\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></span><h2>Ta vidéo</h2></header></section></div>",
+      "css": ".ds-ground { background:#f6f1ea; padding:16px; display:grid; gap:12px; } .ds-card { background:#fff; border:1px solid #ece3d6; border-radius:24px; box-shadow:0 1px 2px rgba(31,27,22,0.05), 0 10px 28px -18px rgba(31,27,22,0.28); padding:20px; font:500 16px/1.5 Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; } .ds-card p { margin:0; color:#6f655a; font-size:15px; } .ds-step { display:flex; align-items:center; gap:12px; margin-bottom:14px; } .ds-step h2 { margin:0; font:800 19px/1.2 Nunito, ui-rounded, system-ui, sans-serif; letter-spacing:-0.01em; } .ds-mark { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#1f1b16; color:#fff; font:800 15px/1 Nunito, ui-rounded, system-ui, sans-serif; transition:background .3s; } .ds-mark svg { width:18px; height:18px; } .ds-mark.ds-done { background:#11805a; }"
+    },
+    {
+      "name": "Barre d'onglets",
+      "kind": "nav",
+      "refersTo": "tabbar-tile-active",
+      "description": "Trois onglets en bas, icônes dans des tuiles arrondies ; l'actif passe en voile orange.",
+      "html": "<nav class=\"ds-tabbar\"><button class=\"ds-tab\" aria-current=\"page\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"3\"/><path d=\"m16 10.5 5-3v9l-5-3\"/></svg></span>Vidéo</button><button class=\"ds-tab\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20V10M10 20V4M16 20v-7M21 20H3\"/></svg></span>Résultats</button><button class=\"ds-tab\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z\"/></svg></span>Conseils</button></nav>",
+      "css": ".ds-tabbar { display:grid; grid-template-columns:repeat(3,1fr); height:64px; background:#fff; border-top:1px solid #ece3d6; max-width:390px; } .ds-tab { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:0; background:none; color:#6f655a; font:700 13px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:color .15s; } .ds-tile { display:grid; place-items:center; width:44px; height:30px; border-radius:10px; background:#f6f1ea; transition:background .2s, transform .4s cubic-bezier(0.34,1.4,0.5,1); } .ds-tile svg { width:22px; height:22px; } .ds-tab:hover { color:#1f1b16; } .ds-tab:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:-3px; } .ds-tab[aria-current=\"page\"] { color:#b53c0b; } .ds-tab[aria-current=\"page\"] .ds-tile { background:#fdeadf; } .ds-tab:active .ds-tile { transform:scale(0.9); }"
+    },
+    {
+      "name": "Barre au pouce",
+      "kind": "custom",
+      "refersTo": "button-primary",
+      "description": "Signature : action pleine largeur fixée au-dessus des onglets ; lancer → progression → voir mes résultats → relancer.",
+      "html": "<div class=\"ds-runbar\"><button class=\"ds-run\">Lancer l'analyse</button><div class=\"ds-progress\"><div class=\"ds-ptext\"><span>Analyse : 42 %</span><button class=\"ds-link\">Annuler</button></div><div class=\"ds-track\"><span style=\"width:42%\"></span></div></div></div>",
+      "css": ".ds-runbar { background:linear-gradient(to bottom, rgba(246,241,234,0), #f6f1ea 22px); padding:22px 12px 10px; display:grid; gap:12px; max-width:390px; } .ds-run { min-height:56px; width:100%; border:0; border-radius:999px; background:#d4420c; color:#fff; font:800 18px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; box-shadow:0 2px 4px rgba(31,27,22,0.08), 0 16px 32px -12px rgba(31,27,22,0.32); transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), background .15s; } .ds-run:hover { background:#bd3a0a; } .ds-run:active { transform:scale(0.97); transition-duration:.08s; } .ds-run:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-progress { padding:14px 18px 16px; border-radius:22px; background:#fff; border:1px solid #ece3d6; box-shadow:0 2px 4px rgba(31,27,22,0.08), 0 16px 32px -12px rgba(31,27,22,0.32); } .ds-ptext { display:flex; justify-content:space-between; font:700 15px Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; margin-bottom:8px; font-variant-numeric:tabular-nums; } .ds-link { border:0; background:none; padding:0; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; color:#b53c0b; text-decoration:underline; text-underline-offset:3px; cursor:pointer; } .ds-track { height:8px; border-radius:4px; background:#f6f1ea; overflow:hidden; } .ds-track span { display:block; height:100%; background:#d4420c; border-radius:4px; }"
+    },
+    {
+      "name": "Mesures et note",
+      "kind": "custom",
+      "refersTo": "note",
+      "description": "Gros chiffres tabulaires avec unité grise, et note de prudence ambre à tuile d'alerte blanche.",
+      "html": "<div class=\"ds-measures\"><div class=\"ds-measure ds-head\"><span><b>Temps</b><small>sur 25 m</small></span><span class=\"ds-val\">3,39<i>s</i></span></div><div class=\"ds-measure\"><span><b>Vitesse moyenne</b><small>entre les temps de passage</small></span><span class=\"ds-val\">7,37<i>m/s</i></span></div></div><div class=\"ds-note\"><span class=\"ds-ntile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4 2.5 20h19L12 4Z\"/><path d=\"M12 10v4M12 17v.01\"/></svg></span><span>Temps de contact approximatifs sous 100 images/s.</span></div>",
+      "css": ".ds-measures { border-top:1px solid #ece3d6; max-width:360px; font-family:Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; font-variant-numeric:tabular-nums; } .ds-measure { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #ece3d6; animation:ds-rise .6s cubic-bezier(0.16,1,0.3,1) both; } .ds-measure:nth-child(2) { animation-delay:50ms; } .ds-measure b { display:block; font-weight:700; font-size:16px; } .ds-measure small { display:block; font-size:14px; font-weight:600; color:#6f655a; } .ds-val { font-size:28px; font-weight:800; letter-spacing:-0.02em; white-space:nowrap; } .ds-head .ds-val { font-size:46px; line-height:1; } .ds-val i { font-style:normal; font-size:16px; font-weight:700; color:#6f655a; margin-left:3px; letter-spacing:0; } @keyframes ds-rise { from { opacity:0; transform:translateY(8px); } } .ds-note { display:flex; gap:12px; align-items:flex-start; margin-top:16px; max-width:360px; padding:10px 14px 12px 10px; border-radius:18px; background:#fff3d9; color:#4d3a12; font:600 15px Nunito, ui-rounded, system-ui, sans-serif; } .ds-ntile { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:9px; background:#fff; color:#a86a00; } .ds-ntile svg { width:18px; height:18px; } .ds-note span:last-child { padding-top:4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "L'appli au pouce",
+    "overview": "Sprint Vidéo est une application de poche : une seule colonne de cartes blanches douces posées sur un fond sable chaud, où un seul orange veut toujours dire « touche ici ». La scène physique est l'athlète au bord de la piste, téléphone dans une main, en plein soleil ou sous les projecteurs ; le système est donc clair uniquement (`color-scheme: light`), à fort contraste, avec de gros chiffres et des cibles tactiles d'au moins 44 px.\n\nLa densité est celle d'une appli grand public : une idée par carte, des étapes numérotées qui se cochent, une barre d'action fixe au-dessus de la barre d'onglets. Le caractère vient de la police arrondie (Nunito en 800 pour tout ce qui compte), des rayons généreux, des icônes posées dans de petites tuiles arrondies et d'un retour d'appui en ressort. Les données parlent en bleu (pied gauche) et vert d'eau (pied droit), jamais en orange.\n\nRejeté explicitement par la direction : l'outil de bureau à deux panneaux avec scène noire, et le tableau de bord sportif noir à néon.",
+    "keyCharacteristics": [
+      "Clair uniquement, fond sable chaud, cartes blanches à 24 px de rayon, filet chaud et ombre douce.",
+      "Un seul orange d'action, réservé à ce qui se touche ; indisponible = couleur retirée.",
+      "Nunito 500/600/700/800, chiffres tabulaires partout, très gros chiffres pour les mesures.",
+      "Barre au pouce persistante (signature) au-dessus d'une barre de 3 onglets à tuiles.",
+      "Mouvement : ressort à l'appui, fondu en opacité seule entre vues, montée échelonnée des mesures."
+    ],
+    "rules": [
+      {
+        "name": "The Touche-ici Rule",
+        "body": "L'orange n'apparaît que sur ce qui se touche : bouton principal, onglet actif, choix sélectionné, lien, champ en focus, progression de l'action lancée. Jamais sur une donnée, un titre ou une décoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Couleur-retirée Rule",
+        "body": "Une action indisponible perd sa couleur (fond disabled-fill, texte disabled-text, plus d'ombre) ; elle ne devient jamais un orange pâle.",
+        "section": "colors"
+      },
+      {
+        "name": "The Deux-pieds Rule",
+        "body": "Pied gauche en bleu, pied droit en vert d'eau, partout (vidéo, graphiques, tableau). Une donnée n'est jamais orange.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gros-chiffres Rule",
+        "body": "Une mesure se lit d'un coup d'œil au soleil : valeur en 800, au moins 28 px, unité plus petite et grise à côté.",
+        "section": "typography"
+      },
+      {
+        "name": "The Poids-pas-casse Rule",
+        "body": "La hiérarchie se fait par le poids et la taille ; pas de capitales espacées, pas de surtitre au-dessus des titres.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ombre-douce Rule",
+        "body": "Les ombres sont floues, courtes, teintées d'encre brune ; jamais d'ombre dure décalée ni d'ombre noire pure.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** réserver l'orange d'action à ce qui se touche (bouton principal, onglet actif, choix sélectionné, lien, focus).",
+      "**Do** retirer la couleur d'une action indisponible (fond disabled-fill, texte disabled-text, pas d'ombre).",
+      "**Do** coder les pieds en bleu (gauche) et vert d'eau (droit) partout, avec le gris contexte pour l'inconnu.",
+      "**Do** poser les cartes blanches à 24 px de rayon sur le sable, avec filet de 1 px et l'ombre « Carte ».",
+      "**Do** afficher les mesures en Nunito 800, chiffres tabulaires, unité plus petite en encre 2.",
+      "**Do** garder des cibles tactiles d'au moins 44 px (48 px pour champs et boutons, 56 px pour l'action principale).",
+      "**Do** donner un ressort à l'appui (`cubic-bezier(0.34, 1.4, 0.5, 1)`) et animer les vues en opacité seule.",
+      "**Do** placer les icônes de navigation et de note dans de petites tuiles arrondies."
+    ],
+    "donts": [
+      "**Don't** créer un thème sombre ni une scène noire autour de l'interface : le système est clair uniquement ; seul le cadre vidéo est sombre.",
+      "**Don't** utiliser l'orange pour une donnée, une série de graphique ou une décoration.",
+      "**Don't** mettre une transformation (translate, scale) sur un conteneur de vue : la barre au pouce fixe en dépend.",
+      "**Don't** utiliser d'ombre dure décalée ou d'ombre noire pure.",
+      "**Don't** ajouter de surtitre en capitales espacées au-dessus des titres.",
+      "**Don't** revenir à l'outil de bureau à deux panneaux sur téléphone ni au tableau de bord noir à néon."
+    ]
+  }
+}

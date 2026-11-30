@@ -1,10 +1,11 @@
 // Graphiques des résultats (Chart.js, chargé globalement dans index.html).
-// Code couleur unique sur toute la page : bleu = pied gauche, orange = pied droit.
+// Code couleur unique sur toute la page : bleu = pied gauche, vert d'eau = pied droit (l'orange est réservé aux actions).
 
 const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const FOOT_NAME = { G: 'pied gauche', D: 'pied droit', '?': 'pied ?' };
 
 let charts = [];
+if (globalThis.Chart) Chart.defaults.font.family = 'Nunito, ui-rounded, system-ui, sans-serif';
 
 function tokens() {
   const css = getComputedStyle(document.documentElement);
@@ -47,7 +48,6 @@ function baseOptions(T, { yTitle, xTitle, beginAtZero = false }) {
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    font: { family: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
     layout: { padding: { top: 4, right: 8 } },
     plugins: {
       legend: {

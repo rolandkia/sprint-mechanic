@@ -4,8 +4,11 @@
     {
       "name": "sprint-video",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["serve.py"],
-      "port": 8000
+      "runtimeArgs": [
+        "serve.py",
+        "8137"
+      ],
+      "port": 8137
     }
   ]
 }

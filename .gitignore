@@ -8,8 +8,7 @@ samples/
 # Lien local vers le projet Vercel
 .vercel/
 
-# Fichiers locaux d'outils
-.impeccable/
+# Fichiers locaux d'outils (les dossiers de travail d'Impeccable s'ignorent d'eux-mêmes)
 .claude/settings.local.json
 .DS_Store
 node_modules/

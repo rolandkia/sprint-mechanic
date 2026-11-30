@@ -4,8 +4,8 @@
 import { applyH } from './geometry.js';
 
 export const COLORS = {
-  G: '#3987e5', // pied / côté gauche (bleu)
-  D: '#e8692f', // pied / côté droit (orange)
+  G: '#3d8bf0', // pied / côté gauche (bleu)
+  D: '#22c58b', // pied / côté droit (vert d'eau ; l'orange est réservé aux actions)
   unknown: '#b9b8b1',
   calib: '#ffd34d',
   grid: 'rgba(255, 255, 255, 0.55)',

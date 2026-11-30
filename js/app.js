@@ -38,6 +38,31 @@ const fps = () => num('fps');
 const slow = () => Number($('slow').value) || 1;
 const calMode = () => document.querySelector('input[name="calmode"]:checked').value;
 
+// ---------- Vues : Vidéo · Résultats · Conseils ----------
+
+const VIEWS = { video: 'viewVideo', results: 'viewResults', tips: 'viewTips' };
+let currentView = 'video';
+
+function showView(name, { scroll = true } = {}) {
+  if (!VIEWS[name]) return;
+  currentView = name;
+  for (const [key, id] of Object.entries(VIEWS)) $(id).hidden = key !== name;
+  document.querySelectorAll('[data-view-target]').forEach((b) => {
+    if (b.classList.contains('brand')) return;
+    if (b.dataset.viewTarget === name) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  if (name === 'video') resizeCanvas();
+  if (scroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+document.querySelectorAll('[data-view-target]').forEach((b) =>
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    showView(b.dataset.viewTarget);
+  })
+);
+
 // ---------- Préférences (confort uniquement, facultatif) ----------
 
 const PREFS = ['d1', 'd2', 'laneW', 'height', 'model'];
@@ -78,7 +103,9 @@ function loadFile(file) {
     liveBox: null,
   });
   state.calib = { points: [], H: null, Hinv: null, time: 0 };
+  state.stale = false;
   renderPassages();
+  $('resultsEmpty').hidden = false;
   $('results').hidden = true;
   hideError();
   $('fps').value = '';
@@ -97,6 +124,7 @@ video.addEventListener('loadedmetadata', async () => {
   }
   $('dropzone').hidden = true;
   $('player').hidden = false;
+  document.body.classList.add('has-video');
   videoWrap.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
   $('scrub').max = String(video.duration);
   state.end = video.duration;
@@ -371,6 +399,7 @@ function endPointer() {
   state.target = big
     ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, size: Math.abs(y1 - y0) }
     : { x: x0, y: y0, size: null };
+  markStale();
   state.start = video.currentTime;
   if (state.end != null && state.end <= state.start + 0.2) state.end = video.duration;
   setMode(null);
@@ -403,16 +432,20 @@ $('btnEnd').addEventListener('click', () => {
   hideError();
   state.end = video.currentTime;
   updateZone();
+  markStale();
 });
 
 for (const id of ['d1', 'd2', 'laneW']) {
   $(id).addEventListener('input', () => {
     updateCalibration();
     savePrefs();
+    markStale();
   });
 }
-for (const id of ['height', 'model']) $(id).addEventListener('change', savePrefs);
-for (const id of ['fps', 'slow']) $(id).addEventListener('input', () => (updateZone(), updateSteps(), updateTime(), renderPassages()));
+for (const id of ['height', 'model']) $(id).addEventListener('change', () => (savePrefs(), markStale()));
+for (const id of ['fps', 'slow']) {
+  $(id).addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
+}
 
 document.querySelectorAll('input[name="calmode"]').forEach((r) =>
   r.addEventListener('change', () => {
@@ -420,7 +453,7 @@ document.querySelectorAll('input[name="calmode"]').forEach((r) =>
     $('calPlots').hidden = !plots;
     $('calTaille').hidden = plots;
     if (!plots && state.mode === 'calib') setMode(null);
-    updateSteps();
+    markStale();
     render();
   })
 );
@@ -443,6 +476,7 @@ function renderPassages() {
         e.stopPropagation();
         state.passages.splice(i, 1);
         renderPassages();
+        markStale();
       });
       li.title = 'Aller à cet instant';
       li.addEventListener('click', () => {
@@ -463,6 +497,7 @@ $('btnPassage').addEventListener('click', () => {
   state.passages.push({ mediaTime: video.currentTime, d });
   state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
   renderPassages();
+  markStale();
 });
 
 function updateCalibration() {
@@ -477,7 +512,7 @@ function updateCalibration() {
   if (pts.length < 4) {
     label.textContent = pts.length
       ? `${pts.length}/4 points placés.`
-      : "Pose des plots sur les 2 lignes du couloir de l'athlète, aux distances A et B, puis clique-les sur la vidéo.";
+      : "Touche les 4 plots sur la vidéo, dans l'ordre du schéma.";
   } else if (!(d1 !== d2 && w > 0)) {
     label.textContent = 'Les repères A et B doivent être différents, et la largeur du couloir positive.';
   } else if (!isConvexQuad(pts)) {
@@ -506,6 +541,12 @@ function updateZone() {
   $('zoneLabel').textContent =
     `Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s` + (n ? ` (${n} images)` : '') + ` · ${who}.`;
   $('zoneLabel').classList.toggle('ok', !!state.target);
+  // Contexte de la course dans la barre d'app : vidéo, cadence, durée analysée.
+  // (Contexte d'abord, nom du fichier en dernier : sur téléphone, c'est lui qui est tronqué.)
+  const shortName = (state.fileName || '').replace(/\.[^.]+$/, '');
+  $('appbarSub').textContent = [fps() > 0 ? `${fmt(fps(), 0)} i/s` : '', `${fmt(end - state.start, 1)} s analysées`, shortName]
+    .filter(Boolean)
+    .join(' · ');
   updateSteps();
 }
 
@@ -513,8 +554,29 @@ function updateSteps() {
   const loaded = !!video.videoWidth;
   $('stepVideo').classList.toggle('done', loaded && fps() > 0);
   $('stepZone').classList.toggle('done', !!state.target);
-  $('stepCalib').classList.toggle('done', calMode() === 'taille' || !!state.calib.H);
-  $('btnRun').disabled = !loaded || state.running;
+  $('stepCalib').classList.toggle(
+    'done',
+    calMode() === 'taille' ? state.passages.length >= 2 : !!state.calib.H
+  );
+  $('stepRun').classList.toggle('done', !!state.result?.ok && !state.stale);
+  updateRunButton();
+}
+
+/**
+ * Le bouton au pouce change de rôle : lancer l'analyse, puis voir les résultats,
+ * puis relancer dès qu'un réglage a changé.
+ */
+function updateRunButton() {
+  const btn = $('btnRun');
+  const loaded = !!video.videoWidth;
+  const fresh = !!state.result?.ok && !state.stale;
+  btn.disabled = !loaded || state.running;
+  btn.textContent = fresh ? 'Voir mes résultats' : state.result ? "Relancer l'analyse" : "Lancer l'analyse";
+}
+
+function markStale() {
+  if (state.result) state.stale = true;
+  updateSteps();
 }
 
 // ---------- Analyse ----------
@@ -531,6 +593,7 @@ function hideError() {
 function setRunning(on) {
   state.running = on;
   $('progress').hidden = !on;
+  $('btnRun').hidden = on;
   for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
     $(id).disabled = on;
   }
@@ -544,7 +607,7 @@ async function run() {
   if (!(f > 0)) return showError("Indique le nombre d'images par seconde de la vidéo (étape 1).");
   const plots = calMode() === 'plots';
   if (plots && !state.calib.H) {
-    return showError('Termine la calibration (4 points), ou choisis « Sans calibration ».');
+    return showError('Place les 4 plots sur la vidéo, ou choisis « Caméra libre ».');
   }
   const t0 = state.start;
   const t1 = state.end ?? video.duration;
@@ -552,7 +615,7 @@ async function run() {
   if (n < 10) return showError('La zone à analyser est trop courte.');
   if (n > 3000) {
     return showError(
-      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « Choisir l'athlète ici » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
+      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « C'est moi, ici » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
     );
   }
 
@@ -605,6 +668,7 @@ async function run() {
       passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slow(), d: p.d })),
     });
     state.result = result;
+    state.stale = false;
     if (result.ok) showResults(result);
     else showError(result.error);
     video.currentTime = Math.min(video.duration - 1e-3, t0 + 0.5 / f);
@@ -624,73 +688,109 @@ async function run() {
   }
 }
 
-$('btnRun').addEventListener('click', run);
+$('btnRun').addEventListener('click', () => {
+  if (state.result?.ok && !state.stale) showView('results');
+  else run();
+});
 $('btnCancel').addEventListener('click', () => state.abort?.abort());
 
 // ---------- Résultats ----------
 
-function kpi(label, value, unit, sub) {
+function measure(label, value, unit, sub, headline = false) {
   const el = document.createElement('div');
-  el.className = 'kpi';
-  const l = document.createElement('div');
-  l.className = 'kpi-label';
+  el.className = headline ? 'measure headline' : 'measure';
+  const left = document.createElement('div');
+  const l = document.createElement('span');
+  l.className = 'measure-label';
   l.textContent = label;
-  const v = document.createElement('div');
-  v.className = 'kpi-value';
+  left.append(l);
+  if (sub) {
+    const s = document.createElement('span');
+    s.className = 'measure-sub';
+    s.textContent = sub;
+    left.append(s);
+  }
+  const v = document.createElement('span');
+  v.className = 'measure-value';
   v.textContent = value;
   if (unit && value !== '—') {
     const u = document.createElement('span');
-    u.className = 'kpi-unit';
+    u.className = 'measure-unit';
     u.textContent = unit;
     v.append(u);
   }
-  el.append(l, v);
-  if (sub) {
-    const s = document.createElement('div');
-    s.className = 'kpi-sub';
-    s.textContent = sub;
-    el.append(s);
-  }
+  el.append(left, v);
   return el;
 }
+
+const svgIcon = (id) => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.append(use);
+  return svg;
+};
 
 function showResults(r) {
   const s = r.summary;
   const approx = s.mode === 'taille' ? '≈ ' : '';
+  $('resultsEmpty').hidden = true;
   $('results').hidden = false;
-  $('resultsMeta').textContent =
-    `${state.fileName} · ${s.contacts} appuis (${s.validSteps} pas mesurés) sur ${fmt(s.distance, 1)} m · ${fmt(s.fps, 0)} i/s · ` +
-    (s.mode === 'repères' ? 'calibration au sol' : s.mode === 'passages' ? 'distances calées sur les temps de passage' : "échelle estimée d'après la taille");
+  const source =
+    s.mode === 'repères' ? 'calibration au sol' : s.mode === 'passages' ? 'calé sur tes temps de passage' : "échelle d'après ta taille";
+  $('resultsMeta').textContent = `${state.fileName} · ${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
 
-  const kpis = $('kpis');
-  kpis.replaceChildren(
-    kpi('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', s.estimated ? 'entre les temps de passage' : 'sur les pas mesurés'),
-    kpi('Vitesse max', approx + fmt(s.vmax, 2), 'm/s', s.estimated ? 'tronçon le plus rapide' : 'sur 2 pas consécutifs'),
-    kpi('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne'),
-    kpi('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : ''),
-    kpi('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne'),
-    kpi('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne')
+  // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
+  const splits = s.splits;
+  const total = splits ? splits.reduce((a, sp) => a + sp.time, 0) : NaN;
+  const rows = [];
+  if (splits) {
+    rows.push(measure('Temps', fmt(total, 2), 's', `sur ${fmt(s.distance, 0)} m`, true));
+    rows.push(measure('Vitesse moyenne', fmt(s.speed, 2), 'm/s', 'entre les temps de passage'));
+  } else {
+    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.distance, 1)} m mesurés`, true));
+  }
+  if (Number.isFinite(s.vmax)) {
+    rows.push(measure('Vitesse max', approx + fmt(s.vmax, 2), 'm/s', s.estimated ? 'tronçon le plus rapide' : 'sur 2 pas consécutifs'));
+  }
+  rows.push(
+    measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne'),
+    measure('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : ''),
+    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne au sol'),
+    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne en l’air')
   );
+  $('kpis').replaceChildren(...rows);
 
   $('warnings').replaceChildren(
     ...r.warnings.map((w) => {
       const li = document.createElement('li');
-      li.textContent = w;
+      const text = document.createElement('span');
+      text.textContent = w;
+      const tile = document.createElement('span');
+      tile.className = 'note-tile';
+      tile.append(svgIcon('i-alert'));
+      li.append(tile, text);
       return li;
     })
   );
 
+  // Revoir les appuis sur la vidéo (seulement quand une vraie vidéo est chargée).
+  $('btnReplay').hidden = !video.videoWidth || !r.contacts.length;
+
   renderSplits(r);
   // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
   const speedCard = $('chartSpeed').closest('.chart-card');
-  speedCard.querySelector('h3').textContent = s.estimated ? 'Fréquence des pas' : 'Vitesse';
+  speedCard.querySelector('h2').textContent = s.estimated ? 'Fréquence des pas' : 'Vitesse';
   speedCard.querySelector('figcaption p').textContent = s.estimated
     ? "Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution."
     : 'Points : vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe : position des hanches, plus détaillée mais plus bruitée.';
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
   renderTable(r);
-  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  updateSteps();
+  showView('results');
 }
 
 function renderSplits(r) {
@@ -770,6 +870,7 @@ function renderTable(r) {
         if (!video.videoWidth) return;
         video.pause();
         video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
+        showView('video', { scroll: false });
         document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       tr.addEventListener('click', go);
@@ -780,6 +881,14 @@ function renderTable(r) {
     })
   );
 }
+
+$('btnReplay').addEventListener('click', () => {
+  const c = state.result?.contacts?.[0];
+  if (!c || !video.videoWidth) return;
+  video.pause();
+  video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
+  showView('video');
+});
 
 $('btnCsv').addEventListener('click', () => {
   if (!state.result?.ok) return;
@@ -793,19 +902,17 @@ $('btnCsv').addEventListener('click', () => {
 
 // Exemple : résultats d'une course simulée (240 i/s, caméra fixe au bord de la piste, 30-40 m),
 // pour voir le rendu sans vidéo.
-$('btnDemo').addEventListener('click', async () => {
+async function showDemo() {
   const { simulateRun, calibrationPoints } = await import('./simulate.js');
   const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3 });
   const { world, image } = calibrationPoints(sim.cam, 34, 46);
   const result = analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [34, 46] });
   state.fileName = 'Exemple : course simulée';
   state.result = result;
+  state.stale = false;
   if (result.ok) showResults(result);
-});
-
-// Redessine les graphiques si le thème clair/sombre change.
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (state.result?.ok) renderCharts(state.result, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
-});
+}
+$('btnDemo').addEventListener('click', showDemo);
+document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', showDemo));
 
 updateSteps();

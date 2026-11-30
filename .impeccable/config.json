@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-11-30T15:08:03.692Z",
+        "reason": "user picked the 'Appli au pouce' direction on the decision page; its warm tinted ground #f6f1ea is part of that chosen world"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "css/style.css"
+        ],
+        "createdAt": "2026-11-30T15:08:03.711Z",
+        "reason": "user picked the 'Appli au pouce' direction on the decision page; its warm tinted ground #f6f1ea is part of that chosen world"
+      }
+    ]
+  }
+}

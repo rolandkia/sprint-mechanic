@@ -295,7 +295,7 @@ export function analyzeRun(frames, opts = {}) {
     return {
       ok: false,
       error:
-        "L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis clique sur lui avec « Choisir l'athlète ici ».",
+        "L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis désigne-le avec « C'est moi, ici ».",
     };
   }
 
@@ -624,7 +624,13 @@ export function analyzeRun(frames, opts = {}) {
   if (calibrated && Array.isArray(opts.zone)) {
     const [z0, z1] = opts.zone;
     const out = moving.filter((c) => c.X < Math.min(z0, z1) - 1 || c.X > Math.max(z0, z1) + 1).length;
-    if (out) warnings.push(`${out} appui(s) hors de la zone calibrée : leurs distances sont moins fiables.`);
+    if (out) {
+      warnings.push(
+        out === 1
+          ? '1 appui est hors de la zone calibrée : sa distance est moins fiable.'
+          : `${out} appuis sont hors de la zone calibrée : leurs distances sont moins fiables.`
+      );
+    }
   }
   if (!calibrated) {
     if (frontal && !splits) {
@@ -644,7 +650,13 @@ export function analyzeRun(frames, opts = {}) {
     }
   }
   const flagged = steps.filter((s) => s.flags.length).length;
-  if (flagged) warnings.push(`${flagged} pas écarté(s) des moyennes (marqués ⚠ dans le tableau).`);
+  if (flagged) {
+    warnings.push(
+      flagged === 1
+        ? '1 pas douteux est écarté des moyennes (signalé dans le tableau).'
+        : `${flagged} pas douteux sont écartés des moyennes (signalés dans le tableau).`
+    );
+  }
 
   return { ok: true, contacts: moving, allContacts: contacts, steps, speedCurve, summary, warnings };
 }
