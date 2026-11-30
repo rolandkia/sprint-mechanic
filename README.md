@@ -1,5 +1,7 @@
 # Sprint Vidéo — prototype
 
+**En ligne : https://sprint-video.vercel.app**
+
 Site web qui analyse une vidéo de sprint (100 / 200 / 400 m) et donne, appui par appui :
 
 - le **nombre d'appuis** et le pied (gauche / droit) ;
@@ -29,6 +31,16 @@ Le site doit être servi en `http://` : ouvrir `index.html` directement ne fonct
 Une connexion internet est nécessaire au premier lancement, pour télécharger le modèle de squelette.
 
 Le bouton **« Voir un exemple de résultats »** montre l'écran de résultats sur une course simulée, sans vidéo.
+
+## Mise en ligne
+
+Le site est hébergé sur Vercel et relié à ce dépôt GitHub :
+
+- chaque `git push` sur `main` met à jour https://sprint-video.vercel.app (en une trentaine de secondes) ;
+- une autre branche obtient sa propre adresse de prévisualisation, pratique pour tester avant de publier.
+
+Le site est 100 % statique (pas d'étape de construction) ; `.vercelignore` écarte les fichiers inutiles en ligne
+(tests, serveur local, vidéos d'essai).
 
 ## Utilisation
 
