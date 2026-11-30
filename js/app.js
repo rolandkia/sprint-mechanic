@@ -1,0 +1,811 @@
+// Interface : chargement de la vidéo, calibration, analyse, résultats.
+
+import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
+import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
+import { loadPose, extractPoses, detectFps } from './pose.js';
+import { mp4Fps } from './mp4.js';
+import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox } from './overlay.js';
+import { renderCharts } from './charts.js';
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const overlay = $('overlay');
+const ctx = overlay.getContext('2d');
+const videoWrap = $('videoWrap');
+
+const state = {
+  url: null,
+  fileName: '',
+  start: 0,
+  end: null,
+  target: null, // athlète désigné : { x, y, size? } en pixels vidéo
+  pickBox: null, // cadre en cours de tracé autour de l'athlète
+  passages: [], // temps de passage : { mediaTime, d }
+  calib: { points: [], H: null, Hinv: null, time: 0 },
+  mode: null, // 'calib' | 'pick' | null
+  drag: -1,
+  frames: null,
+  result: null,
+  running: false,
+  livePts: null,
+  abort: null,
+};
+
+const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (v, d) => (Number.isFinite(v) ? nf(d).format(v) : '—');
+const num = (id) => parseFloat(String($(id).value).replace(',', '.'));
+const fps = () => num('fps');
+const slow = () => Number($('slow').value) || 1;
+const calMode = () => document.querySelector('input[name="calmode"]:checked').value;
+
+// ---------- Préférences (confort uniquement, facultatif) ----------
+
+const PREFS = ['d1', 'd2', 'laneW', 'height', 'model'];
+try {
+  const saved = JSON.parse(localStorage.getItem('sprint-video-prefs') || '{}');
+  for (const k of PREFS) if (saved[k] != null) $(k).value = saved[k];
+} catch {
+  /* stockage indisponible : on garde les valeurs par défaut */
+}
+function savePrefs() {
+  try {
+    localStorage.setItem('sprint-video-prefs', JSON.stringify(Object.fromEntries(PREFS.map((k) => [k, $(k).value]))));
+  } catch {
+    /* ignoré */
+  }
+}
+
+// ---------- Chargement de la vidéo ----------
+
+function loadFile(file) {
+  if (!file) return;
+  if (!file.type.startsWith('video/') && !/\.(mov|mp4|m4v|webm|mkv)$/i.test(file.name)) {
+    showError("Ce fichier n'est pas une vidéo.");
+    return;
+  }
+  if (state.url) URL.revokeObjectURL(state.url);
+  Object.assign(state, {
+    url: URL.createObjectURL(file),
+    file,
+    fileName: file.name,
+    start: 0,
+    end: null,
+    target: null,
+    frames: null,
+    result: null,
+    mode: null,
+    passages: [],
+    liveBox: null,
+  });
+  state.calib = { points: [], H: null, Hinv: null, time: 0 };
+  renderPassages();
+  $('results').hidden = true;
+  hideError();
+  $('fps').value = '';
+  video.src = state.url;
+}
+
+video.addEventListener('loadedmetadata', async () => {
+  // Certaines vidéos (WebM enregistrées dans un navigateur) n'annoncent pas leur durée :
+  // on la force en demandant d'aller très loin, puis on revient au début.
+  if (!Number.isFinite(video.duration)) {
+    await new Promise((resolve) => {
+      video.addEventListener('durationchange', resolve, { once: true });
+      video.currentTime = 1e101;
+    });
+    video.currentTime = 0;
+  }
+  $('dropzone').hidden = true;
+  $('player').hidden = false;
+  videoWrap.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
+  $('scrub').max = String(video.duration);
+  state.end = video.duration;
+  resizeCanvas();
+  updateCalibration();
+  updateZone();
+  updateSteps();
+  $('fpsHint').textContent = 'Détection de la cadence…';
+  // Cadence exacte lue dans le fichier (MP4/MOV) ; à défaut, estimée en lisant quelques images.
+  const fromFile = await mp4Fps(state.file).catch(() => null);
+  const detected = fromFile || (await detectFps(video).catch(() => null));
+  if (detected && !$('fps').value) $('fps').value = detected;
+  const f = fps();
+  if (detected) {
+    $('fpsHint').textContent =
+      (fromFile ? `Cadence lue dans le fichier : ${fmt(detected, 0)} i/s.` : `Cadence estimée : ${fmt(detected, 0)} i/s (vérifie-la).`) +
+      (f >= 100
+        ? ' Parfait pour les temps de contact.'
+        : ' Les temps de contact seront approximatifs : filme au ralenti (120-240 i/s) pour les mesurer.');
+  } else {
+    $('fpsHint').textContent = 'Cadence non détectée : indique-la (souvent 30, 60, 120 ou 240 i/s).';
+  }
+  updateSteps();
+  updateTime();
+});
+
+video.addEventListener('error', () => {
+  if (!state.url) return;
+  $('dropzone').hidden = false;
+  $('player').hidden = true;
+  showError(
+    "Ton navigateur ne sait pas lire ce format de vidéo. Sur iPhone : Réglages › Appareil photo › Formats › « Le plus compatible », ou essaie avec Safari ou Chrome."
+  );
+});
+
+$('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
+$('btnChangeVideo').addEventListener('click', () => $('file').click());
+
+for (const zone of [$('dropzone'), document.querySelector('.stage')]) {
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    $('dropzone').classList.add('dragover');
+  });
+  zone.addEventListener('dragleave', () => $('dropzone').classList.remove('dragover'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    $('dropzone').classList.remove('dragover');
+    if (!state.running) loadFile(e.dataTransfer.files[0]);
+  });
+}
+
+// ---------- Lecture ----------
+
+function updateTime() {
+  const t = video.currentTime || 0;
+  let txt = `${fmt(t, 3)} s`;
+  if (slow() > 1) txt += ` · réel ${fmt(t / slow(), 3)} s`;
+  $('timeLabel').textContent = txt;
+  $('scrub').value = String(t);
+  $('playIcon').setAttribute('d', video.paused ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
+  $('btnPlay').setAttribute('aria-label', video.paused ? 'Lecture' : 'Pause');
+}
+
+function playLoop() {
+  render();
+  updateTime();
+  if (!video.paused && 'requestVideoFrameCallback' in video) video.requestVideoFrameCallback(playLoop);
+}
+
+video.addEventListener('play', () => {
+  video.playbackRate = Number($('rate').value);
+  if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(playLoop);
+  updateTime();
+});
+video.addEventListener('pause', updateTime);
+video.addEventListener('seeked', () => {
+  if (!state.running) render();
+  updateTime();
+});
+video.addEventListener('timeupdate', () => {
+  if (!state.running) {
+    render();
+    updateTime();
+  }
+});
+
+function togglePlay() {
+  if (state.running) return;
+  if (video.paused) video.play();
+  else video.pause();
+}
+
+function stepFrame(dir) {
+  if (state.running) return;
+  video.pause();
+  const f = fps() || 30;
+  // On vise le milieu de l'image voisine pour tomber exactement dessus.
+  const i = Math.floor(video.currentTime * f + 1e-6) + dir;
+  video.currentTime = Math.max(0, Math.min(video.duration - 1e-3, (i + 0.5) / f));
+}
+
+$('btnPlay').addEventListener('click', togglePlay);
+$('btnPrev').addEventListener('click', () => stepFrame(-1));
+$('btnNext').addEventListener('click', () => stepFrame(1));
+$('scrub').addEventListener('input', (e) => {
+  if (!state.running) video.currentTime = Number(e.target.value);
+});
+$('rate').addEventListener('change', () => (video.playbackRate = Number($('rate').value)));
+
+document.addEventListener('keydown', (e) => {
+  if (!video.videoWidth || e.target.closest('input, select, textarea, button')) return;
+  if (e.key === 'ArrowLeft') stepFrame(-1);
+  else if (e.key === 'ArrowRight') stepFrame(1);
+  else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'Escape') setMode(null);
+  else return;
+  e.preventDefault();
+});
+
+// ---------- Dessin par-dessus la vidéo ----------
+
+function resizeCanvas() {
+  const r = videoWrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  overlay.width = Math.round(r.width * dpr);
+  overlay.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  render();
+}
+new ResizeObserver(resizeCanvas).observe(videoWrap);
+
+function frameAt(mediaTime) {
+  const frames = state.frames;
+  if (!frames?.length) return null;
+  let lo = 0;
+  let hi = frames.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].mediaTime < mediaTime) lo = mid + 1;
+    else hi = mid;
+  }
+  const cands = [frames[lo], frames[lo - 1]].filter(Boolean);
+  const best = cands.reduce((a, b) => (Math.abs(b.mediaTime - mediaTime) < Math.abs(a.mediaTime - mediaTime) ? b : a));
+  return Math.abs(best.mediaTime - mediaTime) <= 0.6 / (fps() || 30) ? best : null;
+}
+
+function render() {
+  const w = overlay.clientWidth;
+  const h = overlay.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  if (!video.videoWidth) return;
+  const k = w / video.videoWidth;
+  if (calMode() === 'plots' && ($('showCalib').checked || state.mode === 'calib')) {
+    drawCalibration(ctx, k, {
+      points: state.calib.points,
+      Hinv: state.calib.Hinv,
+      d1: num('d1'),
+      d2: num('d2'),
+      width: num('laneW'),
+    });
+  }
+  if (state.running) {
+    if (state.liveBox) {
+      const { sx, sy, side } = state.liveBox;
+      drawBox(ctx, k, sx, sy, sx + side, sy + side, { label: 'recherche' });
+    }
+    drawSkeleton(ctx, k, state.livePts);
+    return;
+  }
+  const frame = state.frames ? frameAt(video.currentTime) : null;
+  if (frame && $('showSkeleton').checked) drawSkeleton(ctx, k, frame.pts);
+  if (frame?.cam && state.result?.ok && $('showContacts').checked) {
+    const { S, Ux, Uy } = frame.cam;
+    drawContacts(ctx, k, state.result.contacts, video.currentTime / slow(), (x, y) => [(x - Ux) / S, (y - Uy) / S]);
+  }
+  if (state.pickBox) {
+    const b = state.pickBox;
+    drawBox(ctx, k, Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3]), { dashed: false });
+  } else if (state.target && (state.mode === 'pick' || !state.frames)) {
+    drawTarget(ctx, k, [state.target.x, state.target.y]);
+  }
+}
+
+for (const id of ['showSkeleton', 'showContacts', 'showCalib']) $(id).addEventListener('change', render);
+
+// ---------- Clics sur la vidéo : calibration et choix de l'athlète ----------
+
+const CALIB_STEPS = [
+  'ligne proche de la caméra, repère A',
+  'ligne proche de la caméra, repère B',
+  'ligne du fond, repère B',
+  'ligne du fond, repère A',
+];
+
+function setMode(mode) {
+  state.mode = mode;
+  if (mode) video.pause();
+  $('btnCalib').setAttribute('aria-pressed', String(mode === 'calib'));
+  $('btnPick').setAttribute('aria-pressed', String(mode === 'pick'));
+  videoWrap.classList.toggle('clickable', !!mode);
+  updateClickHint();
+  render();
+}
+
+function updateClickHint() {
+  const hint = $('clickHint');
+  if (state.mode === 'calib') {
+    const n = state.calib.points.length;
+    hint.textContent = `Point ${n + 1}/4 : clique sur le plot « ${CALIB_STEPS[n]} »`;
+  } else if (state.mode === 'pick') {
+    hint.textContent = "Clique sur l'athlète, ou trace un cadre autour de lui";
+  }
+  hint.hidden = !state.mode;
+}
+
+function videoPoint(e) {
+  const r = overlay.getBoundingClientRect();
+  return [((e.clientX - r.left) * video.videoWidth) / r.width, ((e.clientY - r.top) * video.videoHeight) / r.height];
+}
+
+function hitPoint(p) {
+  const k = overlay.clientWidth / video.videoWidth;
+  return state.calib.points.findIndex((q) => Math.hypot((q[0] - p[0]) * k, (q[1] - p[1]) * k) < 14);
+}
+
+overlay.addEventListener('pointerdown', (e) => {
+  if (!video.videoWidth || state.running) return;
+  const p = videoPoint(e);
+  const hit = calMode() === 'plots' ? hitPoint(p) : -1;
+  if (hit >= 0 && state.mode !== 'pick') {
+    state.drag = hit;
+    overlay.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (state.mode === 'calib' && state.calib.points.length < 4) {
+    state.calib.points.push(p);
+    if (state.calib.points.length === 4) {
+      state.calib.time = video.currentTime;
+      setMode(null);
+    }
+    updateCalibration();
+    updateClickHint();
+  } else if (state.mode === 'pick') {
+    state.pickBox = [p[0], p[1], p[0], p[1]];
+    overlay.setPointerCapture(e.pointerId);
+  }
+});
+
+overlay.addEventListener('pointermove', (e) => {
+  if (state.pickBox) {
+    const p = videoPoint(e);
+    state.pickBox[2] = p[0];
+    state.pickBox[3] = p[1];
+    render();
+    return;
+  }
+  if (state.drag < 0) return;
+  state.calib.points[state.drag] = videoPoint(e);
+  updateCalibration();
+});
+
+function endPointer() {
+  state.drag = -1;
+  if (!state.pickBox) return;
+  const [x0, y0, x1, y1] = state.pickBox;
+  state.pickBox = null;
+  const k = overlay.clientWidth / video.videoWidth;
+  const big = Math.abs(x1 - x0) * k > 12 && Math.abs(y1 - y0) * k > 12;
+  // Un simple clic : position seulement (la taille sera trouvée par la détection).
+  state.target = big
+    ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, size: Math.abs(y1 - y0) }
+    : { x: x0, y: y0, size: null };
+  state.start = video.currentTime;
+  if (state.end != null && state.end <= state.start + 0.2) state.end = video.duration;
+  setMode(null);
+  updateZone();
+}
+overlay.addEventListener('pointerup', endPointer);
+overlay.addEventListener('pointercancel', endPointer);
+
+$('btnCalib').addEventListener('click', () => {
+  if (state.mode === 'calib') return setMode(null);
+  if (state.calib.points.length >= 4) state.calib.points = [];
+  updateCalibration();
+  setMode('calib');
+});
+
+$('btnCalibClear').addEventListener('click', () => {
+  state.calib.points = [];
+  updateCalibration();
+  if (state.mode === 'calib') updateClickHint();
+});
+
+$('btnPick').addEventListener('click', () => setMode(state.mode === 'pick' ? null : 'pick'));
+
+$('btnEnd').addEventListener('click', () => {
+  if (!video.videoWidth) return;
+  if (video.currentTime <= state.start + 0.2) {
+    showError("La fin doit être après le début de la zone (le moment où tu as choisi l'athlète).");
+    return;
+  }
+  hideError();
+  state.end = video.currentTime;
+  updateZone();
+});
+
+for (const id of ['d1', 'd2', 'laneW']) {
+  $(id).addEventListener('input', () => {
+    updateCalibration();
+    savePrefs();
+  });
+}
+for (const id of ['height', 'model']) $(id).addEventListener('change', savePrefs);
+for (const id of ['fps', 'slow']) $(id).addEventListener('input', () => (updateZone(), updateSteps(), updateTime(), renderPassages()));
+
+document.querySelectorAll('input[name="calmode"]').forEach((r) =>
+  r.addEventListener('change', () => {
+    const plots = calMode() === 'plots';
+    $('calPlots').hidden = !plots;
+    $('calTaille').hidden = plots;
+    if (!plots && state.mode === 'calib') setMode(null);
+    updateSteps();
+    render();
+  })
+);
+
+// ---------- Temps de passage ----------
+
+function renderPassages() {
+  const list = $('passages');
+  list.replaceChildren(
+    ...state.passages.map((p, i) => {
+      const li = document.createElement('li');
+      const txt = document.createElement('span');
+      txt.textContent = `${fmt(p.mediaTime / slow(), 2)} s → ${fmt(p.d, p.d % 1 ? 1 : 0)} m`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'remove';
+      del.textContent = 'Retirer';
+      del.setAttribute('aria-label', `Retirer le passage à ${p.d} m`);
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.passages.splice(i, 1);
+        renderPassages();
+      });
+      li.title = 'Aller à cet instant';
+      li.addEventListener('click', () => {
+        if (!state.running) video.currentTime = p.mediaTime;
+      });
+      li.append(txt, del);
+      return li;
+    })
+  );
+}
+
+$('btnPassage').addEventListener('click', () => {
+  if (!video.videoWidth || state.running) return;
+  const d = num('passDist');
+  if (!Number.isFinite(d)) return showError('Indique la distance du repère (en mètres).');
+  hideError();
+  state.passages = state.passages.filter((p) => Math.abs(p.mediaTime - video.currentTime) > 1e-3 && p.d !== d);
+  state.passages.push({ mediaTime: video.currentTime, d });
+  state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
+  renderPassages();
+});
+
+function updateCalibration() {
+  const pts = state.calib.points;
+  const d1 = num('d1');
+  const d2 = num('d2');
+  const w = num('laneW');
+  const label = $('calibLabel');
+  state.calib.H = null;
+  state.calib.Hinv = null;
+  label.classList.remove('ok');
+  if (pts.length < 4) {
+    label.textContent = pts.length
+      ? `${pts.length}/4 points placés.`
+      : "Pose des plots sur les 2 lignes du couloir de l'athlète, aux distances A et B, puis clique-les sur la vidéo.";
+  } else if (!(d1 !== d2 && w > 0)) {
+    label.textContent = 'Les repères A et B doivent être différents, et la largeur du couloir positive.';
+  } else if (!isConvexQuad(pts)) {
+    label.textContent = "Les 4 points se croisent : respecte l'ordre 1-2-3-4 du schéma (Effacer pour recommencer).";
+  } else {
+    const H = computeHomography(pts, [[d1, 0], [d2, 0], [d2, w], [d1, w]]);
+    const Hinv = H && invertH(H);
+    if (H && Hinv) {
+      state.calib.H = H;
+      state.calib.Hinv = Hinv;
+      label.textContent = 'Calibration prête. Vérifie que la grille jaune suit les lignes de la piste (1 trait = 1 m). Tu peux déplacer les points.';
+      label.classList.add('ok');
+    } else {
+      label.textContent = 'Calibration impossible avec ces points : recommence.';
+    }
+  }
+  updateSteps();
+  render();
+}
+
+function updateZone() {
+  if (!video.videoWidth) return;
+  const end = state.end ?? video.duration;
+  const n = Math.max(0, Math.round((end - state.start) * (fps() || 0)));
+  const who = state.target ? 'athlète choisi' : "athlète : le plus grand à l'image";
+  $('zoneLabel').textContent =
+    `Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s` + (n ? ` (${n} images)` : '') + ` · ${who}.`;
+  $('zoneLabel').classList.toggle('ok', !!state.target);
+  updateSteps();
+}
+
+function updateSteps() {
+  const loaded = !!video.videoWidth;
+  $('stepVideo').classList.toggle('done', loaded && fps() > 0);
+  $('stepZone').classList.toggle('done', !!state.target);
+  $('stepCalib').classList.toggle('done', calMode() === 'taille' || !!state.calib.H);
+  $('btnRun').disabled = !loaded || state.running;
+}
+
+// ---------- Analyse ----------
+
+function showError(msg) {
+  $('runError').textContent = msg;
+  $('runError').hidden = false;
+}
+
+function hideError() {
+  $('runError').hidden = true;
+}
+
+function setRunning(on) {
+  state.running = on;
+  $('progress').hidden = !on;
+  for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
+    $(id).disabled = on;
+  }
+  updateSteps();
+}
+
+async function run() {
+  hideError();
+  if (state.mode) setMode(null);
+  const f = fps();
+  if (!(f > 0)) return showError("Indique le nombre d'images par seconde de la vidéo (étape 1).");
+  const plots = calMode() === 'plots';
+  if (plots && !state.calib.H) {
+    return showError('Termine la calibration (4 points), ou choisis « Sans calibration ».');
+  }
+  const t0 = state.start;
+  const t1 = state.end ?? video.duration;
+  const n = Math.round((t1 - t0) * f);
+  if (n < 10) return showError('La zone à analyser est trop courte.');
+  if (n > 3000) {
+    return showError(
+      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « Choisir l'athlète ici » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
+    );
+  }
+
+  video.pause();
+  setRunning(true);
+  state.abort = new AbortController();
+  state.frames = null;
+  state.result = null;
+  const bar = $('progressBar');
+  const label = $('progressLabel');
+  bar.style.width = '0%';
+  label.textContent = 'Chargement du modèle de squelette (la première fois : 10 à 30 s)…';
+  try {
+    const landmarker = await loadPose($('model').value);
+    const started = performance.now();
+    const frames = await extractPoses(video, {
+      landmarker,
+      fps: f,
+      slow: slow(),
+      t0,
+      t1,
+      target: state.target,
+      signal: state.abort.signal,
+      onFrame: (frame, done, total, box) => {
+        state.livePts = frame.pts;
+        state.liveBox = box;
+        render();
+        bar.style.width = `${((100 * done) / total).toFixed(1)}%`;
+        const remaining = ((performance.now() - started) / done) * (total - done) / 1000;
+        label.textContent = `Image ${done} / ${total}` + (done > 5 ? ` · environ ${Math.ceil(remaining)} s restantes` : '');
+      },
+    });
+    state.frames = frames;
+    state.livePts = null;
+    state.liveBox = null;
+    label.textContent = 'Calcul des appuis…';
+    // Les squelettes sont ramenés dans le repère de la première image (caméra mobile compensée).
+    let H = null;
+    if (plots) {
+      // Calibration cliquée sur une image donnée : on la ramène elle aussi dans ce repère.
+      const ref = frames.reduce((a, b) => (Math.abs(b.mediaTime - state.calib.time) < Math.abs(a.mediaTime - state.calib.time) ? b : a));
+      const { S, Ux, Uy } = ref.cam;
+      H = mul3(state.calib.H, [1 / S, 0, -Ux / S, 0, 1 / S, -Uy / S, 0, 0, 1]);
+    }
+    const result = analyzeRun(stabilizeFrames(frames), {
+      H,
+      athleteHeight: num('height'),
+      laneY: num('laneW') / 2,
+      zone: plots ? [num('d1'), num('d2')] : null,
+      passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slow(), d: p.d })),
+    });
+    state.result = result;
+    if (result.ok) showResults(result);
+    else showError(result.error);
+    video.currentTime = Math.min(video.duration - 1e-3, t0 + 0.5 / f);
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      label.textContent = 'Analyse annulée.';
+    } else {
+      console.error(err);
+      showError(`Problème pendant l'analyse : ${err.message || err}. Vérifie ta connexion (le modèle se télécharge au premier lancement).`);
+    }
+    state.frames = null;
+  } finally {
+    state.livePts = null;
+    state.liveBox = null;
+    setRunning(false);
+    render();
+  }
+}
+
+$('btnRun').addEventListener('click', run);
+$('btnCancel').addEventListener('click', () => state.abort?.abort());
+
+// ---------- Résultats ----------
+
+function kpi(label, value, unit, sub) {
+  const el = document.createElement('div');
+  el.className = 'kpi';
+  const l = document.createElement('div');
+  l.className = 'kpi-label';
+  l.textContent = label;
+  const v = document.createElement('div');
+  v.className = 'kpi-value';
+  v.textContent = value;
+  if (unit && value !== '—') {
+    const u = document.createElement('span');
+    u.className = 'kpi-unit';
+    u.textContent = unit;
+    v.append(u);
+  }
+  el.append(l, v);
+  if (sub) {
+    const s = document.createElement('div');
+    s.className = 'kpi-sub';
+    s.textContent = sub;
+    el.append(s);
+  }
+  return el;
+}
+
+function showResults(r) {
+  const s = r.summary;
+  const approx = s.mode === 'taille' ? '≈ ' : '';
+  $('results').hidden = false;
+  $('resultsMeta').textContent =
+    `${state.fileName} · ${s.contacts} appuis (${s.validSteps} pas mesurés) sur ${fmt(s.distance, 1)} m · ${fmt(s.fps, 0)} i/s · ` +
+    (s.mode === 'repères' ? 'calibration au sol' : s.mode === 'passages' ? 'distances calées sur les temps de passage' : "échelle estimée d'après la taille");
+
+  const kpis = $('kpis');
+  kpis.replaceChildren(
+    kpi('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', s.estimated ? 'entre les temps de passage' : 'sur les pas mesurés'),
+    kpi('Vitesse max', approx + fmt(s.vmax, 2), 'm/s', s.estimated ? 'tronçon le plus rapide' : 'sur 2 pas consécutifs'),
+    kpi('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne'),
+    kpi('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : ''),
+    kpi('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne'),
+    kpi('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne')
+  );
+
+  $('warnings').replaceChildren(
+    ...r.warnings.map((w) => {
+      const li = document.createElement('li');
+      li.textContent = w;
+      return li;
+    })
+  );
+
+  renderSplits(r);
+  // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
+  const speedCard = $('chartSpeed').closest('.chart-card');
+  speedCard.querySelector('h3').textContent = s.estimated ? 'Fréquence des pas' : 'Vitesse';
+  speedCard.querySelector('figcaption p').textContent = s.estimated
+    ? "Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution."
+    : 'Points : vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe : position des hanches, plus détaillée mais plus bruitée.';
+  $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
+  renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
+  renderTable(r);
+  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSplits(r) {
+  const splits = r.summary.splits;
+  $('splitsCard').hidden = !splits;
+  if (!splits) return;
+  const steps = r.contacts.filter((c) => c.step?.valid).map((c) => c.step);
+  const rows = splits.map((sp) => {
+    // Durée moyenne d'un pas dans le tronçon -> nombre de pas, longueur moyenne, fréquence.
+    const inSeg = steps.filter((st) => st.t >= sp.t0 && st.t <= sp.t1).map((st) => st.time);
+    // Même durée de pas que le moteur (médiane du tronçon), pour des chiffres cohérents partout.
+    const stepTime = Number.isFinite(sp.stepTime) ? sp.stepTime : inSeg.length ? inSeg.reduce((a, b) => a + b, 0) / inSeg.length : NaN;
+    const dist = Math.abs(sp.to - sp.from);
+    const cells = [
+      `${fmt(sp.from, 0)} → ${fmt(sp.to, 0)} m`,
+      fmt(sp.time, 2),
+      fmt(sp.speed, 2),
+      Number.isFinite(stepTime) ? `≈ ${Math.round(sp.time / stepTime)}` : '—',
+      Number.isFinite(stepTime) ? fmt((dist * stepTime) / sp.time, 2) : '—',
+      Number.isFinite(stepTime) ? fmt(1 / stepTime, 2) : '—',
+    ];
+    const tr = document.createElement('tr');
+    for (const c of cells) {
+      const td = document.createElement('td');
+      td.textContent = c;
+      tr.append(td);
+    }
+    return tr;
+  });
+  $('splits').querySelector('tbody').replaceChildren(...rows);
+}
+
+function renderTable(r) {
+  const tbody = $('table').querySelector('tbody');
+  const FOOT = { G: 'Gauche', D: 'Droit', '?': '?' };
+  tbody.replaceChildren(
+    ...r.contacts.map((c) => {
+      const st = c.step;
+      const tr = document.createElement('tr');
+      tr.tabIndex = 0;
+      if (st && !st.valid) tr.classList.add('flagged');
+      const cells = [
+        String(c.index),
+        null,
+        fmt(c.td, 3),
+        fmt(c.contactTime * 1000, 0),
+        st ? fmt(st.flightTime * 1000, 0) : '—',
+        st ? fmt(st.length, 2) : '—',
+        st ? fmt(st.time, 3) : '—',
+        st ? fmt(st.freq, 2) : '—',
+        st ? fmt(st.speed, 2) : '—',
+        null,
+      ];
+      cells.forEach((txt, i) => {
+        const td = document.createElement('td');
+        if (i === 1) {
+          const span = document.createElement('span');
+          span.className = `foot ${c.foot === '?' ? 'U' : c.foot}`;
+          span.textContent = FOOT[c.foot] || '?';
+          td.append(span);
+        } else if (i === 9) {
+          const notes = [...(st?.flags || [])];
+          if (!c.tdKnown) notes.push('début hors vidéo');
+          else if (!c.toKnown) notes.push('fin hors vidéo');
+          if (notes.length) {
+            const span = document.createElement('span');
+            span.className = 'flag';
+            span.textContent = notes.join(', ');
+            td.append(span);
+          }
+        } else {
+          td.textContent = txt;
+        }
+        tr.append(td);
+      });
+      const go = () => {
+        if (!video.videoWidth) return;
+        video.pause();
+        video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
+        document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      tr.addEventListener('click', go);
+      tr.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') go();
+      });
+      return tr;
+    })
+  );
+}
+
+$('btnCsv').addEventListener('click', () => {
+  if (!state.result?.ok) return;
+  const blob = new Blob(['﻿' + toCSV(state.result)], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-analyse.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+// Exemple : résultats d'une course simulée (240 i/s, caméra fixe au bord de la piste, 30-40 m),
+// pour voir le rendu sans vidéo.
+$('btnDemo').addEventListener('click', async () => {
+  const { simulateRun, calibrationPoints } = await import('./simulate.js');
+  const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3 });
+  const { world, image } = calibrationPoints(sim.cam, 34, 46);
+  const result = analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [34, 46] });
+  state.fileName = 'Exemple : course simulée';
+  state.result = result;
+  if (result.ok) showResults(result);
+});
+
+// Redessine les graphiques si le thème clair/sombre change.
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (state.result?.ok) renderCharts(state.result, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
+});
+
+updateSteps();

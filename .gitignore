@@ -1,0 +1,15 @@
+# Vidéos d'essai : personnelles et lourdes, jamais dans le dépôt
+samples/
+*.mp4
+*.MP4
+*.mov
+*.MOV
+
+# Lien local vers le projet Vercel
+.vercel/
+
+# Fichiers locaux d'outils
+.impeccable/
+.claude/settings.local.json
+.DS_Store
+node_modules/

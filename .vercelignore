@@ -1,0 +1,8 @@
+# Ne jamais envoyer les vidéos d'essai (personnelles et lourdes)
+samples/
+# Inutiles au site en ligne
+tests/
+serve.py
+README.md
+.claude/
+.impeccable/

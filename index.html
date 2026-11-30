@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprint Vidéo</title>
+  <meta name="description" content="Analyse vidéo de sprint : appuis, longueur de pas, fréquence, vitesse et temps de contact.">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">Sprint Vidéo</span>
+      <span class="badge">prototype</span>
+    </div>
+    <a class="topbar-link" href="#aide">Comment filmer ?</a>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="Vidéo">
+      <div id="dropzone" class="dropzone">
+        <div class="dropzone-inner">
+          <svg class="dropzone-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="5" y="11" width="30" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <path d="M35 21l9-5v16l-9-5z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          </svg>
+          <p class="dropzone-title">Dépose une vidéo de course ici</p>
+          <label class="btn primary">
+            Choisir une vidéo
+            <input type="file" id="file" accept="video/*" hidden>
+          </label>
+          <p class="hint">Téléphone à la main ou sur trépied, de côté de préférence ; 60 i/s minimum, ralenti 120-240 i/s idéal.<br>La vidéo reste sur ton appareil : rien n'est envoyé.</p>
+          <button id="btnDemo" class="link-btn demo-link" type="button">Pas de vidéo sous la main ? Voir un exemple de résultats</button>
+        </div>
+      </div>
+
+      <div id="player" class="player" hidden>
+        <div class="video-wrap" id="videoWrap">
+          <video id="video" playsinline muted preload="auto"></video>
+          <canvas id="overlay"></canvas>
+          <div id="clickHint" class="click-hint" hidden></div>
+        </div>
+        <div class="transport">
+          <button id="btnPlay" class="icon-btn" type="button" aria-label="Lecture">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button id="btnPrev" class="icon-btn" type="button" aria-label="Image précédente" title="Image précédente (←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L10 12z"/></svg>
+          </button>
+          <button id="btnNext" class="icon-btn" type="button" aria-label="Image suivante" title="Image suivante (→)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg>
+          </button>
+          <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
+          <span id="timeLabel" class="time">0,000 s</span>
+          <select id="rate" aria-label="Vitesse de lecture">
+            <option value="1">×1</option>
+            <option value="0.5">×0,5</option>
+            <option value="0.25" selected>×0,25</option>
+            <option value="0.1">×0,1</option>
+          </select>
+        </div>
+        <div class="layers" role="group" aria-label="Affichage">
+          <label><input type="checkbox" id="showSkeleton" checked> Squelette</label>
+          <label><input type="checkbox" id="showContacts" checked> Appuis</label>
+          <label><input type="checkbox" id="showCalib" checked> Calibration</label>
+          <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Réglages">
+      <section class="step" id="stepVideo">
+        <h2><span class="num">1</span>Vidéo</h2>
+        <div class="field-row">
+          <label class="field">
+            <span>Images/s du fichier</span>
+            <input type="number" id="fps" min="1" max="1000" step="any" placeholder="—">
+          </label>
+          <label class="field">
+            <span>Ralenti</span>
+            <select id="slow">
+              <option value="1">Aucun</option>
+              <option value="2">×2</option>
+              <option value="4">×4</option>
+              <option value="8">×8</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="fpsHint">Charge une vidéo : la cadence est détectée automatiquement.</p>
+        <details class="more">
+          <summary>Ralenti : lequel choisir ?</summary>
+          <p>Si ta vidéo <strong>passe au ralenti</strong> quand tu la lis (par exemple un 240 i/s exporté en 30 i/s), indique le facteur (240 ÷ 30 = ×8). Si elle se lit en temps réel, laisse « Aucun ».</p>
+        </details>
+      </section>
+
+      <section class="step" id="stepZone">
+        <h2><span class="num">2</span>Zone et athlète</h2>
+        <p class="hint">Avance la vidéo au début du passage à analyser, clique « Choisir l'athlète ici », puis clique sur lui (ou trace un cadre autour de lui s'il y a plusieurs coureurs proches).</p>
+        <div class="btn-row">
+          <button id="btnPick" class="btn" type="button">Choisir l'athlète ici</button>
+          <button id="btnEnd" class="btn" type="button">Fin ici</button>
+        </div>
+        <p class="status" id="zoneLabel">Zone : toute la vidéo.</p>
+      </section>
+
+      <section class="step" id="stepCalib">
+        <h2><span class="num">3</span>Distances</h2>
+        <div class="segmented" role="radiogroup" aria-label="Façon de mesurer les distances">
+          <label><input type="radio" name="calmode" value="taille" checked><span>Caméra libre</span></label>
+          <label><input type="radio" name="calmode" value="plots"><span>Caméra fixe + plots</span></label>
+        </div>
+        <div id="calPlots" hidden>
+          <div class="field-row three">
+            <label class="field"><span>Repère A (m)</span><input id="d1" type="number" value="30" step="0.5"></label>
+            <label class="field"><span>Repère B (m)</span><input id="d2" type="number" value="40" step="0.5"></label>
+            <label class="field"><span>Couloir (m)</span><input id="laneW" type="number" value="1.22" step="0.01" min="0.5"></label>
+          </div>
+          <figure class="calib-figure">
+            <svg viewBox="0 0 280 92" role="img" aria-label="Ordre des 4 points : 1 et 2 sur la ligne proche de la caméra, 3 et 4 sur la ligne éloignée.">
+              <path d="M18 70 L262 70 M40 22 L240 22" class="lane-line"/>
+              <path d="M46 70 L64 22 M214 70 L196 22" class="lane-mark"/>
+              <g class="pt"><circle cx="46" cy="70" r="9"/><text x="46" y="74">1</text></g>
+              <g class="pt"><circle cx="214" cy="70" r="9"/><text x="214" y="74">2</text></g>
+              <g class="pt"><circle cx="196" cy="22" r="9"/><text x="196" y="26">3</text></g>
+              <g class="pt"><circle cx="64" cy="22" r="9"/><text x="64" y="26">4</text></g>
+              <text x="46" y="90" class="cap">A</text><text x="214" y="90" class="cap">B</text>
+              <text x="140" y="15" class="cap">ligne du fond</text>
+              <text x="140" y="62" class="cap">ligne proche de la caméra</text>
+            </svg>
+          </figure>
+          <div class="btn-row">
+            <button id="btnCalib" class="btn" type="button">Placer les 4 points</button>
+            <button id="btnCalibClear" class="btn ghost" type="button">Effacer</button>
+          </div>
+          <p class="status" id="calibLabel">Pose des plots sur les 2 lignes du couloir de l'athlète, aux distances A et B, puis clique-les sur la vidéo.</p>
+        </div>
+        <div id="calTaille">
+          <p class="hint">Téléphone à la main, panoramique et zoom acceptés : le mouvement de la caméra est compensé.</p>
+          <label class="field"><span>Taille de l'athlète (m)</span><input id="height" type="number" value="1.75" step="0.01" min="1" max="2.3"></label>
+          <h3 class="subhead">Temps de passage <span class="tag">recommandé</span></h3>
+          <p class="hint">Mets la vidéo à l'instant où l'athlète passe un repère dont tu connais la distance (départ, plot, ligne des 100 m, arrivée…), saisis-la et clique « Passage ici ». Avec au moins deux passages, vitesse et longueur des pas sont calées sur ces repères, quel que soit l'angle de vue.</p>
+          <div class="passage-add">
+            <label class="field"><span>Distance (m)</span><input id="passDist" type="number" value="0" step="1"></label>
+            <button id="btnPassage" class="btn" type="button">Passage ici</button>
+          </div>
+          <ul class="passages" id="passages"></ul>
+        </div>
+      </section>
+
+      <section class="step" id="stepRun">
+        <h2><span class="num">4</span>Analyse</h2>
+        <label class="field">
+          <span>Précision du squelette</span>
+          <select id="model">
+            <option value="lite">Rapide</option>
+            <option value="full" selected>Standard</option>
+            <option value="heavy">Maximale (plus lent)</option>
+          </select>
+        </label>
+        <button id="btnRun" class="btn primary wide" type="button" disabled>Lancer l'analyse</button>
+        <div id="progress" class="progress" hidden>
+          <div class="progress-track"><span id="progressBar"></span></div>
+          <p id="progressLabel" class="status">Préparation…</p>
+          <button id="btnCancel" class="btn ghost" type="button">Annuler</button>
+        </div>
+        <p id="runError" class="error" role="alert" hidden></p>
+      </section>
+    </aside>
+  </main>
+
+  <section id="results" class="results" hidden aria-labelledby="resultsTitle">
+    <div class="results-head">
+      <div>
+        <h2 id="resultsTitle">Résultats</h2>
+        <p class="hint" id="resultsMeta"></p>
+      </div>
+      <button id="btnCsv" class="btn" type="button">Exporter en CSV</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <ul class="warnings" id="warnings"></ul>
+    <div class="table-card splits-card" id="splitsCard" hidden>
+      <h3>Temps de passage</h3>
+      <div class="table-scroll">
+        <table id="splits">
+          <thead>
+            <tr>
+              <th scope="col">Tronçon</th>
+              <th scope="col">Temps (s)</th>
+              <th scope="col">Vitesse (m/s)</th>
+              <th scope="col">Pas (estimés)</th>
+              <th scope="col">Longueur moy. (m)</th>
+              <th scope="col">Fréquence (Hz)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="charts">
+      <figure class="chart-card wide">
+        <figcaption>
+          <h3>Vitesse</h3>
+          <p>Points : vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe : position des hanches, plus détaillée mais plus bruitée.</p>
+        </figcaption>
+        <div class="chart-box tall"><canvas id="chartSpeed" aria-label="Graphique de la vitesse au cours du temps"></canvas></div>
+      </figure>
+      <figure class="chart-card">
+        <figcaption><h3>Longueur de pas</h3><p>Distance entre deux appuis successifs. Compare gauche et droite pour repérer une asymétrie.</p></figcaption>
+        <div class="chart-box"><canvas id="chartLength" aria-label="Longueur de chaque pas"></canvas></div>
+      </figure>
+      <figure class="chart-card">
+        <figcaption><h3>Temps de contact</h3><p>Durée de chaque appui au sol. Plus il est court à vitesse maximale, mieux c'est.</p></figcaption>
+        <div class="chart-box"><canvas id="chartContact" aria-label="Temps de contact de chaque appui"></canvas></div>
+      </figure>
+    </div>
+    <div class="table-card">
+      <h3>Appui par appui</h3>
+      <p class="hint">Les colonnes « pas » décrivent le pas qui arrive sur l'appui. Clique sur une ligne pour voir l'appui sur la vidéo.</p>
+      <div class="table-scroll">
+        <table id="table">
+          <thead>
+            <tr>
+              <th scope="col">Appui</th>
+              <th scope="col">Pied</th>
+              <th scope="col">Pose (s)</th>
+              <th scope="col">Contact (ms)</th>
+              <th scope="col">Vol avant (ms)</th>
+              <th scope="col">Longueur du pas (m)</th>
+              <th scope="col">Durée du pas (s)</th>
+              <th scope="col">Fréquence (Hz)</th>
+              <th scope="col">Vitesse (m/s)</th>
+              <th scope="col">Remarque</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="aide" class="help" aria-labelledby="aideTitle">
+    <h2 id="aideTitle">Comment filmer pour de bons résultats</h2>
+    <div class="help-grid">
+      <div>
+        <h3>Au téléphone (caméra libre)</h3>
+        <ul>
+          <li>Tu peux <strong>suivre l'athlète</strong> et zoomer : le mouvement de la caméra est compensé.</li>
+          <li><strong>De côté</strong> de préférence. De face, les appuis lointains se détectent mal.</li>
+          <li>Athlète assez grand à l'image et le moins possible caché (autres coureurs, abris).</li>
+          <li><strong>Temps de passage</strong> : note au moins le départ et l'arrivée (ou deux repères connus).</li>
+          <li>Cadence : 60 i/s minimum, ralenti 120-240 i/s idéal. Évite WhatsApp, qui réduit la qualité.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Caméra fixe + plots (le plus précis)</h3>
+        <ul>
+          <li>Trépied, de profil, à 8-15 m du couloir, sans bouger ni zoomer.</li>
+          <li>4 plots au sol : 2 sur chaque ligne du couloir, à deux distances connues (30 et 40 m par exemple).</li>
+          <li>Plus ils sont écartés, plus la mesure est précise.</li>
+          <li>Après les 4 clics, vérifie que la grille jaune suit les lignes de la piste.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Précision attendue</h3>
+        <ul>
+          <li>Caméra fixe + plots : longueur de pas ±3-5 cm, vitesse par pas ±3-5 %.</li>
+          <li>Caméra libre avec temps de passage : vitesse par tronçon exacte si les passages le sont ; longueur de pas ±5-10 %.</li>
+          <li>Temps de contact : ±15-25 ms à 240 i/s, à peine utilisable en dessous de 100 i/s.</li>
+          <li>Chiffres mesurés sur des courses simulées : à vérifier avec des cellules ou un chronométrage.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    Prototype · détection du squelette : MediaPipe Pose (Google), exécutée dans ton navigateur.
+  </footer>
+</body>
+</html>

@@ -1,0 +1,249 @@
+// Course simulée : un sprinteur « virtuel » filmé par une caméra sténopé (tests + exemple du site).
+// Produit les mêmes données que MediaPipe (33 points en pixels) + la vérité terrain.
+
+import { LM } from './analysis.js';
+
+function mulberry32(seed) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function makeCamera({ C = [40, -12, 1.5], yawDeg = 0, pitchDeg = 0, f = 1500, W = 1920, H = 1080 } = {}) {
+  const yaw0 = (yawDeg * Math.PI) / 180;
+  const pitch = (pitchDeg * Math.PI) / 180;
+  // yawOverride (radians) : orientation de la caméra à cet instant (caméra qui suit l'athlète).
+  const project = (X, Y, Z, yawOverride) => {
+    const yaw = yawOverride ?? yaw0;
+    const dx = X - C[0];
+    const dy = Y - C[1];
+    const dz = Z - C[2];
+    const xr = dx * Math.cos(yaw) - dy * Math.sin(yaw);
+    let depth = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    // Inclinaison vers le bas (pitch positif = regarde vers le sol).
+    const up = dz * Math.cos(pitch) + depth * Math.sin(pitch);
+    depth = -dz * Math.sin(pitch) + depth * Math.cos(pitch);
+    return [(f * xr) / depth + W / 2, (f * -up) / depth + H / 2];
+  };
+  return { project, W, H, C };
+}
+
+/** Similitude q_prev ≈ s·q + t (moindres carrés) entre deux nuages de points. */
+function fitSimilarity(q, qp) {
+  const n = q.length;
+  const mq = [0, 0];
+  const mp = [0, 0];
+  for (let i = 0; i < n; i++) {
+    mq[0] += q[i][0] / n; mq[1] += q[i][1] / n;
+    mp[0] += qp[i][0] / n; mp[1] += qp[i][1] / n;
+  }
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    const a = [q[i][0] - mq[0], q[i][1] - mq[1]];
+    const b = [qp[i][0] - mp[0], qp[i][1] - mp[1]];
+    num += a[0] * b[0] + a[1] * b[1];
+    den += a[0] * a[0] + a[1] * a[1];
+  }
+  const sc = num / den;
+  return { s: sc, tx: mp[0] - sc * mq[0], ty: mp[1] - sc * mq[1] };
+}
+
+/** Planning des appuis : vitesse croissante, pas de 2,0 → 2,2 m, fréquence ~4,3-4,5 Hz. */
+function schedule(nSteps, startX) {
+  const out = [];
+  let X = startX;
+  let td = 0;
+  for (let k = 0; k < nSteps; k++) {
+    const a = k / (nSteps - 1);
+    const len = 2.0 + 0.2 * a;
+    const time = 0.235 - 0.015 * a;
+    const contact = 0.115 - 0.01 * a;
+    out.push({ foot: k % 2 ? 'D' : 'G', td, to: td + contact, X, len, time });
+    X += len;
+    td += time;
+  }
+  return out;
+}
+
+function lerp(a, b, p) {
+  return a + (b - a) * p;
+}
+
+/** Position (X, Z) de la pointe d'un pied au temps t. */
+function toeAt(list, t) {
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (t >= c.td && t <= c.to) return [c.X, 0];
+    const n = list[i + 1];
+    if (n && t > c.to && t < n.td) {
+      const p = (t - c.to) / (n.td - c.to);
+      // Le pied ne s'arrête pas en l'air : ~1,5 m/s vers l'avant au décollage et à la pose.
+      const beta = Math.min(0.5, (1.5 * (n.td - c.to)) / (n.X - c.X));
+      const ease = (1 - beta) * (1 - Math.cos(Math.PI * p)) / 2 + beta * p;
+      return [lerp(c.X, n.X, ease), 0.35 * Math.sin(Math.PI * p)];
+    }
+  }
+  return null;
+}
+
+function hipAt(all, t) {
+  const m = all.map((c) => ({ t: (c.td + c.to) / 2, X: c.X - 0.05 }));
+  for (let i = 0; i < m.length - 1; i++) {
+    if (t >= m[i].t && t <= m[i + 1].t) return lerp(m[i].X, m[i + 1].X, (t - m[i].t) / (m[i + 1].t - m[i].t));
+  }
+  return null;
+}
+
+/** Genou par cinématique inverse (cuisse = jambe = 0,43 m), plié vers l'avant. */
+function kneeAt(hx, hz, ax, az) {
+  const L = 0.43;
+  const dx = ax - hx;
+  const dz = az - hz;
+  const d = Math.hypot(dx, dz);
+  const mx = (hx + ax) / 2;
+  const mz = (hz + az) / 2;
+  if (d >= 2 * L) return [mx, mz];
+  const h = Math.sqrt(L * L - (d / 2) ** 2);
+  let nx = -dz / d;
+  let nz = dx / d;
+  if (nx < 0) { nx = -nx; nz = -nz; }
+  return [mx + h * nx, mz + h * nz];
+}
+
+/**
+ * @returns { frames, truth: [{td, to, X, foot, visible}], H_world: points de calibration, cam }
+ */
+export function simulateRun({
+  fps = 240,
+  camera = {},
+  noisePx = 3,
+  dropRate = 0.02,
+  seed = 1,
+  swap = null, // [t0, t1] : inversion gauche/droite du squelette (erreur fréquente de MediaPipe)
+  follow = false, // la caméra pivote pour suivre l'athlète (téléphone tenu à la main)
+  wobble = 0, // tremblement de la main (radians)
+  motionNoisePx = 0.15, // bruit de l'estimation du mouvement de caméra
+  laneY = 0.61,
+  startX = 24,
+  nSteps = 16,
+} = {}) {
+  const rand = mulberry32(seed);
+  const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  const cam = makeCamera(camera);
+  const all = schedule(nSteps, startX);
+  const byFoot = { G: all.filter((c) => c.foot === 'G'), D: all.filter((c) => c.foot === 'D') };
+
+  const t0 = all[1].td;
+  const t1 = all[all.length - 2].to;
+  const frames = [];
+  const outOfFrame = [];
+  const C = cam.C;
+  let yaw = null;
+  let prevYaw = null;
+  let S = 1;
+  let U = [0, 0];
+  for (let i = 0; t0 + i / fps <= t1; i++) {
+    const t = t0 + i / fps;
+    const hip = hipAt(all, t);
+    const toes = { G: toeAt(byFoot.G, t), D: toeAt(byFoot.D, t) };
+
+    // Caméra qui suit l'athlète : orientation vers ses hanches + tremblement de la main.
+    let camInfo;
+    if (follow) {
+      if (hip !== null) yaw = Math.atan2(hip - C[0], laneY - C[1]) + wobble * Math.sin(2 * Math.PI * 1.7 * t);
+      if (prevYaw !== null && yaw !== null) {
+        // Mouvement de caméra « mesuré » sur le sol autour de l'athlète (comme le ferait l'estimation sur l'image).
+        const q = [];
+        const qp = [];
+        for (let dx = -4; dx <= 4; dx += 1) {
+          for (const Y of [-1, 0, 1.22, 2.44]) {
+            q.push(cam.project(hip + dx, Y, 0, yaw));
+            qp.push(cam.project(hip + dx, Y, 0, prevYaw));
+          }
+        }
+        const m = fitSimilarity(q, qp);
+        const tx = m.tx + motionNoisePx * gauss();
+        const ty = m.ty + motionNoisePx * gauss();
+        U = [S * tx + U[0], S * ty + U[1]];
+        S *= m.s;
+      }
+      prevYaw = yaw;
+      camInfo = { S, Ux: U[0], Uy: U[1] };
+    }
+
+    if (hip === null || !toes.G || !toes.D) {
+      frames.push({ t, pts: null, cam: camInfo });
+      outOfFrame.push(true);
+      continue;
+    }
+    const world = new Array(33).fill(null);
+    const side = { G: -1, D: 1 };
+    for (const s of ['G', 'D']) {
+      const y = laneY + side[s] * 0.08;
+      const [tx, tz] = toes[s];
+      let ankle = [tx - 0.15, tz + 0.07];
+      // Jambe tendue au maximum : la cheville ne peut pas être plus loin que cuisse + jambe (0,86 m).
+      const reach = Math.hypot(ankle[0] - hip, ankle[1] - 0.88);
+      if (reach > 0.859) ankle = [hip + ((ankle[0] - hip) * 0.859) / reach, 0.88 + ((ankle[1] - 0.88) * 0.859) / reach];
+      const knee = kneeAt(hip, 0.88, ankle[0], ankle[1]);
+      const L = s === 'G';
+      world[L ? LM.L_TOE : LM.R_TOE] = [tx, y, tz];
+      world[L ? LM.L_HEEL : LM.R_HEEL] = [tx - 0.22, y, tz + 0.02];
+      world[L ? LM.L_ANKLE : LM.R_ANKLE] = [ankle[0], y, ankle[1]];
+      world[L ? LM.L_KNEE : LM.R_KNEE] = [knee[0], y, knee[1]];
+      world[L ? LM.L_HIP : LM.R_HIP] = [hip, laneY + side[s] * 0.1, 0.88];
+      world[L ? LM.L_SHOULDER : LM.R_SHOULDER] = [hip + 0.12, laneY + side[s] * 0.18, 1.4];
+    }
+    world[LM.NOSE] = [hip + 0.2, laneY, 1.62];
+    for (let k = 0; k < 33; k++) if (!world[k]) world[k] = [hip, laneY, 1.1];
+
+    const pts = new Float32Array(99);
+    let inside = true;
+    for (let k = 0; k < 33; k++) {
+      const [u, v] = cam.project(...world[k], follow ? yaw : undefined);
+      pts[k * 3] = u + noisePx * gauss();
+      pts[k * 3 + 1] = v + noisePx * gauss();
+      pts[k * 3 + 2] = 0.9;
+      if ((k === LM.L_HIP || k === LM.L_TOE || k === LM.R_TOE) && (u < 0 || u > cam.W)) inside = false;
+    }
+    if (swap && t >= swap[0] && t <= swap[1]) {
+      for (const [a, b] of [[11, 12], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]) {
+        for (let c = 0; c < 3; c++) {
+          const tmp = pts[a * 3 + c];
+          pts[a * 3 + c] = pts[b * 3 + c];
+          pts[b * 3 + c] = tmp;
+        }
+      }
+    }
+    outOfFrame.push(!inside);
+    frames.push({ t, pts: inside && rand() >= dropRate ? pts : null, cam: camInfo });
+  }
+
+  // Un appui est « visible » si l'athlète est dans le champ pendant tout l'appui (± 40 ms).
+  const truth = all.map((c) => {
+    let visible = c.td - 0.04 >= t0 && c.to + 0.04 <= t1;
+    frames.forEach((f, i) => {
+      if (f.t >= c.td - 0.04 && f.t <= c.to + 0.04 && outOfFrame[i]) visible = false;
+    });
+    return { ...c, visible, speed: c.len / c.time };
+  });
+
+  // Instant où les hanches passent à la distance X (pour simuler des temps de passage).
+  const passageAt = (X) => {
+    for (let t = t0; t <= t1; t += 0.0005) if (hipAt(all, t) >= X) return t;
+    return NaN;
+  };
+  return { frames, truth, cam, passageAt };
+}
+
+/** Points de calibration (4 coins du couloir entre x0 et x1) vus par la caméra. */
+export function calibrationPoints(cam, x0, x1, width = 1.22) {
+  const world = [[x0, 0], [x1, 0], [x1, width], [x0, width]];
+  const image = world.map(([X, Y]) => cam.project(X, Y, 0));
+  return { world, image };
+}

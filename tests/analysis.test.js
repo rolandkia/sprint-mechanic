@@ -1,0 +1,195 @@
+// Tests du moteur d'analyse sur des courses simulées (vérité terrain connue).
+// Lancer : npm test
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzeRun, stabilizeFrames } from '../js/analysis.js';
+import { computeHomography, applyH, invertH, isConvexQuad } from '../js/geometry.js';
+import { simulateRun, calibrationPoints } from '../js/simulate.js';
+
+const VERBOSE = process.env.VERBOSE === '1';
+
+// Les erreurs sont mesurées sur les appuis situés dans la zone calibrée (± 1 m), comme l'app le conseille.
+function evaluate(result, truth, zone = [-Infinity, Infinity]) {
+  const inZone = (g) => g.X >= zone[0] - 1 && g.X <= zone[1] + 1;
+  const matches = result.contacts.map((c) => {
+    let gi = -1;
+    let bd = Infinity;
+    truth.forEach((g, i) => {
+      const d = Math.abs(g.td - c.td);
+      if (d < bd) { bd = d; gi = i; }
+    });
+    return { c, gi: bd < 0.06 ? gi : -1 };
+  });
+  const visible = truth.map((g, i) => ({ g, i })).filter((x) => x.g.visible);
+  const errs = { len: [], time: [], speed: [], contact: [] };
+  matches.forEach((m, k) => {
+    if (m.gi < 0) return;
+    const g = truth[m.gi];
+    if (!inZone(g)) return;
+    if (Number.isFinite(m.c.contactTime)) errs.contact.push(m.c.contactTime - (g.to - g.td));
+    // Le pas est rattaché à l'appui d'arrivée ; la vérité le stocke sur l'appui de départ.
+    const prev = matches[k - 1];
+    if (m.c.step?.valid && prev && prev.gi === m.gi - 1 && inZone(truth[prev.gi])) {
+      const g0 = truth[prev.gi];
+      errs.len.push(m.c.step.length - g0.len);
+      errs.time.push(m.c.step.time - g0.time);
+      errs.speed.push(m.c.step.speed / g0.speed - 1);
+    }
+  });
+  const maxAbs = (a) => (a.length ? Math.max(...a.map(Math.abs)) : NaN);
+  const report = {
+    detectes: result.contacts.length,
+    visibles: visible.length,
+    fauxPositifs: matches.filter((m) => m.gi < 0 && m.c.tdKnown).length,
+    piedsFaux: matches.filter((m) => m.gi >= 0 && m.c.foot !== truth[m.gi].foot).length,
+    manques: visible.filter((v) => !matches.some((m) => m.gi === v.i)).length,
+    pasCompares: errs.len.length,
+    errLongueur_m: maxAbs(errs.len),
+    biaisLongueur_m: errs.len.length ? errs.len.reduce((a, b) => a + b, 0) / errs.len.length : NaN,
+    errDuree_s: maxAbs(errs.time),
+    errVitesse_pct: maxAbs(errs.speed) * 100,
+    errContact_s: maxAbs(errs.contact),
+  };
+  if (VERBOSE) console.table(report);
+  return report;
+}
+
+const ZONE = [34, 46];
+
+function calibrated(sim, [x0, x1] = ZONE) {
+  const { world, image } = calibrationPoints(sim.cam, x0, x1);
+  const H = computeHomography(image, world);
+  return analyzeRun(sim.frames, { H, laneY: 0.61, zone: [x0, x1] });
+}
+
+test('homographie : aller-retour exact', () => {
+  const src = [[100, 700], [1800, 690], [1650, 620], [250, 630]];
+  const dst = [[30, 0], [50, 0], [50, 1.22], [30, 1.22]];
+  assert.ok(isConvexQuad(src));
+  assert.ok(!isConvexQuad([src[0], src[2], src[1], src[3]]));
+  const H = computeHomography(src, dst);
+  src.forEach((p, i) => {
+    const [X, Y] = applyH(H, ...p);
+    assert.ok(Math.abs(X - dst[i][0]) < 1e-6 && Math.abs(Y - dst[i][1]) < 1e-6);
+  });
+  const Hi = invertH(H);
+  const [u, v] = applyH(Hi, 42, 0.5);
+  const [X, Y] = applyH(H, u, v);
+  assert.ok(Math.abs(X - 42) < 1e-6 && Math.abs(Y - 0.5) < 1e-6);
+});
+
+test('240 i/s, caméra basse au bord de la piste', () => {
+  const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3 });
+  const r = calibrated(sim);
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, ZONE);
+  assert.equal(e.fauxPositifs, 0);
+  assert.equal(e.manques, 0);
+  assert.ok(e.pasCompares >= 4);
+  assert.ok(e.errLongueur_m < 0.06, `longueur ${e.errLongueur_m}`);
+  assert.ok(e.errDuree_s < 0.01, `durée ${e.errDuree_s}`);
+  assert.ok(e.errVitesse_pct < 4, `vitesse ${e.errVitesse_pct}`);
+  assert.ok(e.errContact_s < 0.025, `contact ${e.errContact_s}`);
+});
+
+test('240 i/s, caméra en tribune, en biais', () => {
+  const sim = simulateRun({ fps: 240, camera: { C: [37, -16, 5], yawDeg: 12, pitchDeg: 14 }, noisePx: 3, seed: 7 });
+  const r = calibrated(sim);
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, ZONE);
+  assert.equal(e.fauxPositifs, 0);
+  assert.equal(e.manques, 0);
+  assert.ok(e.errLongueur_m < 0.06, `longueur ${e.errLongueur_m}`);
+  // Caméra plus loin = moins de pixels par mètre : ±8 % pas à pas, mais moyenne très juste.
+  assert.ok(e.errVitesse_pct < 8, `vitesse ${e.errVitesse_pct}`);
+  const vrai = sim.truth.filter((g) => g.X >= 34 && g.X <= 44).reduce((s, g) => s + g.speed, 0) / sim.truth.filter((g) => g.X >= 34 && g.X <= 44).length;
+  assert.ok(Math.abs(r.summary.speed / vrai - 1) < 0.03, `vitesse moyenne ${r.summary.speed} vs ${vrai}`);
+});
+
+test('30 i/s : appuis et longueurs corrects, temps moins précis', () => {
+  const sim = simulateRun({ fps: 30, camera: { C: [40, -12, 1.5] }, noisePx: 2, seed: 3 });
+  const r = calibrated(sim);
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, ZONE);
+  assert.equal(e.fauxPositifs, 0);
+  assert.equal(e.manques, 0);
+  assert.ok(e.errLongueur_m < 0.1, `longueur ${e.errLongueur_m}`);
+  assert.ok(e.errDuree_s < 0.035, `durée ${e.errDuree_s}`);
+  assert.ok(r.warnings.some((w) => w.includes('30 i/s')));
+});
+
+test('inversion gauche/droite du squelette en pleine course', () => {
+  const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3, seed: 11, swap: [1.0, 1.35] });
+  const r = calibrated(sim);
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, ZONE);
+  assert.equal(e.fauxPositifs, 0);
+  assert.equal(e.manques, 0);
+  assert.equal(e.piedsFaux, 0);
+  assert.ok(e.errLongueur_m < 0.06, `longueur ${e.errLongueur_m}`);
+});
+
+test('sans calibration : échelle estimée par la taille de l’athlète', () => {
+  const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3, seed: 5 });
+  const r = analyzeRun(sim.frames, { H: null, athleteHeight: 0.86 / 0.49 });
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, ZONE);
+  assert.equal(e.manques, 0);
+  assert.ok(e.errLongueur_m < 0.2, `longueur ${e.errLongueur_m}`);
+  assert.ok(r.warnings.some((w) => w.includes('taille')));
+});
+
+test('caméra tenue à la main qui suit l’athlète (120 i/s, sans calibration)', () => {
+  const sim = simulateRun({ fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, seed: 21 });
+  // Sans compensation du mouvement de caméra, le pied d'appui « glisse » avec l'image : résultats faux.
+  const brut = analyzeRun(sim.frames, { H: null, athleteHeight: 0.86 / 0.49 });
+  const eBrut = brut.ok ? evaluate(brut, sim.truth) : { manques: Infinity };
+  const r = analyzeRun(stabilizeFrames(sim.frames), { H: null, athleteHeight: 0.86 / 0.49 });
+  assert.ok(r.ok, r.error);
+  // Longueurs vérifiées quand l'athlète est filmé à moins de ±35° du face-à-face (au-delà, il est trop de biais).
+  const e = evaluate(r, sim.truth, [31.5, 48.5]);
+  if (VERBOSE) console.log('sans compensation :', eBrut);
+  assert.equal(e.fauxPositifs, 0);
+  assert.equal(e.manques, 0);
+  assert.ok(e.pasCompares >= 8);
+  assert.ok(e.errLongueur_m < 0.25, `longueur ${e.errLongueur_m}`);
+  assert.ok(!r.summary.frontal);
+  assert.ok(eBrut.manques > 0 || eBrut.errLongueur_m > 0.5, 'la compensation doit servir à quelque chose');
+});
+
+test('caméra mobile + temps de passage : échelle corrigée', () => {
+  const sim = simulateRun({ fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, seed: 22 });
+  const passages = [30, 50].map((d) => ({ t: sim.passageAt(d), d }));
+  // Taille volontairement fausse (+8 %) : les passages doivent rattraper l'erreur d'échelle.
+  const r = analyzeRun(stabilizeFrames(sim.frames), { H: null, athleteHeight: (0.86 / 0.49) * 1.08, passages });
+  assert.ok(r.ok, r.error);
+  const e = evaluate(r, sim.truth, [30, 50]);
+  assert.equal(e.manques, 0);
+  assert.ok(Math.abs(e.biaisLongueur_m) < 0.05, `biais ${e.biaisLongueur_m}`);
+  assert.ok(e.errLongueur_m < 0.2, `longueur ${e.errLongueur_m}`);
+  assert.equal(r.summary.splits.length, 1);
+  assert.ok(Math.abs(r.summary.splits[0].speed - 20 / (passages[1].t - passages[0].t)) < 1e-9);
+});
+
+test('vue de face : longueurs seulement avec des temps de passage', () => {
+  // Téléphone posé au bord de la piste, l'athlète arrive face à lui (de 40 m à 10 m de distance).
+  // Bruit du squelette faible ici : de face, le pied bouge très peu à l'image près de l'appui, et la
+  // détection des appuis devient fragile dès que l'athlète est petit (limite assumée, voir README).
+  const opts = { fps: 120, camera: { C: [66, 1.6, 1.3], yawDeg: -90 }, noisePx: 0.5, seed: 31 };
+  const sim = simulateRun(opts);
+  const sans = analyzeRun(sim.frames, { H: null, athleteHeight: 0.86 / 0.49 });
+  assert.ok(sans.ok, sans.error);
+  assert.ok(sans.summary.frontal, 'la vue de face doit être reconnue');
+  assert.ok(!Number.isFinite(sans.summary.stepLength));
+  assert.ok(sans.warnings.some((w) => w.includes('Vue de face')));
+  // Appuis vérifiés quand l'athlète est à moins de ~25 m (plus loin, il est trop petit à l'image).
+  const e0 = evaluate(sans, sim.truth.map((g) => ({ ...g, visible: g.visible && g.X >= 41 })));
+  if (VERBOSE) console.log('vue de face, appuis :', e0);
+  assert.ok(e0.fauxPositifs <= 1 && e0.manques <= 1, JSON.stringify(e0));
+
+  const passages = [41, 53].map((d) => ({ t: sim.passageAt(d), d }));
+  const avec = analyzeRun(sim.frames, { H: null, athleteHeight: 0.86 / 0.49, passages });
+  const e = evaluate(avec, sim.truth, [41, 53]);
+  assert.ok(e.errLongueur_m < 0.15, `longueur ${e.errLongueur_m}`);
+});
