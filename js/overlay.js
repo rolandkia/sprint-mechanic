@@ -1,5 +1,6 @@
 // Dessins par-dessus la vidéo : calibration, squelette, appuis.
 // Toutes les coordonnées reçues sont en pixels de la vidéo ; `k` convertit en pixels du canvas.
+// Quand on zoome, `k` grandit et le contexte est décalé : seule la partie visible apparaît.
 
 import { applyH } from './geometry.js';
 
@@ -15,13 +16,24 @@ export const COLORS = {
 const BONES_LEFT = [[11, 13], [13, 15], [11, 23], [23, 25], [25, 27], [27, 29], [29, 31], [27, 31]];
 const BONES_RIGHT = [[12, 14], [14, 16], [12, 24], [24, 26], [26, 28], [28, 30], [30, 32], [28, 32]];
 const BONES_MID = [[11, 12], [23, 24]];
+const ACTION = '#d4420c'; // couleur des actions de l'interface : ici, « touche ce cadre »
+
+/** Zone visible du canvas, dans les coordonnées de dessin (tient compte du zoom). */
+function visible(ctx) {
+  const dpr = window.devicePixelRatio || 1;
+  const t = ctx.getTransform();
+  const x0 = -t.e / dpr;
+  const y0 = -t.f / dpr;
+  return { x0, y0, x1: x0 + ctx.canvas.width / dpr, y1: y0 + ctx.canvas.height / dpr };
+}
 
 function label(ctx, text, x, y, { color = '#fff', bg = 'rgba(11,11,11,0.72)', align = 'center' } = {}) {
   ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", sans-serif';
   const w = ctx.measureText(text).width + 10;
   const h = 18;
   let bx = align === 'center' ? x - w / 2 : x;
-  bx = Math.max(2, Math.min(ctx.canvas.width / (window.devicePixelRatio || 1) - w - 2, bx));
+  const v = visible(ctx);
+  bx = Math.max(v.x0 + 2, Math.min(v.x1 - w - 2, bx));
   ctx.fillStyle = bg;
   ctx.beginPath();
   ctx.roundRect(bx, y - h / 2, w, h, 4);
@@ -145,14 +157,13 @@ export function drawSkeleton(ctx, k, pts) {
  * toImage convertit une position du repère stabilisé vers l'image affichée (caméra mobile).
  */
 export function drawContacts(ctx, k, contacts, realTime, toImage = (x, y) => [x, y]) {
-  const w = ctx.canvas.width / (window.devicePixelRatio || 1);
-  const h = ctx.canvas.height / (window.devicePixelRatio || 1);
+  const v = visible(ctx);
   for (const c of contacts) {
     if (!Number.isFinite(c.px)) continue;
     const [ix, iy] = toImage(c.px, c.py);
     const x = ix * k;
     const y = iy * k;
-    if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+    if (x < v.x0 || y < v.y0 || x > v.x1 || y > v.y1) continue;
     const active = realTime >= c.td && realTime <= c.to;
     const past = realTime >= c.td;
     ctx.globalAlpha = active || past ? 1 : 0.35;
@@ -196,4 +207,41 @@ export function drawBox(ctx, k, x0, y0, x1, y1, { dashed = true, label: text } =
   ctx.strokeRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
   ctx.restore();
   if (text) label(ctx, text, x0 * k, y0 * k - 12, { align: 'left' });
+}
+
+/** Coureurs trouvés sur l'image, numérotés de gauche à droite : on touche le sien pour le désigner. */
+export function drawPeople(ctx, k, people) {
+  const v = visible(ctx);
+  people.forEach((p, i) => {
+    const pad = 0.06 * p.size;
+    const x0 = (p.box[0] - pad) * k;
+    const y0 = (p.box[1] - pad) * k;
+    const x1 = (p.box[2] + pad) * k;
+    const y1 = (p.box[3] + pad) * k;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 6);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(20, 16, 12, 0.5)';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    // Pastille numérotée au coin du cadre (gardée dans l'image si le coureur touche le bord).
+    const r = 12;
+    const bx = Math.max(v.x0 + r + 2, Math.min(v.x1 - r - 2, x0));
+    const by = Math.max(v.y0 + r + 2, Math.min(v.y1 - r - 2, y0));
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = ACTION;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 13px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), bx, by + 0.5);
+    ctx.restore();
+  });
 }

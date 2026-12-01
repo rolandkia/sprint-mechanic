@@ -32,17 +32,22 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 | **Temps de contact et de vol** | Durée de chaque appui au sol et de chaque phase en l'air |
 
 Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
+La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
+l'image, pendant l'analyse comme en relecture image par image.
 
 ## Comment l'utiliser
 
 1. **Ajoute ta vidéo** depuis ta pellicule. La cadence (images par seconde) est lue dans le fichier.
-2. **Désigne-toi au départ** : touche « C'est moi, ici », puis touche-toi sur l'image (ou trace un cadre
-   s'il y a d'autres coureurs tout près).
+2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés et
+   numérotés : touche ton cadre. Trop petit à l'image ? Zoome d'abord, ou trace un cadre autour de toi.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
      passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ».
    - *Caméra fixe* : 4 plots au sol à deux distances connues, touchés sur la vidéo. C'est le plus précis.
 4. **Lance l'analyse** avec le bouton au pouce, puis lis tes résultats.
+5. **Corrige le suivi si besoin** : si le squelette part sur un autre coureur, touche-toi sur la vidéo pendant
+   l'analyse. Après coup, mets la vidéo au bon moment, touche « Corriger le suivi » puis ton cadre : seule la suite
+   est relue, et le passage suivi par erreur juste avant est écarté.
 
 Pas de vidéo sous la main ? Le bouton « Voir un exemple de résultats » montre une analyse sur une course simulée.
 
@@ -73,8 +78,16 @@ flowchart LR
 5. **Les distances** viennent soit des plots au sol (une homographie convertit les pixels en mètres sur la piste),
    soit des temps de passage, complétés par la taille de l'athlète.
 
-Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs) et s'appuie sur la
-couleur du maillot, apprise au départ, pour ne pas confondre l'athlète avec un coureur voisin.
+**Désigner l'athlète** : toutes les personnes de l'image sont cherchées par fenêtres de deux tailles (les grandes
+pour les coureurs proches, les petites pour les lointains), dans la partie affichée si l'on a zoomé. Toucher son
+cadre donne au suivi la position, la taille et la couleur du maillot de l'athlète dès la première image.
+
+Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs) et s'appuie sur cette
+couleur de maillot pour ne pas confondre l'athlète avec un coureur voisin. Quand l'athlète disparaît derrière un
+coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
+plutôt que de sauter sur un coureur plus loin au maillot semblable. Après une longue perte, l'athlète est cherché là
+où il était à l'écran (la personne qui filme le garde dans l'image). Chaque correction faite d'un toucher relance le
+suivi sur la bonne personne à partir de cette image.
 
 ## Technologies
 
@@ -101,15 +114,16 @@ l'athlète, temps de passage, vue de face.
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | exacte par tronçon si les passages le sont |
 | Temps de contact | ±13 à 22 ms | ±25 ms et plus sous 100 i/s |
 
-Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom et quatre coureurs.
-L'athlète est suivi sur 82 % des images sans être confondu avec ses voisins, 86 appuis sont détectés,
-et la course ressort à environ 99 pas de 2,0 m à 4,3 pas par seconde (4,4 dans le virage, 3,7 dans la dernière
-ligne droite), calés sur les temps de passage.
+Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom et quatre coureurs, dont deux
+en maillot rouge. L'athlète est suivi sur environ 77 % des images. Dans la dernière ligne droite, il court presque
+derrière son voisin et le détecteur ne le voit plus par moments ; l'autre maillot rouge peut alors prendre sa place.
+C'est le cas que la correction d'un toucher règle : l'analyse reprend de l'image corrigée en une vingtaine de secondes.
 
 > Ces chiffres viennent de simulations et d'un premier essai : ils n'ont pas encore été comparés à un chronométrage
 > de référence (cellules, Freelap).
 
 **Limites connues** : temps de contact approximatifs sous 100 i/s ; appuis manqués quand l'athlète est caché ;
+deux coureurs au maillot de même couleur qui se masquent peuvent être confondus (à corriger d'un toucher) ;
 vue de face peu fiable pour les appuis lointains ; 3 000 images au maximum par analyse (12 s à 240 i/s).
 
 ## Bien filmer
@@ -144,8 +158,8 @@ npm test
 index.html            page unique : vidéo, étapes, résultats, conseils
 css/style.css         style (jetons de couleur, mise en page téléphone puis ordinateur)
 js/
-  app.js              interface : vues, vidéo, désignation de l'athlète, passages, résultats
-  pose.js             MediaPipe : lecture image par image, suivi de l'athlète
+  app.js              interface : vues, vidéo, zoom, désignation de l'athlète, passages, résultats
+  pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
   motion.js           mouvement de la caméra estimé sur le décor
   analysis.js         moteur : appuis, pas, vitesses, temps de passage (sans dépendance, testé)
   geometry.js         homographie pixels ↔ mètres
@@ -174,7 +188,7 @@ squelette (Google, via le CDN jsDelivr) sont téléchargés.
 ## Pistes pour la suite
 
 - Valider les mesures contre un chronométrage de référence.
-- Suivi encore plus robuste quand les coureurs se croisent.
+- Reconnaître l'athlète à plus que la couleur du maillot (short, chaussures, silhouette).
 - Repérage automatique des marquages de piste (100 m, zones de relais) pour placer les passages.
 - Profil force-vitesse sur les 30 premiers mètres.
 - Historique de tes courses et comparaison d'une séance à l'autre.

@@ -12,17 +12,21 @@ let visionPromise = null;
 const landmarkers = {};
 let lastTimestamp = 0; // MediaPipe exige des horodatages strictement croissants, même d'une analyse à l'autre
 
-/** Charge (une seule fois) le modèle demandé : 'lite' | 'full' | 'heavy'. */
-export async function loadPose(model = 'full') {
-  if (landmarkers[model]) return landmarkers[model];
+/**
+ * Charge (une seule fois) le modèle demandé : 'lite' | 'full' | 'heavy'.
+ * mode 'VIDEO' pour suivre image après image, 'IMAGE' pour chercher les personnes sur une image isolée.
+ */
+export async function loadPose(model = 'full', mode = 'VIDEO') {
+  const key = `${model}:${mode}`;
+  if (landmarkers[key]) return landmarkers[key];
   const { FilesetResolver, PoseLandmarker } = await import(`${CDN}/vision_bundle.mjs`);
   visionPromise ??= FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const vision = await visionPromise;
   const create = (delegate) =>
     PoseLandmarker.createFromOptions(vision, {
       baseOptions: { modelAssetPath: MODEL_URL(model), delegate },
-      runningMode: 'VIDEO',
-      numPoses: 3, // plusieurs coureurs possibles : on suit ensuite le bon
+      runningMode: mode,
+      numPoses: mode === 'IMAGE' ? 6 : 3, // plusieurs coureurs possibles : on suit ensuite le bon
       minPoseDetectionConfidence: 0.4,
       minPosePresenceConfidence: 0.4,
       minTrackingConfidence: 0.4,
@@ -33,7 +37,7 @@ export async function loadPose(model = 'full') {
   } catch {
     lm = await create('CPU');
   }
-  landmarkers[model] = lm;
+  landmarkers[key] = lm;
   return lm;
 }
 
@@ -108,14 +112,18 @@ function hueGap(a, b) {
 const SHIRT_NEAR = 0.15; // en dessous : sans doute le même maillot
 const SHIRT_FAR = 0.25; // au-dessus : sûrement un autre coureur
 const SHIRT_READY = 15; // lectures nécessaires avant de se fier à la couleur du maillot
+const SHIRT_BACK = 0.18; // écart toléré pour retrouver l'athlète après une perte
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
  * par rapport au décor), de taille et de couleur de maillot semblables.
  */
-function pickPose(poses, pred, track, toRef, why = []) {
+function pickPose(poses, pred, track, toRef, why = [], out = {}) {
   let best = null;
   let bestCost = Infinity;
+  let bestD = 0;
+  let occluder = Infinity; // distance du plus proche coureur au maillot différent
+  out.occluder = null;
   const size = track.size;
   // Vitesse de course récente (médiane, px/image dans le repère stabilisé) : robuste aux à-coups.
   const hist = [...track.speedHist].sort((a, b) => a - b);
@@ -129,7 +137,9 @@ function pickPose(poses, pred, track, toRef, why = []) {
   const someoneMatches = shirtKnown && poses.some((p) => p.color && hueGap(p.color, track.color) <= SHIRT_NEAR);
   for (const p of poses) {
     const d = Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / size;
-    if (d > 0.8 * (1 + track.missed)) {
+    // D'une image à l'autre, l'athlète bouge peu par rapport à sa position prévue : un saut d'une demi-taille,
+    // c'est un voisin. Pendant une perte, la zone acceptée s'élargit peu à peu.
+    if (d > 0.45 + 0.35 * track.missed) {
       why.push('loin');
       continue;
     }
@@ -145,9 +155,16 @@ function pickPose(poses, pred, track, toRef, why = []) {
       }
     }
     // Un maillot d'une autre couleur, c'est un autre coureur (quand celui de l'athlète est bien connu).
+    // Pour retrouver l'athlète après une perte, on exige un maillot bien lisible et bien semblable :
+    // c'est là que les confusions arrivent (bras d'un voisin devant le buste, coureur à moitié caché).
     const gap = shirtKnown && p.color ? hueGap(p.color, track.color) : 0;
-    if (gap > SHIRT_FAR || (someoneMatches && gap > SHIRT_NEAR)) {
+    const lost = shirtKnown && track.missed > 2;
+    if (gap > SHIRT_FAR || (someoneMatches && gap > SHIRT_NEAR) || (lost && (!p.color || gap > SHIRT_BACK))) {
       why.push('maillot');
+      if (d < occluder) {
+        occluder = d;
+        out.occluder = p;
+      }
       continue;
     }
     // La taille change vite au départ (accroupi puis debout) : poids modéré.
@@ -155,13 +172,88 @@ function pickPose(poses, pred, track, toRef, why = []) {
     if (cost < bestCost) {
       bestCost = cost;
       best = p;
+      bestD = d;
     }
   }
-  if (best && bestCost >= 1.6 * (1 + 0.5 * track.missed)) why.push('ressemblance');
-  return bestCost < 1.6 * (1 + 0.5 * track.missed) ? best : null;
+  if (best && bestCost >= 1.6 * (1 + 0.5 * track.missed)) {
+    why.push('ressemblance');
+    return null;
+  }
+  out.occD = occluder;
+  // Un autre coureur se trouve là où l'athlète devrait être : l'athlète est sans doute caché derrière lui.
+  // On n'accepte pas pour autant un coureur plus loin au maillot semblable (deux maillots rouges, par exemple) :
+  // l'athlète réapparaîtra à côté de celui qui le cache.
+  if (best && bestD > occluder + 1.4) {
+    why.push('masqué');
+    return null;
+  }
+  return best;
 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** Positions régulièrement espacées de fenêtres de taille `side` couvrant [from, to]. */
+function spread(from, to, side, overlap = 0.4) {
+  const span = to - from;
+  if (span <= side) return [from + (span - side) / 2];
+  const n = Math.ceil((span - side) / (side * (1 - overlap))) + 1;
+  return Array.from({ length: n }, (_, i) => from + ((span - side) * i) / (n - 1));
+}
+
+/**
+ * Cherche toutes les personnes visibles sur l'image courante de la vidéo (dans `region`, la zone
+ * affichée quand on a zoomé). La zone est balayée par fenêtres de deux tailles : les grandes trouvent
+ * les coureurs proches, les petites les coureurs lointains, petits à l'image.
+ * @returns [{ box: [x0, y0, x1, y1], center: [x, y], size, color, score }] triés de gauche à droite
+ */
+export async function detectPeople(video, { model = 'full', region } = {}) {
+  const lm = await loadPose(model, 'IMAGE');
+  const W = video.videoWidth;
+  const H = video.videoHeight;
+  const [rx0, ry0, rx1, ry1] = region || [0, 0, W, H];
+  const CROP = 448;
+  const canvas = document.createElement('canvas');
+  canvas.width = CROP;
+  canvas.height = CROP;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  const found = [];
+  const base = Math.min(rx1 - rx0, ry1 - ry0);
+  for (const f of [1, 0.5]) {
+    const side = Math.min(W, H, Math.round(base * f));
+    for (const sy of spread(ry0, ry1, side)) {
+      for (const sx of spread(rx0, rx1, side)) {
+        const x = clamp(sx, 0, W - side);
+        const y = clamp(sy, 0, H - side);
+        ctx.drawImage(video, x, y, side, side, 0, 0, CROP, CROP);
+        const res = lm.detect(canvas);
+        for (const l of res.landmarks || []) {
+          const p = toPixels(l, x, y, side);
+          // Personne coupée par le bord d'une fenêtre (et pas par le bord de l'image) : une autre fenêtre la verra entière.
+          const m = 0.02 * side;
+          const cut =
+            (p.box[0] < x + m && x > 0) || (p.box[1] < y + m && y > 0) ||
+            (p.box[2] > x + side - m && x + side < W) || (p.box[3] > y + side - m && y + side < H);
+          if (cut) continue;
+          p.color = shirtColor(ctx, p.pts, x, y, side, CROP);
+          p.score = l.reduce((a, q) => a + (q.visibility ?? 1), 0) / l.length;
+          found.push(p);
+        }
+      }
+    }
+  }
+
+  // La même personne vue dans plusieurs fenêtres : on garde la détection la plus sûre.
+  found.sort((a, b) => b.score - a.score);
+  const people = [];
+  for (const p of found) {
+    const dup = people.some((q) => Math.hypot(p.center[0] - q.center[0], p.center[1] - q.center[1]) < 0.35 * Math.max(p.size, q.size));
+    if (!dup) people.push(p);
+  }
+  return people
+    .sort((a, b) => a.center[0] - b.center[0])
+    .map(({ box, center, size, color, score }) => ({ box, center, size, color, score }));
+}
 
 /**
  * Analyse les images de la vidéo entre t0 et t1 (temps de la vidéo, en s).
@@ -172,7 +264,13 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  * @returns frames [{ i, mediaTime, t (temps réel), pts | null, cam: { S, Ux, Uy, ok } }]
  *          cam : passage des pixels de cette image au repère de la première (p_ref = S·p + U)
  */
-export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, signal, onFrame, debug }) {
+/**
+ * Squelette de l'athlète image par image, de t0 à t1.
+ * anchors : corrections « c'est moi, là » ({ mediaTime, x, y, size?, color? } en pixels vidéo), appliquées à
+ * l'image correspondante ; la liste peut grandir pendant l'analyse (toucher la vidéo pour corriger le suivi).
+ * startCam : position de la caméra à la première image, pour reprendre une analyse en cours de vidéo.
+ */
+export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, anchors = [], startCam, signal, onFrame, debug }) {
   const W = video.videoWidth;
   const H = video.videoHeight;
 
@@ -199,15 +297,20 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     vel: [0, 0],
     speedHist: [],
     size: target?.size || 0.35 * H,
-    color: null,
-    colorN: 0,
+    // Athlète choisi parmi les coureurs détectés : la couleur de son maillot sert de point de départ,
+    // complétée par les premières images suivies (la lecture varie un peu d'une fenêtre à l'autre).
+    color: target?.color || null,
+    colorN: target?.color ? 8 : 0,
     missed: 0,
     boxes: [],
+    hide: null, // athlète caché derrière un autre coureur : { pos, vel, off, lost } de ce coureur (repère stabilisé)
+    lastRaw: target ? [target.x, target.y] : null, // dernière position de l'athlète à l'écran
   };
   let prevGray = null;
   let guess = { tx: 0, ty: 0 };
-  let S = 1;
-  let U = [0, 0];
+  let S = startCam?.S ?? 1;
+  let U = [startCam?.Ux ?? 0, startCam?.Uy ?? 0];
+  const applied = new Set();
   const frames = [];
   const base = lastTimestamp + 1000;
 
@@ -238,11 +341,26 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
 
     // 2. Squelette dans une fenêtre centrée sur la position prévue de l'athlète.
     // Prédiction : trajectoire prolongée, mais pas indéfiniment pendant une perte (virage, zoom).
+    // Correction de l'utilisateur pour cette image : on cherche l'athlète là où il a été touché.
+    const anchor = anchors.find((a) => !applied.has(a) && a.mediaTime >= t0 - 1 / fps && a.mediaTime <= mediaTime + 0.5 / fps);
+    if (anchor) applied.add(anchor);
+    // Caché derrière un autre coureur : l'athlète avance avec lui.
     const ahead = Math.min(track.missed + 1, 8);
-    const predRef = [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
+    const hide = anchor ? null : track.hide;
+    // Longue perte : la personne qui filme garde l'athlète dans l'image, on le cherche donc là où il était
+    // à l'écran (sa position sur la piste, elle, devient trop incertaine).
+    const predRef = anchor
+      ? toRef([anchor.x, anchor.y])
+      : hide
+        ? [hide.pos[0] + hide.vel[0] + hide.off[0], hide.pos[1] + hide.vel[1] + hide.off[1]]
+        : track.missed > 8 && track.lastRaw
+          ? toRef(track.lastRaw)
+          : [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
     const pred = toRaw(predRef);
-    const sizeRaw = track.size / S;
-    const side = Math.min(W, H, Math.max(160, sizeRaw * (2.2 + 0.5 * Math.min(track.missed, 6))));
+    const sizeRaw = anchor?.size || track.size / S;
+    // Fenêtre élargie pendant une perte, sauf quand on sait derrière qui l'athlète est caché.
+    const grow = hide || anchor ? 1 : Math.min(track.missed, 6);
+    const side = Math.min(W, H, Math.max(160, sizeRaw * (2.2 + 0.5 * grow)));
     const sx = clamp(pred[0] - side / 2, 0, W - side);
     const sy = clamp(pred[1] - side / 2, 0, H - side);
     cctx.drawImage(video, sx, sy, side, side, 0, 0, CROP, CROP);
@@ -255,10 +373,36 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       return p;
     });
     const why = [];
-    const pose = pickPose(poses, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why);
+    const seen = {};
+    let pose;
+    if (anchor) {
+      // La personne touchée (cadre qui contient le point, sinon la plus proche) devient l'athlète :
+      // le suivi repart d'elle, avec son maillot.
+      const pt = [anchor.x, anchor.y];
+      const m = 0.1 * sizeRaw;
+      const inside = poses.filter((p) => pt[0] >= p.box[0] - m && pt[0] <= p.box[2] + m && pt[1] >= p.box[1] - m && pt[1] <= p.box[3] + m);
+      const near = (inside.length ? inside : poses).sort(
+        (a, b) => Math.hypot(a.center[0] - pt[0], a.center[1] - pt[1]) - Math.hypot(b.center[0] - pt[0], b.center[1] - pt[1])
+      )[0];
+      pose = near && Math.hypot(near.center[0] - pt[0], near.center[1] - pt[1]) < 0.8 * near.size ? near : null;
+      const c = pose ? toRef(pose.center) : predRef;
+      Object.assign(track, {
+        pos: c,
+        vel: [0, 0],
+        speedHist: [],
+        size: (pose ? pose.size : sizeRaw) * S,
+        missed: 0,
+        hide: null,
+        color: anchor.color || pose?.color || null,
+        colorN: anchor.color || pose?.color ? 8 : 0,
+      });
+      why.push('correction');
+    } else {
+      pose = pickPose(poses, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why, seen);
+    }
     // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
     debug?.push({
-      t: mediaTime, seen: poses.length, ok: !!pose, why, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed,
+      t: mediaTime, seen: poses.length, ok: !!pose, why, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide,
       track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
       cands: poses.map((p) => ({
         chosen: p === pose,
@@ -270,8 +414,10 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     if (pose) {
       const ref = toRef(pose.center);
       const v = [(ref[0] - track.pos[0]) / (track.missed + 1), (ref[1] - track.pos[1]) / (track.missed + 1)];
-      track.vel = frames.length ? [0.6 * track.vel[0] + 0.4 * v[0], 0.6 * track.vel[1] + 0.4 * v[1]] : [0, 0];
-      if (frames.length) track.speedHist = [...track.speedHist, Math.hypot(v[0], v[1])].slice(-10);
+      // Après une longue perte, le déplacement moyen sur le trou ne dit rien de la vitesse : on repart de zéro.
+      const fresh = !frames.length || track.missed > 8;
+      track.vel = fresh ? [0, 0] : [0.6 * track.vel[0] + 0.4 * v[0], 0.6 * track.vel[1] + 0.4 * v[1]];
+      if (!fresh) track.speedHist = [...track.speedHist, Math.hypot(v[0], v[1])].slice(-10);
       track.pos = ref;
       track.size = frames.length ? 0.6 * track.size + 0.4 * pose.size * S : pose.size * S;
       // Couleur de référence : moyenne des premières images, puis mise à jour lente, et seulement avec
@@ -284,12 +430,43 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
         track.colorN++;
       }
       track.missed = 0;
+      track.hide = null;
+      track.lastRaw = pose.center;
     } else {
       track.missed++;
+      if (hide) {
+        // On garde la trace du coureur qui cache l'athlète (le plus proche de sa position attendue).
+        const exp = [hide.pos[0] + hide.vel[0], hide.pos[1] + hide.vel[1]];
+        let near = null;
+        let nd = Infinity;
+        for (const p of poses) {
+          const r = toRef(p.center);
+          const dd = Math.hypot(r[0] - exp[0], r[1] - exp[1]);
+          if (dd < nd) {
+            nd = dd;
+            near = r;
+          }
+        }
+        if (near && nd < 0.8 * track.size) {
+          hide.vel = [0.7 * hide.vel[0] + 0.3 * (near[0] - hide.pos[0]), 0.7 * hide.vel[1] + 0.3 * (near[1] - hide.pos[1])];
+          hide.pos = near;
+          hide.lost = 0;
+        } else if (++hide.lost > 10) {
+          track.hide = null;
+        } else {
+          // Coureur masquant pas détecté sur cette image : il continue sur sa lancée.
+          hide.pos = exp;
+          hide.vel = [0.8 * hide.vel[0], 0.8 * hide.vel[1]];
+        }
+      } else if (seen.occluder && seen.occD < 0.7) {
+        // L'athlète vient de disparaître et un coureur au maillot différent est à sa place : il le cache.
+        const r = toRef(seen.occluder.center);
+        track.hide = { pos: r, vel: [...track.vel], off: [predRef[0] - r[0], predRef[1] - r[1]], lost: 0 };
+      }
     }
     track.boxes = poses.map((p) => p.box);
 
-    const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, cam: { S, Ux: U[0], Uy: U[1], ok } };
+    const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, cam: { S, Ux: U[0], Uy: U[1], ok }, fixed: !!anchor };
     frames.push(frame);
     onFrame?.(frame, frames.length, total, { sx, sy, side });
   }

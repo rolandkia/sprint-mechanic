@@ -301,12 +301,99 @@ body.has-video #viewVideo {
   height: 100%;
 }
 
+.video-wrap video {
+  transform-origin: 0 0;
+}
+
+/* Sans zoom, un glissé vertical fait défiler la page ; zoomé ou en train de pointer, la vidéo garde le doigt. */
 .video-wrap canvas {
+  touch-action: pan-y;
+}
+
+.video-wrap.zoomed canvas,
+.video-wrap.clickable canvas {
   touch-action: none;
+}
+
+.video-wrap.zoomed canvas {
+  cursor: grab;
 }
 
 .video-wrap.clickable canvas {
   cursor: crosshair;
+}
+
+.zoom-bar {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.zoom-pill {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  border-radius: 999px;
+  background: rgba(31, 27, 22, 0.78);
+  color: #fff;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.zoom-pill button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.zoom-pill svg {
+  width: 20px;
+  height: 20px;
+}
+
+.zoom-pill button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.zoom-level {
+  min-width: 34px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-btn {
+  gap: 6px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  font: 800 14px var(--font);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.follow-btn[aria-pressed="true"] {
+  background: var(--action);
+}
+
+.follow-btn:disabled {
+  display: none;
+}
+
+.zoom-pill button:focus-visible,
+.follow-btn:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.85);
+  outline-offset: -3px;
 }
 
 .click-hint {
@@ -471,6 +558,30 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .chip input:focus-visible + span {
+  outline: 3px solid rgba(212, 66, 12, 0.45);
+  outline-offset: 2px;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--action);
+  background: var(--card);
+  color: var(--action-ink);
+  font: 700 14px var(--font);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.pill-btn[aria-pressed="true"] {
+  background: var(--action);
+  color: #fff;
+}
+
+.pill-btn:focus-visible {
   outline: 3px solid rgba(212, 66, 12, 0.45);
   outline-offset: 2px;
 }

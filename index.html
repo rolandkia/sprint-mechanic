@@ -29,6 +29,9 @@
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 19h14"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-follow" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
     </defs>
   </svg>
 
@@ -73,6 +76,16 @@
               <video id="video" playsinline muted preload="auto"></video>
               <canvas id="overlay"></canvas>
               <div id="clickHint" class="click-hint" hidden></div>
+              <div class="zoom-bar" role="group" aria-label="Zoom sur la vidéo">
+                <div class="zoom-pill">
+                  <button id="btnZoomOut" type="button" aria-label="Dézoomer" title="Dézoomer (−)" disabled><svg><use href="#i-minus"/></svg></button>
+                  <span id="zoomLevel" class="zoom-level" aria-live="polite">×1</span>
+                  <button id="btnZoomIn" type="button" aria-label="Zoomer" title="Zoomer (+) · aussi en pinçant, ou Ctrl + molette"><svg><use href="#i-plus"/></svg></button>
+                </div>
+                <button id="btnFollow" class="zoom-pill follow-btn" type="button" aria-pressed="false" disabled title="Garder l'athlète au centre de l'image">
+                  <svg><use href="#i-follow"/></svg><span>Suivre</span>
+                </button>
+              </div>
             </div>
             <div class="transport">
               <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
@@ -101,6 +114,7 @@
               <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
               <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
               <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
+              <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
               <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
             </div>
           </div>
@@ -139,7 +153,7 @@
               <span class="step-mark" aria-hidden="true"><span class="step-num">2</span><svg class="tick"><use href="#i-check"/></svg></span>
               <h2 id="stepZoneTitle">Toi au départ</h2>
             </header>
-            <p class="hint">Avance la vidéo au début du passage à analyser, touche « C'est moi, ici », puis touche-toi sur l'image. S'il y a d'autres coureurs tout près, trace un cadre autour de toi.</p>
+            <p class="hint">Avance la vidéo au début du passage à analyser et touche « C'est moi, ici » : les coureurs trouvés sur l'image sont numérotés, touche ton cadre. Trop petit à l'image ? Zoome d'abord (+ ou en pinçant), ou trace un cadre autour de toi.</p>
             <div class="btn-row">
               <button id="btnPick" class="btn btn-secondary" type="button">C'est moi, ici</button>
               <button id="btnEnd" class="btn btn-secondary" type="button">Fin ici</button>
@@ -323,6 +337,7 @@
           <li><strong>De côté</strong> de préférence. De face, les appuis lointains se détectent mal.</li>
           <li>Garde le coureur assez grand à l'image, le moins souvent caché par d'autres.</li>
           <li>Pas besoin d'être seul : désigne-toi au départ. Un <strong>maillot d'une couleur différente</strong> des coureurs voisins aide beaucoup le suivi.</li>
+          <li>Le squelette part sur un autre coureur ? Touche-toi sur la vidéo pendant l'analyse, ou après coup : mets la vidéo au bon moment, touche <strong>« Corriger le suivi »</strong> puis ton cadre.</li>
           <li>Note au moins deux <strong>temps de passage</strong> : le départ et l'arrivée, ou deux repères connus.</li>
           <li>60 images par seconde minimum ; le ralenti (120 ou 240) donne des temps de contact précis.</li>
           <li>Envoie le fichier d'origine (AirDrop, câble, Drive) : WhatsApp réduit beaucoup la qualité.</li>
