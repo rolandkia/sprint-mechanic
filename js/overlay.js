@@ -245,3 +245,110 @@ export function drawPeople(ctx, k, people) {
     ctx.restore();
   });
 }
+
+/**
+ * Angles de la technique sur le squelette affiché (pendant un appui vu de côté) : tronc et tibia
+ * par rapport à la verticale, cuisse libre par rapport à la verticale descendante, et distance
+ * horizontale entre l'aplomb du bassin et le milieu du pied d'appui.
+ * values : { trunk, shin, thigh } en degrés, cm en centimètres (ou NaN).
+ */
+export function drawTechnique(ctx, k, pts, { stance, values, title = '' }) {
+  if (!pts) return;
+  const P = (i) => [pts[i * 3] * k, pts[i * 3 + 1] * k];
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const legs = { L: { hip: 23, knee: 25, ankle: 27, toe: 31 }, R: { hip: 24, knee: 26, ankle: 28, toe: 32 } };
+  const st = legs[stance];
+  const sw = legs[stance === 'L' ? 'R' : 'L'];
+  const hip = mid(P(23), P(24));
+  const shoulders = mid(P(11), P(12));
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const deg = (v) => (Number.isFinite(v) ? `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}°` : '');
+  const ACCENT = COLORS.calib;
+
+  // Repère vertical pointillé depuis `o`, puis arc jusqu'au segment o → p (les valeurs sont dans l'encadré).
+  const mark = (o, p, down) => {
+    const L = len(o, p);
+    if (!(L > 8)) return;
+    const ref = down ? Math.PI / 2 : -Math.PI / 2;
+    const a = Math.atan2(p[1] - o[1], p[0] - o[0]);
+    let d = a - ref;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const r = Math.max(16, 0.42 * L);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(o[0], o[1]);
+    ctx.lineTo(o[0], o[1] + (down ? 1 : -1) * 0.8 * L);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(o[0], o[1]);
+    ctx.lineTo(p[0], p[1]);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(o[0], o[1], r, ref, ref + d, d < 0);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  mark(hip, shoulders, false);
+  mark(P(st.ankle), P(st.knee), false);
+  mark(P(sw.hip), P(sw.knee), true);
+
+  // Pied devant (ou derrière) le bassin : aplomb du bassin jusqu'au sol, puis écart horizontal.
+  const foot = mid(P(st.ankle), P(st.toe));
+  const groundY = Math.max(P(st.toe)[1], P(st.ankle)[1]) + 6;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(hip[0], hip[1]);
+  ctx.lineTo(hip[0], groundY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = ACCENT;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(hip[0], groundY);
+  ctx.lineTo(foot[0], groundY);
+  ctx.stroke();
+  ctx.restore();
+
+  // Encadré des valeurs, en haut à gauche de la partie visible (lisible même si l'athlète est petit).
+  const cm = Number.isFinite(values.cm) ? `${values.cm < 0 ? '−' : ''}${Math.abs(Math.round(values.cm))} cm ${values.cm < 0 ? 'derrière' : 'devant'}` : '';
+  const lines = [
+    title,
+    `Tronc ${deg(values.trunk)}`,
+    `Tibia ${deg(values.shin)}`,
+    `Cuisse libre ${deg(values.thigh)}`,
+    cm && `Pied ${cm}`,
+  ].filter(Boolean);
+  const v = visible(ctx);
+  ctx.save();
+  ctx.font = '700 12px Nunito, system-ui, sans-serif';
+  const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 20;
+  const lh = 17;
+  const h = lines.length * lh + 10;
+  const x = v.x0 + 10;
+  const y = v.y0 + 10;
+  ctx.fillStyle = 'rgba(31, 27, 22, 0.8)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.fillStyle = ACCENT;
+  ctx.fillRect(x + 8, y + 9, 3, h - 18);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  lines.forEach((t, i) => {
+    ctx.fillStyle = i === 0 && title ? 'rgba(255, 255, 255, 0.7)' : '#fff';
+    ctx.fillText(t, x + 16, y + 5 + lh * (i + 0.5));
+  });
+  ctx.restore();
+}

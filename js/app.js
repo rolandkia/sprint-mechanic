@@ -4,8 +4,9 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople } from './overlay.js';
+import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique } from './overlay.js';
 import { renderCharts } from './charts.js';
+import { REPERES, postureAt, stanceLeg } from './technique.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -327,6 +328,16 @@ function render() {
     const now = video.currentTime / slow();
     const near = state.result.contacts.filter((c) => Math.abs(c.td - now) < 1.5);
     drawContacts(ctx, k, near, now, (x, y) => [(x - Ux) / S, (y - Uy) / S]);
+    // Pendant un appui vu de côté : angles de la technique sur le squelette de l'image affichée.
+    const c = $('showAngles').checked && frame.pts ? state.result.contacts.find((q) => q.tech && now >= q.tech.t - 0.5 / (fps() || 30) && now <= q.to) : null;
+    if (c) {
+      const P = [(c.px - Ux) / S, (c.py - Uy) / S];
+      const stance = stanceLeg(frame.pts, P);
+      const p = postureAt(frame.pts, stance, c.tech.dir);
+      const cm = Number.isFinite(c.tech.pxPerMeter) ? ((p.footAhead * S) / c.tech.pxPerMeter) * 100 : NaN;
+      const foot = { G: 'pied gauche', D: 'pied droit' }[c.foot] || '';
+      drawTechnique(ctx, k, frame.pts, { stance, values: { trunk: p.trunk, shin: p.shin, thigh: p.thigh, cm }, title: `Appui ${c.index}${foot ? ` · ${foot}` : ''}` });
+    }
   }
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
@@ -342,7 +353,7 @@ function render() {
 /** La vidéo est-elle sur l'image où l'athlète a été désigné ? */
 const atStart = () => Math.abs(video.currentTime - state.start) < 0.6 / (fps() || 30);
 
-for (const id of ['showSkeleton', 'showContacts', 'showCalib']) $(id).addEventListener('change', render);
+for (const id of ['showSkeleton', 'showContacts', 'showCalib', 'showAngles']) $(id).addEventListener('change', render);
 
 // ---------- Clics sur la vidéo : calibration et choix de l'athlète ----------
 
@@ -1254,9 +1265,159 @@ function showResults(r, { open = true } = {}) {
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
   renderTable(r);
+  renderTechnique(r);
   updateSteps();
   if (open) showView('results');
 }
+
+// ---------- Technique à la pose du pied ----------
+
+const pct = (v) => `${fmt(v * 100, 0)} %`;
+const signed = (v, plus, minus) => (Number.isFinite(v) ? `${fmt(Math.abs(v), 0)}° ${v >= 0 ? plus : minus}` : '—');
+const sdeg = (v) => (Number.isFinite(v) ? `${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${fmt(Math.abs(v), 0)}°` : '—');
+
+/** Les quatre mesures : valeur affichée, explication, repère en vitesse max et en accélération. */
+const TECH = [
+  {
+    key: 'footShare',
+    name: 'Pied devant le bassin',
+    value: (v) => (Number.isFinite(v.footShare.all) ? pct(v.footShare.all) : '—'),
+    side: (v, f) => (Number.isFinite(v.footShare[f]) ? pct(v.footShare[f]) : '—'),
+    help: (v) =>
+      "de l'appui se fait avant que le bassin passe au-dessus du pied" +
+      (Number.isFinite(v.footAhead.all) ? ` (pied posé ≈ ${fmt(v.footAhead.all * 100, 0)} cm devant)` : '') +
+      '. Posé loin devant, le pied freine.',
+    ref: () => `Repère en vitesse max : ${fmt(REPERES.footShare.ok[1] * 100, 0)} % au plus.`,
+    accel: "En accélération, le pied se pose d'abord derrière le bassin (les 4 premiers appuis environ), puis de plus en plus devant.",
+  },
+  {
+    key: 'shin',
+    name: 'Tibia à la pose',
+    value: (v) => signed(v.shin.all, "vers l'avant", "vers l'arrière"),
+    side: (v, f) => sdeg(v.shin[f]),
+    help: () => "Vers l'avant : genou devant la cheville, le pied pousse. Vers l'arrière : cheville devant le genou, l'appui freine.",
+    ref: () =>
+      `Repère en vitesse max : cheville légèrement devant le genou (${sdeg(REPERES.shin.ok[0])} à ${sdeg(REPERES.shin.ok[1])}) ; même les finalistes mondiaux posent ainsi.`,
+    accel: "En accélération, le tibia est très penché vers l'avant (environ 55° au premier appui), puis se redresse pas après pas.",
+  },
+  {
+    key: 'trunk',
+    name: 'Tronc',
+    value: (v) => signed(v.trunk.all, "vers l'avant", 'en arrière'),
+    side: (v, f) => sdeg(v.trunk[f]),
+    help: () => 'Inclinaison des épaules par rapport aux hanches. En arrière, on court « assis ».',
+    ref: () => `Repère en vitesse max : ${fmt(REPERES.trunk.ok[0], 0)} à ${fmt(REPERES.trunk.ok[1], 0)}° vers l'avant.`,
+    accel: "En accélération, le tronc est penché d'environ 45 à 50° au premier appui, puis se redresse jusqu'au 15e appui environ.",
+  },
+  {
+    key: 'thigh',
+    name: 'Cuisse libre à la pose',
+    value: (v) => signed(v.thigh.all, 'devant la hanche', 'derrière la hanche'),
+    side: (v, f) => sdeg(v.thigh[f]),
+    help: () => "Genou de l'autre jambe quand le pied se pose. Resté derrière, la jambe revient trop tard vers l'avant.",
+    ref: () =>
+      `Repère en vitesse max : genou au moins sous la hanche (${sdeg(REPERES.thigh.ok[0])} ou plus) ; plus il est devant, plus la course est rapide en général.`,
+    accel: "Genou libre qui revient vite vers l'avant : c'est ce qui permet d'enchaîner les appuis.",
+  },
+];
+
+const STATUS = {
+  ok: ['Dans la norme', 'i-check'],
+  limite: ['À la limite', 'i-alert'],
+  surveiller: ['À travailler', 'i-alert'],
+};
+
+let techPhase = null;
+
+function renderTechnique(r) {
+  const tq = r.technique;
+  $('techCard').hidden = !tq;
+  if (!tq) return;
+  const phases = tq.available ? tq.phases : [];
+  if (!phases.some((p) => p.key === techPhase)) techPhase = (phases.find((p) => p.key === 'vmax') || phases[0])?.key ?? null;
+  $('techMeta').textContent = tq.available
+    ? `Mesurée sur ${tq.measured} appui${tq.measured > 1 ? 's' : ''} vu${tq.measured > 1 ? 's' : ''} de côté · valeurs médianes, pied gauche et pied droit.`
+    : tq.reason;
+  // Choix de la phase (seulement si la course a pu être découpée).
+  const seg = $('techPhases');
+  seg.hidden = phases.length < 2;
+  seg.replaceChildren(
+    ...phases.map((p) => {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="techPhase" value="${p.key}"><span></span>`;
+      label.querySelector('span').textContent = p.key === 'vmax' ? 'Vitesse max' : p.label;
+      const input = label.querySelector('input');
+      input.checked = p.key === techPhase;
+      input.addEventListener('change', () => {
+        techPhase = p.key;
+        renderTechList(tq);
+      });
+      return label;
+    })
+  );
+  renderTechList(tq);
+}
+
+function renderTechList(tq) {
+  const phase = tq.available ? tq.phases.find((p) => p.key === techPhase) : null;
+  $('techList').replaceChildren(
+    ...(phase
+      ? TECH.map((m) => {
+          const v = phase.values;
+          const li = document.createElement('li');
+          li.className = 'tech-item';
+          const h3 = document.createElement('h3');
+          h3.textContent = m.name;
+          li.append(h3);
+          const st = v[m.key].status;
+          if (st) {
+            const chip = document.createElement('span');
+            chip.className = `verdict ${st}`;
+            chip.append(svgIcon(STATUS[st][1]), STATUS[st][0]);
+            li.append(chip);
+          } else {
+            li.append(document.createElement('span'));
+          }
+          const val = document.createElement('div');
+          val.className = 'tech-value';
+          const strong = document.createElement('strong');
+          strong.textContent = m.value(v);
+          const sides = document.createElement('span');
+          sides.className = 'sides';
+          for (const [f, name] of [['G', 'Gauche'], ['D', 'Droit']]) {
+            const s = document.createElement('span');
+            s.className = `foot ${f}`;
+            s.textContent = `${name} ${m.side(v, f)}`;
+            sides.append(s);
+          }
+          val.append(strong, sides);
+          const help = document.createElement('p');
+          help.textContent = m.help(v);
+          const ref = document.createElement('p');
+          ref.className = 'tech-ref';
+          ref.textContent = phase.key === 'vmax' ? m.ref() : phase.key === 'accel' ? m.accel : phase.key === 'fin' ? 'À comparer avec la vitesse max : la fatigue fait souvent poser le pied plus loin devant.' : m.ref();
+          li.append(val, help, ref);
+          return li;
+        })
+      : [])
+  );
+  const notes = [];
+  if (phase && !tq.phased) notes.push("La vitesse n'est pas connue appui par appui : les mesures portent sur toute la course (ajoute des temps de passage ou une calibration pour les séparer par phase).");
+  if (phase && !tq.anglesPrecise) {
+    notes.push(
+      "Sous 100 images par seconde, l'instant de la pose n'est connu qu'à quelques millisecondes près : tibia et cuisse libre sont donnés à ±10°, sans verdict. Filme au ralenti (120 ou 240 i/s) pour les juger."
+    );
+  }
+  $('techNote').textContent = notes.join(' ');
+  $('techNote').hidden = !notes.length;
+  $('btnTechRefs').hidden = !phase;
+  $('btnTechRefs').textContent = 'Repères et vidéos de référence';
+}
+
+$('btnTechRefs').addEventListener('click', () => {
+  showView('tips');
+  requestAnimationFrame(() => $('references')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+});
 
 function renderSplits(r) {
   const splits = r.summary.splits;
@@ -1307,6 +1468,10 @@ function renderTable(r) {
         st ? fmt(st.time, 3) : '—',
         st ? fmt(st.freq, 2) : '—',
         st ? fmt(st.speed, 2) : '—',
+        c.tech ? fmt(c.tech.footAhead * 100, 0) : '—',
+        c.tech ? fmt(c.tech.shin, 0) : '—',
+        c.tech ? fmt(c.tech.trunk, 0) : '—',
+        c.tech ? fmt(c.tech.thigh, 0) : '—',
         null,
       ];
       cells.forEach((txt, i) => {
@@ -1316,7 +1481,7 @@ function renderTable(r) {
           span.className = `foot ${c.foot === '?' ? 'U' : c.foot}`;
           span.textContent = FOOT[c.foot] || '?';
           td.append(span);
-        } else if (i === 9) {
+        } else if (i === cells.length - 1) {
           const notes = [...(st?.flags || [])];
           if (!c.tdKnown) notes.push('début hors vidéo');
           else if (!c.toKnown) notes.push('fin hors vidéo');
@@ -1334,7 +1499,9 @@ function renderTable(r) {
       const go = () => {
         if (!video.videoWidth) return;
         video.pause();
-        video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
+        // Appui mesuré : image de la pose du pied (les angles affichés y correspondent au tableau).
+        const t = c.tech ? c.tech.t * slow() + 0.4 / (fps() || 30) : ((c.td + c.to) / 2) * slow();
+        video.currentTime = Math.min(video.duration - 1e-3, t);
         showView('video', { scroll: false });
         document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };

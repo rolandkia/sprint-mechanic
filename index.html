@@ -113,6 +113,7 @@
             <div class="player-options" role="group" aria-label="Affichage sur la vidéo">
               <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
               <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
+              <label class="chip"><input type="checkbox" id="showAngles" checked><span>Angles</span></label>
               <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
               <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
               <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
@@ -281,6 +282,15 @@
           </div>
         </section>
 
+        <section class="card tech-card" id="techCard" hidden aria-labelledby="techTitle">
+          <h2 id="techTitle">Technique à la pose du pied</h2>
+          <p class="hint" id="techMeta"></p>
+          <div class="segmented" id="techPhases" role="radiogroup" aria-label="Phase de course"></div>
+          <ul class="tech-list" id="techList"></ul>
+          <p class="tech-note" id="techNote" hidden></p>
+          <button class="link-btn" type="button" id="btnTechRefs">Repères et vidéos de référence</button>
+        </section>
+
         <div class="charts">
           <figure class="card chart-card chart-wide">
             <figcaption>
@@ -315,6 +325,10 @@
                   <th scope="col">Durée (s)</th>
                   <th scope="col">Fréquence (Hz)</th>
                   <th scope="col">Vitesse (m/s)</th>
+                  <th scope="col">Pied devant (cm)</th>
+                  <th scope="col">Tibia (°)</th>
+                  <th scope="col">Tronc (°)</th>
+                  <th scope="col">Cuisse libre (°)</th>
                   <th scope="col">Remarque</th>
                 </tr>
               </thead>
@@ -350,11 +364,35 @@
           <li>Après les 4 touches, vérifie que la grille jaune suit les lignes de la piste.</li>
         </ul>
 
+        <h2 id="references">Comparer ta technique</h2>
+        <p class="article-p">Mets la vidéo sur un de tes appuis en vitesse max (le bouton « Angles » affiche tes mesures), puis compare avec des sprinteurs filmés de côté. Regarde où se pose le pied par rapport au bassin, l'inclinaison du tibia et du tronc, et le genou de la jambe libre.</p>
+        <ul>
+          <li><strong>Tronc</strong> : 8 à 20° vers l'avant chez les finalistes du 100 m des Mondiaux 2017. En accélération, environ 45 à 50° au premier appui, redressé vers le 15<sup>e</sup>.</li>
+          <li><strong>Tibia à la pose</strong> : cheville 2 à 16° devant le genou chez ces finalistes, 5° en moyenne chez des sprinteurs de 10,3 à 12,1 s. Au premier appui du départ, il est au contraire très penché vers l'avant.</li>
+          <li><strong>Pied</strong> : posé 28 à 48 cm devant le centre de gravité en vitesse max ; « sous le bassin » est une image de coach, pas une mesure. Au départ, il se pose derrière le bassin sur les 4 premiers appuis environ.</li>
+          <li><strong>Cuisse libre</strong> : de quelques degrés derrière à 27° devant la verticale ; plus devant chez les plus rapides en général, sans être un critère absolu.</li>
+        </ul>
+
+        <h3 class="article-h3">Vidéos à regarder</h3>
+        <ul class="ref-list">
+          <li><a href="https://www.youtube.com/watch?v=eopuKolahsE" target="_blank" rel="noopener">Ken Clark : accélération et vitesse max</a> <span>Anglais, 50 s. Un sprinteur de niveau olympique filmé de côté, au départ puis lancé : toutes les mesures.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=PLWw4TyK8dE" target="_blank" rel="noopener">Ralenti d'un finaliste olympique avec les forces au sol</a> <span>Anglais, 33 s, sur tapis (SMU Locomotor Lab). Où se pose le pied, et quand l'appui freine.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=lKqQBk-xsjo" target="_blank" rel="noopener">ALTIS : Acceleration 101</a> <span>Anglais, 5 min. Tronc et tibias pendant l'accélération.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=cT17J7hgtgA" target="_blank" rel="noopener">Jonas Dodoo : coacher la vitesse max</a> <span>Anglais, 15 min (SpeedWorks). Tronc, genou libre, pose du pied, avec les consignes du coach.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=xDnaQMlfQ40" target="_blank" rel="noopener">Ken Clark : la mécanique de la vitesse max</a> <span>Anglais, 27 min, conférence. Pourquoi la cuisse libre et la pose du pied comptent.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=F0pPW_FBYTE" target="_blank" rel="noopener">Faire des kinogrammes au téléphone</a> <span>Anglais, 4 min. Choisir les bonnes images (pose, décollage) sur un ralenti, comme le fait l'app.</span></li>
+          <li><a href="https://mediaclip.ina.fr/en/i23353848-the-stride-of-marie-jose-perec.html" target="_blank" rel="noopener">La foulée de Marie-José Pérec</a> <span>Français, 1 min 30, archive INA de 1992. Sa foulée analysée par son entraîneur : utile pour le 400 m.</span></li>
+          <li><a href="https://www.youtube.com/watch?v=j1YdrNENsvI" target="_blank" rel="noopener">AFP : la technique du 100 mètres</a> <span>Français, 1 min 30, animation. Les phases de la course, surtout le tronc.</span></li>
+          <li><a href="https://www.aeifa.com/wp-content/uploads/2022/02/Les-appuis-chez-le-sprinter.pdf" target="_blank" rel="noopener">Les appuis chez le sprinter (PDF)</a> <span>Français, texte de Dominique Duvigneau, entraîneur expert FFA : placement des appuis et « cycle avant ».</span></li>
+        </ul>
+        <p class="fineprint">Repères : <a href="https://www.worldathletics.org/download/download?filename=51b04ff3-8549-4747-b066-5bd77aeaee38.pdf&amp;urlslug=Men%27s%20100m%20-%202017%20IAAF%20World%20Championships%20Biomechanical%20report" target="_blank" rel="noopener">rapport biomécanique World Athletics, 100 m des Mondiaux 2017</a>, <a href="https://www.frontiersin.org/articles/10.3389/fspor.2019.00037/full" target="_blank" rel="noopener">Miyashiro, Nagahara et al. 2019</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4133722/" target="_blank" rel="noopener">Nagahara et al. 2014</a>. Petits groupes d'hommes : ce sont des ordres de grandeur, pas des notes.</p>
+
         <h2>Ce que valent les chiffres</h2>
         <ul>
           <li>Caméra fixe et plots : longueur de pas à ±3 à 5 cm, vitesse par pas à ±3 à 5 %.</li>
           <li>Caméra libre avec temps de passage : vitesse par tronçon exacte si les passages le sont ; longueur de pas à ±5 à 10 %.</li>
           <li>Temps de contact : ±15 à 25 ms à 240 images par seconde, approximatifs sous 100.</li>
+          <li>Technique : tronc à ±2° et part de l'appui devant le bassin à ±4 points ; tibia et cuisse libre à ±5 à 6° à 120 images par seconde et plus, ±10° en dessous.</li>
           <li>Ces précisions viennent de courses simulées : compare-les à un chronométrage quand tu peux.</li>
         </ul>
         <p class="fineprint">Le squelette est détecté par MediaPipe Pose, directement dans ton navigateur. Rien n'est envoyé.</p>

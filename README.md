@@ -30,10 +30,12 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 | **Vitesse** | Par pas, par tronçon, et en continu d'après les hanches |
 | **Temps de passage** | Temps et vitesse entre des repères que tu indiques (départ, 100 m, arrivée…) |
 | **Temps de contact et de vol** | Durée de chaque appui au sol et de chaque phase en l'air |
+| **Technique à la pose du pied** | Pied devant le bassin, angle du tibia, inclinaison du tronc, cuisse libre, par phase (accélération, vitesse max, fin de course) et jambe par jambe, avec des repères |
 
 Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
-l'image, pendant l'analyse comme en relecture image par image.
+l'image, pendant l'analyse comme en relecture image par image. Pendant chaque appui, les angles de la technique sont
+dessinés sur le squelette (tronc, tibia, cuisse libre, pied devant le bassin).
 
 ## Comment l'utiliser
 
@@ -82,6 +84,13 @@ flowchart LR
 pour les coureurs proches, les petites pour les lointains), dans la partie affichée si l'on a zoomé. Toucher son
 cadre donne au suivi la position, la taille et la couleur du maillot de l'athlète dès la première image.
 
+**La technique** est mesurée à l'instant précis où le pied se pose : la détection des appuis le situe à une image
+près, et autour de la pose le tibia tourne d'environ 1° par milliseconde ; on prolonge donc l'approche du pied jusqu'au
+point d'appui, puis la posture est interpolée entre les deux images qui encadrent cet instant. Seuls les appuis vus de
+côté comptent (avec un téléphone qui pivote, ceux vus trop en biais sont écartés). La part de l'appui faite devant
+le bassin (distance pied - bassin à la pose ÷ déplacement du bassin pendant l'appui) ne dépend d'aucune échelle :
+elle reste juste même quand le téléphone suit l'athlète.
+
 Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs) et s'appuie sur cette
 couleur de maillot pour ne pas confondre l'athlète avec un coureur voisin. Quand l'athlète disparaît derrière un
 coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
@@ -103,7 +112,7 @@ suivi sur la bonne personne à partir de cette image.
 
 ## Précision
 
-Le moteur est testé sur **10 courses simulées** (`npm test`), avec un squelette volontairement bruité :
+Le moteur est testé sur **14 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face.
 
@@ -118,6 +127,25 @@ Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, 
 en maillot rouge. L'athlète est suivi sur environ 77 % des images. Dans la dernière ligne droite, il court presque
 derrière son voisin et le détecteur ne le voit plus par moments ; l'autre maillot rouge peut alors prendre sa place.
 C'est le cas que la correction d'un toucher règle : l'analyse reprend de l'image corrigée en une vingtaine de secondes.
+
+Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
+
+| Mesure | Caméra fixe, 240 i/s | Caméra fixe, 50 i/s | Téléphone qui suit, 120 i/s |
+|---|---|---|---|
+| Tronc | ±1° | ±3° | ±2° |
+| Part de l'appui devant le bassin | ±3 points | ±3 points | ±3 points |
+| Pied devant le bassin (cm) | ±3 cm | ±7 cm | sous-estimé de 5 à 10 cm |
+| Tibia | ±5° | ±5° | ±8° |
+| Cuisse libre | ±6° | ±12° | ±9° |
+
+Sous 100 i/s, tibia et cuisse libre n'ont pas de verdict : l'instant de la pose n'est pas assez précis.
+
+Les repères de technique (« dans la norme », « à la limite », « à travailler », en vitesse max seulement) viennent du
+[rapport biomécanique World Athletics du 100 m des Mondiaux 2017](https://www.worldathletics.org/download/download?filename=51b04ff3-8549-4747-b066-5bd77aeaee38.pdf&urlslug=Men%27s%20100m%20-%202017%20IAAF%20World%20Championships%20Biomechanical%20report),
+de [Miyashiro, Nagahara et al. (2019)](https://www.frontiersin.org/articles/10.3389/fspor.2019.00037/full), 79 sprinteurs de 10,30
+à 12,14 s, et de [Nagahara et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4133722/) pour l'accélération. Ce sont de petits
+groupes d'hommes : des ordres de grandeur, pas des notes. L'onglet Conseils propose aussi des vidéos de sprinteurs filmés
+de côté pour se comparer.
 
 > Ces chiffres viennent de simulations et d'un premier essai : ils n'ont pas encore été comparés à un chronométrage
 > de référence (cellules, Freelap).
@@ -162,6 +190,7 @@ js/
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
   motion.js           mouvement de la caméra estimé sur le décor
   analysis.js         moteur : appuis, pas, vitesses, temps de passage (sans dépendance, testé)
+  technique.js        posture à la pose du pied : tronc, tibia, cuisse libre, pied devant le bassin
   geometry.js         homographie pixels ↔ mètres
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
   charts.js           graphiques
@@ -191,4 +220,5 @@ squelette (Google, via le CDN jsDelivr) sont téléchargés.
 - Reconnaître l'athlète à plus que la couleur du maillot (short, chaussures, silhouette).
 - Repérage automatique des marquages de piste (100 m, zones de relais) pour placer les passages.
 - Profil force-vitesse sur les 30 premiers mètres.
+- Autres mesures de technique : bras (angle du coude), extension de hanche au décollage, oscillation du bassin.
 - Historique de tes courses et comparaison d'une séance à l'autre.

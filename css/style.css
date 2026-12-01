@@ -20,6 +20,7 @@
   --good-wash: #e3f4ec;
   --warn: #a86a00;
   --warn-wash: #fff3d9;
+  --critical: #b3261e;
   --critical-wash: #fdecec;
   --stage: #1f1b16;
 
@@ -1297,6 +1298,126 @@ body:not(.has-video) .run-bar {
   margin-bottom: 10px;
 }
 
+/* ---------- Technique ---------- */
+
+.tech-card h2 {
+  font-size: 19px;
+}
+
+.tech-card > .hint {
+  margin: 4px 0 14px;
+}
+
+.tech-card .segmented span {
+  font-size: 14px;
+  padding: 0 6px;
+}
+
+.tech-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tech-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.tech-item h3 {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.tech-value {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.tech-value strong {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tech-value .sides {
+  display: inline-flex;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tech-item p {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 14px;
+  max-width: 62ch;
+}
+
+.tech-item .tech-ref {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.verdict {
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.verdict svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+
+.verdict.ok {
+  background: var(--good-wash);
+  color: var(--good);
+}
+
+.verdict.limite {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.verdict.surveiller {
+  background: var(--critical-wash);
+  color: var(--critical);
+}
+
+.tech-note {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tech-card .link-btn {
+  margin-top: 8px;
+  padding-left: 0;
+}
+
 .table-scroll {
   overflow-x: auto;
   margin: 0 -20px;
@@ -1447,6 +1568,34 @@ td {
 
 .article strong {
   font-weight: 800;
+}
+
+.article-p {
+  color: var(--ink-2);
+  margin-bottom: 10px;
+  max-width: 66ch;
+}
+
+.article-h3 {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 18px 0 8px;
+}
+
+.article a {
+  color: var(--action-ink);
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+
+.ref-list span {
+  display: block;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.fineprint a {
+  font-weight: 700;
 }
 
 .fineprint {

@@ -138,6 +138,34 @@ export function simulateRun({
   const all = schedule(nSteps, startX);
   const byFoot = { G: all.filter((c) => c.foot === 'G'), D: all.filter((c) => c.foot === 'D') };
 
+  // Squelette « réel » (en mètres : X le long de la course, Y latéral, Z vertical) au temps t.
+  const bodyAt = (t) => {
+    const hip = hipAt(all, t);
+    const toes = { G: toeAt(byFoot.G, t), D: toeAt(byFoot.D, t) };
+    if (hip === null || !toes.G || !toes.D) return null;
+    const world = new Array(33).fill(null);
+    const side = { G: -1, D: 1 };
+    for (const s of ['G', 'D']) {
+      const y = laneY + side[s] * 0.08;
+      const [tx, tz] = toes[s];
+      let ankle = [tx - 0.15, tz + 0.07];
+      // Jambe tendue au maximum : la cheville ne peut pas être plus loin que cuisse + jambe (0,86 m).
+      const reach = Math.hypot(ankle[0] - hip, ankle[1] - 0.88);
+      if (reach > 0.859) ankle = [hip + ((ankle[0] - hip) * 0.859) / reach, 0.88 + ((ankle[1] - 0.88) * 0.859) / reach];
+      const knee = kneeAt(hip, 0.88, ankle[0], ankle[1]);
+      const L = s === 'G';
+      world[L ? LM.L_TOE : LM.R_TOE] = [tx, y, tz];
+      world[L ? LM.L_HEEL : LM.R_HEEL] = [tx - 0.22, y, tz + 0.02];
+      world[L ? LM.L_ANKLE : LM.R_ANKLE] = [ankle[0], y, ankle[1]];
+      world[L ? LM.L_KNEE : LM.R_KNEE] = [knee[0], y, knee[1]];
+      world[L ? LM.L_HIP : LM.R_HIP] = [hip, laneY + side[s] * 0.1, 0.88];
+      world[L ? LM.L_SHOULDER : LM.R_SHOULDER] = [hip + 0.12, laneY + side[s] * 0.18, 1.4];
+    }
+    world[LM.NOSE] = [hip + 0.2, laneY, 1.62];
+    for (let k = 0; k < 33; k++) if (!world[k]) world[k] = [hip, laneY, 1.1];
+    return world;
+  };
+
   const t0 = all[1].td;
   const t1 = all[all.length - 2].to;
   const frames = [];
@@ -150,7 +178,6 @@ export function simulateRun({
   for (let i = 0; t0 + i / fps <= t1; i++) {
     const t = t0 + i / fps;
     const hip = hipAt(all, t);
-    const toes = { G: toeAt(byFoot.G, t), D: toeAt(byFoot.D, t) };
 
     // Caméra qui suit l'athlète : orientation vers ses hanches + tremblement de la main.
     let camInfo;
@@ -176,31 +203,12 @@ export function simulateRun({
       camInfo = { S, Ux: U[0], Uy: U[1] };
     }
 
-    if (hip === null || !toes.G || !toes.D) {
+    const world = bodyAt(t);
+    if (!world) {
       frames.push({ t, pts: null, cam: camInfo });
       outOfFrame.push(true);
       continue;
     }
-    const world = new Array(33).fill(null);
-    const side = { G: -1, D: 1 };
-    for (const s of ['G', 'D']) {
-      const y = laneY + side[s] * 0.08;
-      const [tx, tz] = toes[s];
-      let ankle = [tx - 0.15, tz + 0.07];
-      // Jambe tendue au maximum : la cheville ne peut pas être plus loin que cuisse + jambe (0,86 m).
-      const reach = Math.hypot(ankle[0] - hip, ankle[1] - 0.88);
-      if (reach > 0.859) ankle = [hip + ((ankle[0] - hip) * 0.859) / reach, 0.88 + ((ankle[1] - 0.88) * 0.859) / reach];
-      const knee = kneeAt(hip, 0.88, ankle[0], ankle[1]);
-      const L = s === 'G';
-      world[L ? LM.L_TOE : LM.R_TOE] = [tx, y, tz];
-      world[L ? LM.L_HEEL : LM.R_HEEL] = [tx - 0.22, y, tz + 0.02];
-      world[L ? LM.L_ANKLE : LM.R_ANKLE] = [ankle[0], y, ankle[1]];
-      world[L ? LM.L_KNEE : LM.R_KNEE] = [knee[0], y, knee[1]];
-      world[L ? LM.L_HIP : LM.R_HIP] = [hip, laneY + side[s] * 0.1, 0.88];
-      world[L ? LM.L_SHOULDER : LM.R_SHOULDER] = [hip + 0.12, laneY + side[s] * 0.18, 1.4];
-    }
-    world[LM.NOSE] = [hip + 0.2, laneY, 1.62];
-    for (let k = 0; k < 33; k++) if (!world[k]) world[k] = [hip, laneY, 1.1];
 
     const pts = new Float32Array(99);
     let inside = true;
@@ -238,7 +246,7 @@ export function simulateRun({
     for (let t = t0; t <= t1; t += 0.0005) if (hipAt(all, t) >= X) return t;
     return NaN;
   };
-  return { frames, truth, cam, passageAt };
+  return { frames, truth, cam, passageAt, bodyAt };
 }
 
 /** Points de calibration (4 coins du couloir entre x0 et x1) vus par la caméra. */

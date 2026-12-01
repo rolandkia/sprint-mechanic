@@ -3,6 +3,7 @@
 // Module pur (pas de DOM) : il est testé dans tests/analysis.test.js.
 
 import { applyH, groundBelow } from './geometry.js';
+import { measureTechnique } from './technique.js';
 
 // Indices des points MediaPipe Pose (33 points).
 export const LM = {
@@ -707,7 +708,21 @@ export function analyzeRun(frames, opts = {}) {
     );
   }
 
-  return { ok: true, contacts: moving, allContacts: contacts, steps, speedCurve, summary, warnings };
+  // Technique à la pose du pied (vue de côté). Échelle : calibration, ou longueur des jambes corrigée
+  // par les temps de passage ; phase de course d'après la vitesse des hanches ou celle des tronçons.
+  const kScale = finite(scaleCorrection) ? scaleCorrection : 1;
+  const pxPerM = calibrated ? (i, x) => pxPerMeter(x, laneY) : (i) => body.scale[i] / kScale;
+  const speedAt = speedCurve.length
+    ? (tt) => interpAt(hipV, t, tt)
+    : splits && splits.length >= 2
+      ? (tt) => (splits.find((sp) => tt >= sp.t0 && tt <= sp.t1) || {}).speed ?? NaN
+      : () => NaN;
+  const camShift = frames.filter((f) => f.cam).map((f) => Math.hypot(f.cam.Ux, f.cam.Uy));
+  const legRef = median(frames.filter((f) => f.pts).map((f) => Math.abs(f.pts[LM.L_HIP * 3 + 1] - f.pts[LM.L_ANKLE * 3 + 1])));
+  const panning = camShift.length > 0 && Math.max(...camShift) > 3 * legRef;
+  const technique = measureTechnique(frames, moving, { fps, pxPerMeter: pxPerM, speedAt, frontal, panning });
+
+  return { ok: true, contacts: moving, allContacts: contacts, steps, speedCurve, summary, warnings, technique };
 }
 
 /** Valeur d'une série au temps tt (interpolation linéaire entre les images voisines). */
@@ -832,14 +847,20 @@ export function toCSV(result) {
   const f = (v, d) => (finite(v) ? v.toFixed(d).replace('.', ',') : '');
   // Chaque ligne = un appui ; les colonnes « pas » décrivent le pas qui arrive sur cet appui.
   const rows = [
-    ['appui', 'pied', 'pose_s', 'decollage_s', 'contact_ms', 'position_m', 'vol_avant_ms', 'longueur_pas_m', 'duree_pas_s', 'frequence_hz', 'vitesse_ms', 'remarques'],
+    [
+      'appui', 'pied', 'pose_s', 'decollage_s', 'contact_ms', 'position_m', 'vol_avant_ms', 'longueur_pas_m', 'duree_pas_s',
+      'frequence_hz', 'vitesse_ms', 'phase', 'pied_devant_cm', 'part_appui_devant_pct', 'tibia_deg', 'tronc_deg', 'cuisse_libre_deg', 'remarques',
+    ],
   ];
   for (const c of result.contacts) {
     const s = c.step;
     rows.push([
       c.index, c.foot, f(c.td, 3), f(c.to, 3), f(c.contactTime * 1000, 0), f(c.X, 2),
       s ? f(s.flightTime * 1000, 0) : '', s ? f(s.length, 2) : '', s ? f(s.time, 3) : '',
-      s ? f(s.freq, 2) : '', s ? f(s.speed, 2) : '', s ? s.flags.join(' / ') : '',
+      s ? f(s.freq, 2) : '', s ? f(s.speed, 2) : '',
+      c.tech ? c.tech.phase : '', c.tech ? f(c.tech.footAhead * 100, 0) : '', c.tech ? f(c.tech.footShare * 100, 0) : '',
+      c.tech ? f(c.tech.shin, 1) : '', c.tech ? f(c.tech.trunk, 1) : '', c.tech ? f(c.tech.thigh, 1) : '',
+      s ? s.flags.join(' / ') : '',
     ]);
   }
   return rows.map((r) => r.join(';')).join('\n');
