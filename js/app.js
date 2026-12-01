@@ -435,6 +435,9 @@ function redetectSoon({ keep = false } = {}) {
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const fromPerson = (q) => ({ x: q.center[0], y: q.center[1], size: q.size, color: q.color, box: q.box });
+/** Les autres coureurs repérés sur la même image : le suivi garde aussi leur trace. */
+const othersThan = (q) =>
+  (state.people || []).filter((p) => p !== q).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color }));
 
 /** Le coureur trouvé sous le doigt (cadres qui se chevauchent : celui dont le centre est le plus proche). */
 function personAt(p) {
@@ -460,11 +463,11 @@ function pickAthlete() {
       (q) => q.center[0] >= b[0] && q.center[0] <= b[2] && q.center[1] >= b[1] && q.center[1] <= b[3]
     );
     const q = inside.sort((m, n) => dist(m.center, c) - dist(n.center, c))[0];
-    target = q ? fromPerson(q) : { x: c[0], y: c[1], size: b[3] - b[1], box: b };
+    target = q ? { ...fromPerson(q), others: othersThan(q) } : { x: c[0], y: c[1], size: b[3] - b[1], box: b, others: othersThan(null) };
   } else {
     // Simple toucher : le cadre touché, sinon la position seulement (la taille sera trouvée par la détection).
     const q = personAt([x0, y0]);
-    target = q ? fromPerson(q) : { x: x0, y: y0, size: null };
+    target = q ? { ...fromPerson(q), others: othersThan(q) } : { x: x0, y: y0, size: null };
   }
   if (state.fixing) {
     // Correction : le suivi repart de cette image, sur la personne touchée.

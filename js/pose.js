@@ -269,6 +269,7 @@ export async function detectPeople(video, { model = 'full', region } = {}) {
  * anchors : corrections « c'est moi, là » ({ mediaTime, x, y, size?, color? } en pixels vidéo), appliquées à
  * l'image correspondante ; la liste peut grandir pendant l'analyse (toucher la vidéo pour corriger le suivi).
  * startCam : position de la caméra à la première image, pour reprendre une analyse en cours de vidéo.
+ * target.others / anchor.others : les autres coureurs repérés sur l'image de départ (ou de la correction).
  */
 export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, anchors = [], startCam, signal, onFrame, debug }) {
   const W = video.videoWidth;
@@ -305,6 +306,8 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     boxes: [],
     hide: null, // athlète caché derrière un autre coureur : { pos, vel, off, lost } de ce coureur (repère stabilisé)
     lastRaw: target ? [target.x, target.y] : null, // dernière position de l'athlète à l'écran
+    cruise: 0, // vitesse de course habituelle (tailles par seconde, repère stabilisé)
+    probation: null, // reprise après une perte, en période d'essai
   };
   let prevGray = null;
   let guess = { tx: 0, ty: 0 };
@@ -313,6 +316,33 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
   const applied = new Set();
   const frames = [];
   const base = lastTimestamp + 1000;
+
+  // Coureurs voisins au maillot semblable : chacun a sa trace (position et vitesse dans le repère stabilisé,
+  // taille, maillot), mise à jour avec ce que voit la fenêtre de recherche autour de l'athlète. Un voisin vu
+  // récemment « garde » sa détection : quand l'athlète est caché, le suivi ne peut pas la lui attribuer.
+  let others = null;
+  const freshLimit = Math.max(3, Math.round(0.15 * fps)); // vu il y a moins de 0,15 s : voisin « frais »
+  const newOther = (pos, size, color) => ({ pos, vel: [0, 0], size, color: color || null, missed: 0, seen: 1 });
+  // Seuls comptent les voisins au maillot semblable à celui de l'athlète (les autres sont déjà écartés
+  // par leur couleur) : ce sont eux qui peuvent prendre sa place quand il est caché.
+  const lookAlike = (color) => color && track.color && hueGap(color, track.color) <= SHIRT_FAR - 0.03;
+  // Verdict de la période d'essai : 'rejected' (trop lent : ses images sont écartées, il devient un voisin),
+  // 'accepted', ou null (pas encore assez vu). forced : on juge avec ce qu'on a (au moins 4 mesures).
+  const settleProbation = (forced) => {
+    const pr = track.probation;
+    const need = forced ? 4 : Math.max(4, Math.round(0.3 * fps));
+    if (!pr || pr.speeds.length < need) return forced ? 'accepted' : null;
+    const med = [...pr.speeds].sort((a, b) => a - b)[pr.speeds.length >> 1];
+    // (Prudent : vu de face ou de dos, un sprinteur paraît lui aussi plus lent à l'image.)
+    if (!(med < 0.4 * track.cruise)) return 'accepted';
+    for (let k = pr.from; k < frames.length; k++) frames[k] = { ...frames[k], pts: null };
+    others.push({ pos: track.pos, vel: track.vel, size: track.size, color: track.color, missed: 0, seen: 5 });
+    return 'rejected';
+  };
+  const otherAhead = (o) => {
+    const a = Math.min(o.missed + 1, 8);
+    return [o.pos[0] + o.vel[0] * a, o.pos[1] + o.vel[1] * a];
+  };
 
   for (let i = i0; i <= i1; i++) {
     if (signal?.aborted) throw new DOMException('Analyse annulée', 'AbortError');
@@ -338,6 +368,7 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     prevGray = gray;
     const toRaw = (p) => [(p[0] - U[0]) / S, (p[1] - U[1]) / S];
     const toRef = (p) => [S * p[0] + U[0], S * p[1] + U[1]];
+    others ??= (target?.others || []).filter((o) => lookAlike(o.color)).map((o) => newOther(toRef([o.x, o.y]), o.size * S, o.color));
 
     // 2. Squelette dans une fenêtre centrée sur la position prévue de l'athlète.
     // Prédiction : trajectoire prolongée, mais pas indéfiniment pendant une perte (virage, zoom).
@@ -374,8 +405,20 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     });
     const why = [];
     const seen = {};
+    const missedBefore = track.missed;
+    const nbPred = others.map(otherAhead);
     let pose;
     if (anchor) {
+      // Le coureur suivi jusqu'ici (par erreur) devient un voisin ; les coureurs repérés à la correction aussi.
+      const ptRef = toRef([anchor.x, anchor.y]);
+      if (frames.length && track.missed <= 2 && Math.hypot(track.pos[0] - ptRef[0], track.pos[1] - ptRef[1]) > 0.5 * track.size) {
+        others.push(newOther(track.pos, track.size, track.color));
+      }
+      for (const o of anchor.others || []) {
+        if (!lookAlike(o.color)) continue;
+        const r = toRef([o.x, o.y]);
+        if (!others.some((q) => Math.hypot(q.pos[0] - r[0], q.pos[1] - r[1]) < 0.4 * q.size)) others.push(newOther(r, o.size * S, o.color));
+      }
       // La personne touchée (cadre qui contient le point, sinon la plus proche) devient l'athlète :
       // le suivi repart d'elle, avec son maillot.
       const pt = [anchor.x, anchor.y];
@@ -398,11 +441,65 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       });
       why.push('correction');
     } else {
-      pose = pickPose(poses, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why, seen);
+      // Athlète perdu : une détection qui prolonge la trace d'un voisin au maillot semblable lui revient.
+      // (Un voisin au maillot bien différent reste candidat : il sera écarté par sa couleur, et sert à savoir
+      // derrière qui l'athlète est caché.)
+      let candidates = poses;
+      if (track.missed > 0) {
+        candidates = poses.filter((p) => {
+          if (track.color && p.color && hueGap(p.color, track.color) > SHIRT_FAR) return true;
+          const r = toRef(p.center);
+          const dA = Math.hypot(r[0] - predRef[0], r[1] - predRef[1]) / track.size;
+          const taken = others.some(
+            (o, j) => o.seen >= 3 && o.missed <= freshLimit && Math.hypot(r[0] - nbPred[j][0], r[1] - nbPred[j][1]) / o.size < Math.min(0.45, dA)
+          );
+          if (taken) why.push('voisin');
+          return !taken;
+        });
+      }
+      pose = pickPose(candidates, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why, seen);
+    }
+    // Période d'essai après une reprise : un sprinteur lancé ne marche pas. Si la personne reprise va
+    // nettement moins vite que l'athlète jusque-là (spectateur, officiel qui marche), la reprise est annulée
+    // (ses images sont écartées) et cette personne devient un voisin.
+    if (pose && !anchor) {
+      const r = toRef(pose.center);
+      // Vitesse dans le repère stabilisé (tailles par seconde) depuis la dernière image suivie.
+      const inst = (Math.hypot(r[0] - track.pos[0], r[1] - track.pos[1]) / (missedBefore + 1) / track.size) * fps;
+      if (missedBefore >= 2 && track.cruise > 2) {
+        // Nouvelle reprise : l'essai précédent est jugé avec ce qu'on a vu (la personne quittée était-elle lente ?).
+        if (track.probation && settleProbation(true) === 'rejected') why.push('trop lent');
+        track.probation = {
+          from: frames.length,
+          speeds: [],
+          saved: {
+            pos: track.pos, vel: track.vel, size: track.size, color: track.color, colorN: track.colorN,
+            speedHist: track.speedHist, lastRaw: track.lastRaw, missed: missedBefore,
+          },
+        };
+      } else if (track.probation) {
+        if (Number.isFinite(inst)) track.probation.speeds.push(inst);
+        const verdict = settleProbation(false);
+        if (verdict === 'rejected') {
+          // Retour à l'état d'avant la reprise : l'athlète est de nouveau perdu.
+          const { saved, from } = track.probation;
+          Object.assign(track, saved, { missed: saved.missed + (frames.length - from), hide: null });
+          others[others.length - 1].pos = r; // (le voisin ajouté est à sa position actuelle)
+          why.push('trop lent');
+          pose = null;
+        }
+        if (verdict) track.probation = null;
+      } else if (missedBefore === 0 && frames.length > 1) {
+        // Vitesse de course habituelle, apprise seulement quand l'athlète est sûrement suivi.
+        track.cruise = track.cruise ? 0.95 * track.cruise + 0.05 * inst : inst;
+      }
+    } else if (!pose && track.missed > 10 && track.probation) {
+      settleProbation(true); // de nouveau perdu pour de bon : l'essai est jugé avec ce qu'on a vu
+      track.probation = null;
     }
     // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
     debug?.push({
-      t: mediaTime, seen: poses.length, ok: !!pose, why, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide,
+      t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide,
       track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
       cands: poses.map((p) => ({
         chosen: p === pose,
@@ -464,12 +561,89 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
         track.hide = { pos: r, vel: [...track.vel], off: [predRef[0] - r[0], predRef[1] - r[1]], lost: 0 };
       }
     }
+    // Voisins : tout ce que voit la fenêtre de recherche autour de l'athlète.
+    // (Le détecteur renvoie parfois l'athlète en double : une détection collée à lui n'est pas un voisin.)
+    const nearAthlete = (p) => pose && Math.hypot(p.center[0] - pose.center[0], p.center[1] - pose.center[1]) < 0.5 * sizeRaw;
+    const obs = poses.filter((p) => p !== pose && !nearAthlete(p));
+    const used = new Set();
+    // Athlète pas sûrement identifié sur cette image : ce qui est près de sa position prévue pourrait être lui,
+    // aucun voisin ne doit le récupérer.
+    const sure = pose && (anchor || (missedBefore === 0 && !track.probation));
+    if (!sure) {
+      for (const p of obs) {
+        const r = toRef(p.center);
+        if (Math.hypot(r[0] - predRef[0], r[1] - predRef[1]) < 0.8 * track.size) used.add(p);
+      }
+    }
+    others
+      .map((o, j) => j)
+      .sort((a, b) => others[a].missed - others[b].missed)
+      .forEach((j) => {
+        const o = others[j];
+        const pr = nbPred[j] || otherAhead(o); // (voisin ajouté sur cette image : pas encore de prévision)
+        let best = null;
+        let bd = Infinity;
+        for (const p of obs) {
+          if (used.has(p)) continue;
+          const r = toRef(p.center);
+          const d = Math.hypot(r[0] - pr[0], r[1] - pr[1]) / o.size;
+          if (d < bd) {
+            bd = d;
+            best = p;
+          }
+        }
+        const sameShirt = !o.color || !best?.color || hueGap(best.color, o.color) < SHIRT_FAR;
+        if (best && bd < Math.min(1.2, 0.6 + 0.1 * o.missed) && sameShirt) {
+          used.add(best);
+          const r = toRef(best.center);
+          const v = [(r[0] - o.pos[0]) / (o.missed + 1), (r[1] - o.pos[1]) / (o.missed + 1)];
+          o.vel = o.missed > 8 ? [0, 0] : [0.6 * o.vel[0] + 0.4 * v[0], 0.6 * o.vel[1] + 0.4 * v[1]];
+          o.pos = r;
+          o.size = 0.7 * o.size + 0.3 * best.size * S;
+          if (best.color) {
+            o.color = o.color
+              ? { r: 0.9 * o.color.r + 0.1 * best.color.r, g: 0.9 * o.color.g + 0.1 * best.color.g, v: 0.9 * o.color.v + 0.1 * best.color.v }
+              : best.color;
+          }
+          o.missed = 0;
+          o.seen++;
+        } else {
+          o.missed++;
+        }
+      });
+    // Suivi sûr depuis combien d'images (les pertes d'une ou deux images, fréquentes, ne remettent pas à zéro).
+    if (sure) track.sureRun = (track.sureRun || 0) + 1;
+    else if (!pose && track.missed > 5) track.sureRun = 0;
+    else if (track.probation) track.sureRun = 0;
+    // Nouveaux voisins : seulement quand l'athlète est sûrement identifié sur cette image (sinon on risquerait
+    // de prendre l'athlète lui-même pour un voisin). Une trace de voisin posée sur l'athlète (fantôme) est supprimée.
+    if (sure) {
+      const a = toRef(pose.center);
+      others = others.filter((o) => Math.hypot(o.pos[0] - a[0], o.pos[1] - a[1]) > 0.4 * track.size);
+      // Nouveau voisin seulement après une demi-seconde de suivi sûr (pas juste après une reprise),
+      // et nettement à l'écart de l'athlète.
+      if (anchor || track.sureRun >= Math.round(0.5 * fps)) {
+        for (const p of obs) {
+          if (used.has(p) || !lookAlike(p.color)) continue;
+          if (Math.hypot(p.center[0] - pose.center[0], p.center[1] - pose.center[1]) < 0.8 * sizeRaw) continue;
+          others.push(newOther(toRef(p.center), p.size * S, p.color));
+        }
+      }
+    }
+    others = others.filter((o) => o.missed <= 3 * fps);
+    if (debug?.length) {
+      const d = debug[debug.length - 1];
+      d.nb = others.filter((o) => o.missed <= freshLimit).length;
+      d.nbx = others.map((o) => [Math.round(toRaw(o.pos)[0]), o.missed]);
+      d.ax = pose ? Math.round(pose.center[0]) : null;
+    }
     track.boxes = poses.map((p) => p.box);
 
     const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, cam: { S, Ux: U[0], Uy: U[1], ok }, fixed: !!anchor };
     frames.push(frame);
     onFrame?.(frame, frames.length, total, { sx, sy, side });
   }
+  settleProbation(true); // reprise encore à l'essai à la fin de la zone
   return frames;
 }
 

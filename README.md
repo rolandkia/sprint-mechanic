@@ -92,7 +92,11 @@ le bassin (distance pied - bassin à la pose ÷ déplacement du bassin pendant l
 elle reste juste même quand le téléphone suit l'athlète.
 
 Le suivi de l'athlète écarte les personnes immobiles qu'il croise (officiels, spectateurs) et s'appuie sur cette
-couleur de maillot pour ne pas confondre l'athlète avec un coureur voisin. Quand l'athlète disparaît derrière un
+couleur de maillot pour ne pas confondre l'athlète avec un coureur voisin. **Les coureurs au maillot semblable**
+(même club, par exemple) ont leur propre trace dès qu'ils passent près de l'athlète : quand celui-ci est caché, le
+suivi ne peut pas lui attribuer la détection d'un « sosie » qu'il suivait déjà. Et **chaque reprise après une perte
+est mise à l'essai** : si la personne reprise va nettement moins vite que l'athlète jusque-là (quelqu'un qui marche
+au bord de la piste), la reprise est annulée. Quand l'athlète disparaît derrière un
 coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
 plutôt que de sauter sur un coureur plus loin au maillot semblable. Après une longue perte, l'athlète est cherché là
 où il était à l'écran (la personne qui filme le garde dans l'image). Chaque correction faite d'un toucher relance le
@@ -124,9 +128,10 @@ l'athlète, temps de passage, vue de face.
 | Temps de contact | ±13 à 22 ms | ±25 ms et plus sous 100 i/s |
 
 Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom et quatre coureurs, dont deux
-en maillot rouge. L'athlète est suivi sur environ 77 % des images. Dans la dernière ligne droite, il court presque
-derrière son voisin et le détecteur ne le voit plus par moments ; l'autre maillot rouge peut alors prendre sa place.
-C'est le cas que la correction d'un toucher règle : l'analyse reprend de l'image corrigée en une vingtaine de secondes.
+avec le même maillot de club. L'athlète est suivi sur environ 72 à 77 % des images. Dans la dernière ligne droite,
+il court presque derrière son voisin et le détecteur ne le voit plus pendant 3 à 4 s. Grâce à la trace du coureur
+au même maillot, le suivi le retrouve ensuite (auparavant, il repartait sur l'autre maillot jusqu'à l'arrivée) ;
+il peut encore hésiter une seconde quand ils se croisent, ce que la correction d'un toucher règle.
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
