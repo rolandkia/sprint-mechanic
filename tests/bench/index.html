@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc d'essai du suivi — Sprint Vidéo</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+    video { width: 480px; display: block; }
+    #sheet { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; }
+    #sheet figure { margin: 0; position: relative; }
+    #sheet figcaption { position: absolute; left: 3px; top: 2px; font: bold 13px system-ui; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Banc d'essai du suivi</h1>
+  <p>Outil de développement : rejoue le suivi sur les vidéos de <code>samples/</code> (jamais publiées) et le note contre une
+  vérité annotée à la main (<code>cases.json</code>). Voir le README, section « Banc d'essai ».</p>
+  <video id="video" muted playsinline preload="auto"></video>
+  <pre id="log"></pre>
+  <div id="sheet"></div>
+  <script type="module" src="bench.js"></script>
+</body>
+</html>

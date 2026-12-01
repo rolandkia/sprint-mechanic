@@ -227,10 +227,11 @@ export function drawPeople(ctx, k, people) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#fff';
     ctx.stroke();
-    // Pastille numérotée au coin du cadre (gardée dans l'image si le coureur touche le bord).
-    const r = 12;
-    const bx = Math.max(v.x0 + r + 2, Math.min(v.x1 - r - 2, x0));
-    const by = Math.max(v.y0 + r + 2, Math.min(v.y1 - r - 2, y0));
+    // Pastille numérotée posée au-dessus du cadre, pour ne pas cacher le coureur
+    // (gardée dans l'image s'il touche le bord).
+    const r = 11;
+    const bx = Math.max(v.x0 + r + 2, Math.min(v.x1 - r - 2, (x0 + x1) / 2));
+    const by = Math.max(v.y0 + r + 2, Math.min(v.y1 - r - 2, y0 - r - 3));
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, Math.PI * 2);
     ctx.fillStyle = ACTION;

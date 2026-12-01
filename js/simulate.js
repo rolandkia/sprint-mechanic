@@ -29,7 +29,17 @@ export function makeCamera({ C = [40, -12, 1.5], yawDeg = 0, pitchDeg = 0, f = 1
     depth = -dz * Math.sin(pitch) + depth * Math.cos(pitch);
     return [(f * xr) / depth + W / 2, (f * -up) / depth + H / 2];
   };
-  return { project, W, H, C };
+  // Coordonnées dans le repère de la caméra, en mètres : [vers la droite, vers le BAS, profondeur].
+  const toCamera = (X, Y, Z, yawOverride) => {
+    const yaw = yawOverride ?? yaw0;
+    const dx = X - C[0];
+    const dy = Y - C[1];
+    const dz = Z - C[2];
+    const xr = dx * Math.cos(yaw) - dy * Math.sin(yaw);
+    const depth = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    return [xr, -(dz * Math.cos(pitch) + depth * Math.sin(pitch)), -dz * Math.sin(pitch) + depth * Math.cos(pitch)];
+  };
+  return { project, toCamera, W, H, C };
 }
 
 /** Similitude q_prev ≈ s·q + t (moindres carrés) entre deux nuages de points. */
@@ -74,8 +84,8 @@ function lerp(a, b, p) {
   return a + (b - a) * p;
 }
 
-/** Position (X, Z) de la pointe d'un pied au temps t. */
-function toeAt(list, t) {
+/** Position (X, Z) de la pointe d'un pied au temps t (height : hauteur maximale du pied en l'air). */
+function toeAt(list, t, height = 0.35) {
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
     if (t >= c.td && t <= c.to) return [c.X, 0];
@@ -85,7 +95,7 @@ function toeAt(list, t) {
       // Le pied ne s'arrête pas en l'air : ~1,5 m/s vers l'avant au décollage et à la pose.
       const beta = Math.min(0.5, (1.5 * (n.td - c.to)) / (n.X - c.X));
       const ease = (1 - beta) * (1 - Math.cos(Math.PI * p)) / 2 + beta * p;
-      return [lerp(c.X, n.X, ease), 0.35 * Math.sin(Math.PI * p)];
+      return [lerp(c.X, n.X, ease), height * Math.sin(Math.PI * p)];
     }
   }
   return null;
@@ -95,6 +105,16 @@ function hipAt(all, t) {
   const m = all.map((c) => ({ t: (c.td + c.to) / 2, X: c.X - 0.05 }));
   for (let i = 0; i < m.length - 1; i++) {
     if (t >= m[i].t && t <= m[i + 1].t) return lerp(m[i].X, m[i + 1].X, (t - m[i].t) / (m[i + 1].t - m[i].t));
+  }
+  return null;
+}
+
+/** Où en est la foulée au temps t : entre le milieu de l'appui i et celui de l'appui i + 1, à la fraction p. */
+function strideAt(all, t) {
+  for (let i = 0; i < all.length - 1; i++) {
+    const a = (all[i].td + all[i].to) / 2;
+    const b = (all[i + 1].td + all[i + 1].to) / 2;
+    if (t >= a && t <= b) return { i, p: (t - a) / (b - a) };
   }
   return null;
 }
@@ -131,6 +151,13 @@ export function simulateRun({
   laneY = 0.61,
   startX = 24,
   nSteps = 16,
+  // Technique (les valeurs par défaut ne changent rien aux jambes ni au tronc) :
+  bounce = 0, // oscillation verticale du bassin, crête à crête (m) : au plus bas au milieu de l'appui
+  swingHeight = 0.35, // hauteur maximale du pied en l'air (m) ; { G, D } pour simuler une asymétrie
+  elbowDeg = 90, // angle du coude ; { G, D } possible
+  armSwingDeg = 40, // balancement du bras de part et d'autre de la verticale
+  world = false, // ajoute frames[i].world : les 33 points en 3D, au format « worldLandmarks » de MediaPipe
+  worldNoise = 0, // bruit de ces points 3D (m)
 } = {}) {
   const rand = mulberry32(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
@@ -138,11 +165,23 @@ export function simulateRun({
   const all = schedule(nSteps, startX);
   const byFoot = { G: all.filter((c) => c.foot === 'G'), D: all.filter((c) => c.foot === 'D') };
 
+  const perSide = (v) => (typeof v === 'object' ? v : { G: v, D: v });
+  const lift = perSide(swingHeight);
+  const elbow = perSide(elbowDeg);
+  const UPPER_ARM = 0.3;
+  const FOREARM = 0.27;
+
   // Squelette « réel » (en mètres : X le long de la course, Y latéral, Z vertical) au temps t.
   const bodyAt = (t) => {
     const hip = hipAt(all, t);
-    const toes = { G: toeAt(byFoot.G, t), D: toeAt(byFoot.D, t) };
+    const toes = { G: toeAt(byFoot.G, t, lift.G), D: toeAt(byFoot.D, t, lift.D) };
     if (hip === null || !toes.G || !toes.D) return null;
+    const st = strideAt(all, t);
+    // Bassin : au plus bas au milieu de l'appui, au plus haut au milieu du vol.
+    const dz = bounce && st ? bounce * (Math.sin(Math.PI * st.p) ** 2 - 0.5) : 0;
+    const hz = 0.88 + dz;
+    // Bras : chacun avance avec la jambe opposée (et passe le long du corps au milieu de l'appui).
+    const armPhase = st ? Math.sin(Math.PI * (st.i + st.p)) : 0;
     const world = new Array(33).fill(null);
     const side = { G: -1, D: 1 };
     for (const s of ['G', 'D']) {
@@ -150,18 +189,25 @@ export function simulateRun({
       const [tx, tz] = toes[s];
       let ankle = [tx - 0.15, tz + 0.07];
       // Jambe tendue au maximum : la cheville ne peut pas être plus loin que cuisse + jambe (0,86 m).
-      const reach = Math.hypot(ankle[0] - hip, ankle[1] - 0.88);
-      if (reach > 0.859) ankle = [hip + ((ankle[0] - hip) * 0.859) / reach, 0.88 + ((ankle[1] - 0.88) * 0.859) / reach];
-      const knee = kneeAt(hip, 0.88, ankle[0], ankle[1]);
+      const reach = Math.hypot(ankle[0] - hip, ankle[1] - hz);
+      if (reach > 0.859) ankle = [hip + ((ankle[0] - hip) * 0.859) / reach, hz + ((ankle[1] - hz) * 0.859) / reach];
+      const knee = kneeAt(hip, hz, ankle[0], ankle[1]);
       const L = s === 'G';
       world[L ? LM.L_TOE : LM.R_TOE] = [tx, y, tz];
       world[L ? LM.L_HEEL : LM.R_HEEL] = [tx - 0.22, y, tz + 0.02];
       world[L ? LM.L_ANKLE : LM.R_ANKLE] = [ankle[0], y, ankle[1]];
       world[L ? LM.L_KNEE : LM.R_KNEE] = [knee[0], y, knee[1]];
-      world[L ? LM.L_HIP : LM.R_HIP] = [hip, laneY + side[s] * 0.1, 0.88];
-      world[L ? LM.L_SHOULDER : LM.R_SHOULDER] = [hip + 0.12, laneY + side[s] * 0.18, 1.4];
+      world[L ? LM.L_HIP : LM.R_HIP] = [hip, laneY + side[s] * 0.1, hz];
+      const sh = [hip + 0.12, laneY + side[s] * 0.18, 1.4 + dz];
+      world[L ? LM.L_SHOULDER : LM.R_SHOULDER] = sh;
+      // Bras dans le plan de course : coude sous l'épaule quand le bras est le long du corps, avant-bras vers l'avant.
+      const th = (L ? 1 : -1) * ((armSwingDeg * Math.PI) / 180) * armPhase;
+      const ph = th + Math.PI - (elbow[s] * Math.PI) / 180;
+      const el = [sh[0] + UPPER_ARM * Math.sin(th), sh[1], sh[2] - UPPER_ARM * Math.cos(th)];
+      world[L ? 13 : 14] = el;
+      world[L ? 15 : 16] = [el[0] + FOREARM * Math.sin(ph), sh[1], el[2] - FOREARM * Math.cos(ph)];
     }
-    world[LM.NOSE] = [hip + 0.2, laneY, 1.62];
+    world[LM.NOSE] = [hip + 0.2, laneY, 1.62 + dz];
     for (let k = 0; k < 33; k++) if (!world[k]) world[k] = [hip, laneY, 1.1];
     return world;
   };
@@ -171,6 +217,9 @@ export function simulateRun({
   const frames = [];
   const outOfFrame = [];
   const C = cam.C;
+  // (Générateur à part pour le bruit des points 3D : la suite aléatoire des autres bruits ne change pas.)
+  const rand3 = mulberry32(seed + 9973);
+  const gauss3 = () => Math.sqrt(-2 * Math.log(rand3() + 1e-12)) * Math.cos(2 * Math.PI * rand3());
   let yaw = null;
   let prevYaw = null;
   let S = 1;
@@ -203,8 +252,8 @@ export function simulateRun({
       camInfo = { S, Ux: U[0], Uy: U[1] };
     }
 
-    const world = bodyAt(t);
-    if (!world) {
+    const world3 = bodyAt(t);
+    if (!world3) {
       frames.push({ t, pts: null, cam: camInfo });
       outOfFrame.push(true);
       continue;
@@ -213,23 +262,35 @@ export function simulateRun({
     const pts = new Float32Array(99);
     let inside = true;
     for (let k = 0; k < 33; k++) {
-      const [u, v] = cam.project(...world[k], follow ? yaw : undefined);
+      const [u, v] = cam.project(...world3[k], follow ? yaw : undefined);
       pts[k * 3] = u + noisePx * gauss();
       pts[k * 3 + 1] = v + noisePx * gauss();
       pts[k * 3 + 2] = 0.9;
       if ((k === LM.L_HIP || k === LM.L_TOE || k === LM.R_TOE) && (u < 0 || u > cam.W)) inside = false;
     }
+    // Points 3D comme les donne MediaPipe : en mètres, origine au milieu des hanches, axes de la caméra
+    // (x vers la droite de l'image, y vers le bas, z en profondeur).
+    let w3 = null;
+    if (world) {
+      const camPts = world3.map((p) => cam.toCamera(...p, follow ? yaw : undefined));
+      const o = [0, 1, 2].map((c) => (camPts[LM.L_HIP][c] + camPts[LM.R_HIP][c]) / 2);
+      w3 = new Float32Array(99);
+      for (let k = 0; k < 33; k++) for (let c = 0; c < 3; c++) w3[k * 3 + c] = camPts[k][c] - o[c] + worldNoise * gauss3();
+    }
     if (swap && t >= swap[0] && t <= swap[1]) {
-      for (const [a, b] of [[11, 12], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]) {
-        for (let c = 0; c < 3; c++) {
-          const tmp = pts[a * 3 + c];
-          pts[a * 3 + c] = pts[b * 3 + c];
-          pts[b * 3 + c] = tmp;
+      for (const [a, b] of [[11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]) {
+        for (const arr of w3 ? [pts, w3] : [pts]) {
+          for (let c = 0; c < 3; c++) {
+            const tmp = arr[a * 3 + c];
+            arr[a * 3 + c] = arr[b * 3 + c];
+            arr[b * 3 + c] = tmp;
+          }
         }
       }
     }
     outOfFrame.push(!inside);
-    frames.push({ t, pts: inside && rand() >= dropRate ? pts : null, cam: camInfo });
+    const kept = inside && rand() >= dropRate;
+    frames.push(w3 ? { t, pts: kept ? pts : null, cam: camInfo, world: kept ? w3 : null } : { t, pts: kept ? pts : null, cam: camInfo });
   }
 
   // Un appui est « visible » si l'athlète est dans le champ pendant tout l'appui (± 40 ms).

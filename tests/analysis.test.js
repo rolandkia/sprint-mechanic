@@ -116,7 +116,8 @@ test('30 i/s : appuis et longueurs corrects, temps moins précis', () => {
   assert.equal(e.manques, 0);
   assert.ok(e.errLongueur_m < 0.1, `longueur ${e.errLongueur_m}`);
   assert.ok(e.errDuree_s < 0.035, `durée ${e.errDuree_s}`);
-  assert.ok(r.warnings.some((w) => w.includes('30 i/s')));
+  // (La cadence trop basse est expliquée par la note de confiance des temps.)
+  assert.ok(r.confidence.items.timing.score <= 2 && r.confidence.items.timing.why.some((w) => w.includes('33 ms')), JSON.stringify(r.confidence.items.timing));
 });
 
 test('inversion gauche/droite du squelette en pleine course', () => {
@@ -137,7 +138,7 @@ test('sans calibration : échelle estimée par la taille de l’athlète', () =>
   const e = evaluate(r, sim.truth, ZONE);
   assert.equal(e.manques, 0);
   assert.ok(e.errLongueur_m < 0.2, `longueur ${e.errLongueur_m}`);
-  assert.ok(r.warnings.some((w) => w.includes('taille')));
+  assert.ok(r.confidence.items.distance.why.some((w) => w.includes('taille')), JSON.stringify(r.confidence.items.distance));
 });
 
 test('caméra tenue à la main qui suit l’athlète (120 i/s, sans calibration)', () => {
@@ -213,4 +214,38 @@ test('temps de passage : mesure pas à pas incohérente → repli sur la vitesse
   const e = evaluate(r, sim.truth, [30, 50]);
   assert.ok(Math.abs(e.biaisLongueur_m) < 0.15, `biais ${e.biaisLongueur_m}`);
   assert.ok(r.summary.validSteps >= 8, `pas valides ${r.summary.validSteps}`);
+});
+
+test('course sur piste, caméra qui pivote : vitesse suivie le long du tracé, ou repli propre', () => {
+  // Ligne droite de 50 m filmée par un téléphone qui suit l'athlète ; passages au départ, au milieu et à la fin.
+  const sim = simulateRun({ fps: 120, camera: { C: [55, -14, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, seed: 22, nSteps: 30 });
+  const marks = [30, 55, 80];
+  const passages = marks.map((X) => ({ t: sim.passageAt(X), d: X - marks[0] }));
+  const base = { H: null, athleteHeight: 0.86 / 0.49, passages };
+  const sans = analyzeRun(stabilizeFrames(sim.frames), base);
+  const r = analyzeRun(stabilizeFrames(sim.frames), { ...base, track: { race: { straight: 50 }, lane: 1 }, width: 1920 });
+  assert.ok(r.ok, r.error);
+  if (r.summary.mode === 'piste') {
+    // Vitesse le long du tracé : celle du coureur simulé, à 0,6 m/s près en moyenne.
+    const errs = [];
+    for (const p of r.speedCurve) {
+      if (p.t < passages[0].t + 0.3 || p.t > passages[2].t - 0.3) continue;
+      const dt = 0.25;
+      const truth = (sim.bodyAt(p.t + dt)[23][0] - sim.bodyAt(p.t - dt)[23][0]) / (2 * dt);
+      errs.push(Math.abs(p.v - truth));
+    }
+    const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
+    assert.ok(errs.length > 100 && mean < 0.6, `écart moyen de vitesse ${mean.toFixed(2)} m/s sur ${errs.length} points`);
+    assert.ok(r.summary.vmax > 0 && r.summary.vmax <= 12.5);
+    assert.ok(r.summary.track.quality >= 0 && r.confidence.items.distance.score >= 2);
+    // La position des appuis est exprimée en distance depuis le départ.
+    assert.ok(r.contacts.some((c) => c.X > 5 && c.X < 45));
+  } else {
+    // Ajustement refusé ou jugé non plausible : mêmes résultats qu'avec les seuls temps de passage, et un message.
+    assert.equal(r.summary.mode, 'passages');
+    assert.equal(r.summary.speed, sans.summary.speed);
+    assert.ok(r.warnings.some((w) => w.includes('piste')), JSON.stringify(r.warnings));
+  }
+  // Dans tous les cas, temps et vitesse moyenne viennent des passages.
+  assert.ok(Math.abs(r.summary.speed - 50 / (passages[2].t - passages[0].t)) < 1e-6);
 });

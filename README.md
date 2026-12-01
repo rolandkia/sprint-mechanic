@@ -30,7 +30,12 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 | **Vitesse** | Par pas, par tronçon, et en continu d'après les hanches |
 | **Temps de passage** | Temps et vitesse entre des repères que tu indiques (départ, 100 m, arrivée…) |
 | **Temps de contact et de vol** | Durée de chaque appui au sol et de chaque phase en l'air |
+| **Passages cachés** | Quand l'athlète n'est pas visible (obstacle, autre coureur), le nombre de pas faits sans être vus est estimé, puis vérifié par l'alternance des pieds |
+| **Confiance** | Une note sur 5 pour chaque famille de mesures, avec ce qui la limite |
+| **Vitesse le long de la piste** | Sur 100, 200 ou 400 m filmés d'un point fixe en pivotant : la forme connue de la piste et tes temps de passage donnent ta position à chaque instant (encore à valider sur de vraies courses) |
 | **Technique à la pose du pied** | Pied devant le bassin, angle du tibia, inclinaison du tronc, cuisse libre, par phase (accélération, vitesse max, fin de course) et jambe par jambe, avec des repères |
+| **Genou, talon, bassin, bras** | Angle du genou à la pose et son écrasement, retour du talon, oscillation du bassin, coude et balancement des bras, avec l'écart gauche / droite |
+| **Ta foulée en 5 images** | Pose, milieu d'appui, décollage, vol, pose suivante : une planche à enregistrer |
 
 Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
@@ -40,16 +45,25 @@ dessinés sur le squelette (tronc, tibia, cuisse libre, pied devant le bassin).
 ## Comment l'utiliser
 
 1. **Ajoute ta vidéo** depuis ta pellicule. La cadence (images par seconde) est lue dans le fichier.
-2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés et
-   numérotés : touche ton cadre. Trop petit à l'image ? Zoome d'abord, ou trace un cadre autour de toi.
+2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés :
+   touche ta vignette sous la vidéo (ou ton cadre sur l'image). Trop petit ? Zoome, ou trace un cadre autour de toi.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
-     passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ».
+     passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ». Pour un 100,
+     200 ou 400 m, choisis la course et ton couloir : départ, sortie de virage et arrivée se marquent d'un toucher.
    - *Caméra fixe* : 4 plots au sol à deux distances connues, touchés sur la vidéo. C'est le plus précis.
-4. **Lance l'analyse** avec le bouton au pouce, puis lis tes résultats.
-5. **Corrige le suivi si besoin** : si le squelette part sur un autre coureur, touche-toi sur la vidéo pendant
-   l'analyse. Après coup, mets la vidéo au bon moment, touche « Corriger le suivi » puis ton cadre : seule la suite
-   est relue, et le passage suivi par erreur juste avant est écarté.
+4. **Lance l'analyse** avec le bouton au pouce. La vue suit l'athlète de près pendant l'analyse et l'écran reste allumé.
+5. **Vérifie d'un coup d'œil qui a été suivi** : en tête des résultats, une bande de vignettes montre la personne
+   suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
+   relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses.
+6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
+   suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur.
+7. **Compare tes séances** : chaque analyse est gardée sur ton appareil (les chiffres, jamais la vidéo), avec
+   l'écart par rapport à l'analyse affichée.
+
+Sur téléphone, la vidéo reste épinglée en haut de l'écran pendant que tu règles les étapes. L'app s'installe sur
+l'écran d'accueil et fonctionne ensuite sans réseau (après une première analyse en ligne, qui garde le modèle de
+squelette sur l'appareil).
 
 Pas de vidéo sous la main ? Le bouton « Voir un exemple de résultats » montre une analyse sur une course simulée.
 
@@ -96,7 +110,8 @@ couleur de maillot pour ne pas confondre l'athlète avec un coureur voisin. **Le
 (même club, par exemple) ont leur propre trace dès qu'ils passent près de l'athlète : quand celui-ci est caché, le
 suivi ne peut pas lui attribuer la détection d'un « sosie » qu'il suivait déjà. Et **chaque reprise après une perte
 est mise à l'essai** : si la personne reprise va nettement moins vite que l'athlète jusque-là (quelqu'un qui marche
-au bord de la piste), la reprise est annulée. Quand l'athlète disparaît derrière un
+au bord de la piste), la reprise est annulée — l'essai se prolonge par-dessus les pertes d'une ou deux images, pour
+juger le passage d'un bloc. Quand l'athlète disparaît derrière un
 coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
 plutôt que de sauter sur un coureur plus loin au maillot semblable. Après une longue perte, l'athlète est cherché là
 où il était à l'écran (la personne qui filme le garde dans l'image). Chaque correction faite d'un toucher relance le
@@ -114,11 +129,69 @@ suivi sur la bonne personne à partir de cette image.
 | **Tests** | Lanceur de tests intégré à Node.js (`node --test`) sur des courses simulées |
 | **Hébergement** | Site statique sur Vercel, déployé à chaque `git push` sur `main` |
 
+### Relecture du suivi dans les deux sens
+
+Pendant l'analyse, un athlète perdu n'est repris qu'avec prudence. Une fois toute la vidéo lue, `js/relink.js`
+relit le suivi à partir de toutes les personnes vues à chaque image, sans rien recalculer :
+
+- **Trous comblés** : en remontant le temps depuis l'image où l'athlète a été retrouvé, de proche en proche. Si la
+  remontée rejoint l'endroit où il avait été perdu, c'est lui d'un bout à l'autre. Le maillot reste comparé à
+  celui de l'athlète, jamais à celui de la chaîne : sinon elle glisse sur le coureur qui le cache.
+- **Croisement avec un sosie** (même maillot) : quand deux coureurs se superposent, le détecteur n'en voit plus
+  qu'un, tantôt l'un, tantôt l'autre. La trajectoire de chacun avant et après le croisement dit à qui rendre
+  chaque image ; celles tombées sur le sosie sont écartées.
+- **Reprises douteuses** : si la personne reprise après un trou se trouvait ailleurs que l'athlète quand celui-ci
+  était encore suivi, ce sont deux personnes différentes. Rien n'est supprimé d'office : ses vignettes sont
+  marquées « à vérifier ».
+
+### Course sur piste, caméra qui pivote
+
+Sur un 200 ou un 400 m filmé à la main, l'échelle d'après la taille ne suffit pas : virage, zoom, athlète qui vient
+vers la caméra. `js/track.js` utilise la forme connue de la piste (lignes droites de 84,39 m, virages de 36,50 m
+de rayon, couloirs de 1,22 m). Vue d'un point fixe, chaque position sur le couloir correspond à une direction et à
+une distance : on cherche l'emplacement de la caméra qui explique le mieux la position et la taille apparente de
+l'athlète tout au long de la course, en passant par tes temps de passage.
+
+En simulation (vraie perspective, zoom ×1,5, trou de 3 s, échelle bruitée), la position est retrouvée à 0,3 à 2 m
+près et la vitesse à 0,15 à 0,55 m/s près sur 200 m avec 3 passages. **Sur la première vraie vidéo testée, la
+courbe obtenue n'était pas plausible** (zoom ×9, athlète caché 4 s en venant vers la caméra, repères posés à
+l'œil) : un garde-fou l'écarte alors et les vitesses restent données par tronçon. Ce modèle reste donc à valider
+sur des courses aux repères connus.
+
+Quand les distances d'après la taille sortent des longueurs humaines (pas de 5 m, vitesse au-delà de 12,5 m/s),
+elles ne sont plus affichées du tout : l'app demande des temps de passage plutôt que de montrer des chiffres faux.
+
+### Technique en 3D et mesures complémentaires
+
+Le modèle de squelette fournit aussi une estimation en 3D. Elle sert à orienter le plan de la course : les angles
+sont lus dans ce plan, et non dans celui de l'image, ce qui les rend moins sensibles à une vue en biais. En
+simulation, pour une caméra à 40° de biais, le biais du tronc passe de −2,4° à +0,1°. Les points sont lissés dans
+le temps avant la mesure. Les nouvelles mesures (genou, talon, bassin, bras) n'ont pas de verdict, faute de normes
+sûres : elles se suivent d'une séance à l'autre. Cette voie 3D n'a pas encore été comparée à une référence sur
+de vraies vidéos.
+
+### Passages cachés et note de confiance
+
+Quand l'athlète disparaît (derrière un sautoir, un autre coureur, ou un passage retiré sur les vignettes), le
+moteur ne laisse plus un trou : il divise la durée du trou par la durée d'un pas mesurée juste avant et juste
+après, ce qui donne le nombre de pas faits sans être vus. **Ce nombre est vérifié par l'alternance des pieds** :
+entre deux passages bien vus, le pied que le squelette voit à la reprise dit si le nombre de pas cachés est pair
+ou impair. S'il contredit le compte, le nombre voisin de la bonne parité est retenu (« nombre ajusté d'après le
+pied vu à la reprise »). La longueur de ces pas vient de la distance parcourue pendant le trou (caméra calibrée),
+de la vitesse du tronçon (temps de passage), ou à défaut de la vitesse des pas voisins. Les pas estimés sont
+signalés dans le tableau et comptés à part ; ils n'entrent pas dans les moyennes.
+
+La **note de confiance** (1 à 5) ne mesure pas la qualité de la course mais celle de la mesure : cadence de la
+vidéo (une image de 20 ms à 50 i/s pour un contact de 100 ms), repère de distance (plots, temps de passage, ou
+seulement la taille), part de la course où l'athlète est vu, nombre de pas mesurés. Chaque note dit ce qui la
+limite et donc quoi changer au prochain tournage.
+
 ## Précision
 
-Le moteur est testé sur **14 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+Le moteur est testé sur **46 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
-l'athlète, temps de passage, vue de face.
+l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
+course sur piste vue d'une caméra qui pivote, technique en 2D et en 3D.
 
 | Mesure | Caméra fixe + plots, 240 i/s | Caméra libre + temps de passage |
 |---|---|---|
@@ -127,11 +200,26 @@ l'athlète, temps de passage, vue de face.
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | exacte par tronçon si les passages le sont |
 | Temps de contact | ±13 à 22 ms | ±25 ms et plus sous 100 i/s |
 
-Premier essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom et quatre coureurs, dont deux
-avec le même maillot de club. L'athlète est suivi sur environ 72 à 77 % des images. Dans la dernière ligne droite,
-il court presque derrière son voisin et le détecteur ne le voit plus pendant 3 à 4 s. Grâce à la trace du coureur
-au même maillot, le suivi le retrouve ensuite (auparavant, il repartait sur l'autre maillot jusqu'à l'arrivée) ;
-il peut encore hésiter une seconde quand ils se croisent, ce que la correction d'un toucher règle.
+Essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom ×9 et quatre coureurs, dont deux avec
+le même maillot de club. Sur le banc d'essai (45 instants annotés à l'œil) :
+
+| | Suivi pendant l'analyse | Après relecture |
+|---|---|---|
+| Images où l'athlète est suivi | 73,2 % | 73,1 % |
+| Instants où c'est bien lui | 38 sur 39 | 38 sur 39 |
+| Instants sur un autre coureur | 1 (le sosie, au croisement) | 0 |
+| Instants où il est caché et à raison non suivi | 6 sur 6 | 6 sur 6 |
+
+Les 27 % restants sont de vraies occultations : un abri près de la piste, puis près de 4 s derrière un coureur
+qui vient vers la caméra devant lui. Leurs pas sont estimés (voir « Passages cachés »). Sur cette vidéo, les
+distances d'après la taille ne sont pas affichées (modèle inadapté). Le temps, lui, ne vient jamais de l'analyse :
+il vaut l'écart entre les deux passages indiqués. Posés à l'œil, ils s'écartaient de 0,91 s du temps officiel
+(départ marqué 0,33 s trop tard, au premier mouvement et non au coup de pistolet ; arrivée 0,58 s trop tôt).
+Relus sur le panneau de chronométrage filmé à l'arrivée, ils redonnent le temps officiel ; la fréquence, elle,
+ne change presque pas (0,01 Hz).
+
+> Cette vérité vient en grande partie du suivi lui-même, contrôlé à l'œil vignette par vignette : le banc d'essai
+> protège surtout contre les régressions. Une seule vidéo réelle est annotée à ce jour.
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
@@ -155,9 +243,11 @@ de côté pour se comparer.
 > Ces chiffres viennent de simulations et d'un premier essai : ils n'ont pas encore été comparés à un chronométrage
 > de référence (cellules, Freelap).
 
-**Limites connues** : temps de contact approximatifs sous 100 i/s ; appuis manqués quand l'athlète est caché ;
-deux coureurs au maillot de même couleur qui se masquent peuvent être confondus (à corriger d'un toucher) ;
-vue de face peu fiable pour les appuis lointains ; 3 000 images au maximum par analyse (12 s à 240 i/s).
+**Limites connues** : temps de contact approximatifs sous 100 i/s ; appuis estimés, et non mesurés, quand
+l'athlète est caché ; deux coureurs au même maillot peuvent encore être confondus hors des croisements nets (à
+retirer d'un toucher sur les vignettes) ; vue de face peu fiable pour les appuis lointains ; modèle de piste et
+angles 3D validés en simulation seulement ; 3 000 images au maximum par analyse (12 s à 240 i/s) ; mode hors
+ligne et installation non essayés sur un vrai téléphone.
 
 ## Bien filmer
 
@@ -185,6 +275,16 @@ Tests du moteur d'analyse :
 npm test
 ```
 
+Banc d'essai du suivi sur de vraies vidéos (elles restent dans `samples/`, jamais dans le dépôt) : ouvrir
+<http://localhost:8000/tests/bench/>, puis dans la console du navigateur :
+
+```js
+await bench.run(0)          // rejoue le suivi du cas 0 et le note contre tests/bench/cases.json
+await bench.people(0, 12.3) // personnes trouvées à 12,3 s, pour annoter la vérité
+```
+
+Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s.
+
 ## Structure du projet
 
 ```
@@ -195,13 +295,20 @@ js/
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
   motion.js           mouvement de la caméra estimé sur le décor
   analysis.js         moteur : appuis, pas, vitesses, temps de passage (sans dépendance, testé)
-  technique.js        posture à la pose du pied : tronc, tibia, cuisse libre, pied devant le bassin
+  relink.js           relecture du suivi dans les deux sens : trous comblés, croisements, reprises douteuses
+  track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)
+  technique.js        posture à la pose du pied, angles 3D, genou, talon, bassin, bras, images clés
+  history.js          historique des séances, sur l'appareil
   geometry.js         homographie pixels ↔ mètres
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
   charts.js           graphiques
   mp4.js              cadence exacte lue dans l'en-tête MP4 / MOV
   simulate.js         course simulée (tests et exemple)
+sw.js                 service worker : app installable, utilisable sans réseau
+manifest.webmanifest  nom, couleurs et icônes de l'app installée
+icons/                icônes
 tests/                tests du moteur (npm test)
+tests/bench/          banc d'essai du suivi sur de vraies vidéos (voir plus bas)
 docs/                 captures d'écran du README
 serve.py              serveur local sans cache
 PRODUCT.md            fiche produit (utilisateurs, usages, principes)
@@ -217,13 +324,16 @@ sa propre adresse de prévisualisation. `.vercelignore` écarte du site les test
 ## Confidentialité
 
 Toute l'analyse tourne dans ton navigateur. La vidéo n'est jamais envoyée : seuls le code du site et le modèle de
-squelette (Google, via le CDN jsDelivr) sont téléchargés.
+squelette (Google, via le CDN jsDelivr) sont téléchargés. L'historique des séances ne contient que des
+chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer chaque séance.
 
 ## Pistes pour la suite
 
-- Valider les mesures contre un chronométrage de référence.
-- Reconnaître l'athlète à plus que la couleur du maillot (short, chaussures, silhouette).
-- Repérage automatique des marquages de piste (100 m, zones de relais) pour placer les passages.
+- Valider les mesures contre un chronométrage de référence, et le modèle de piste sur des courses aux repères connus.
+- Tenir compte du zoom dans le modèle de piste (aujourd'hui supposé modéré).
+- Reconnaître l'athlète à plus que la couleur du maillot : un essai sur le short et les chaussettes s'est révélé
+  trop bruité à cette taille d'image ; il faudrait une signature apprise.
+- Analyse plus rapide : lecture continue de la vidéo et calculs hors du fil principal (aujourd'hui 68 ms par image
+  sur un ordinateur portable, dont 25 pour le mouvement de caméra).
+- Repérage automatique des marquages de piste pour placer les passages.
 - Profil force-vitesse sur les 30 premiers mètres.
-- Autres mesures de technique : bras (angle du coude), extension de hanche au décollage, oscillation du bassin.
-- Historique de tes courses et comparaison d'une séance à l'autre.

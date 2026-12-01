@@ -331,11 +331,17 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
   const settleProbation = (forced) => {
     const pr = track.probation;
     const need = forced ? 4 : Math.max(4, Math.round(0.3 * fps));
-    if (!pr || pr.speeds.length < need) return forced ? 'accepted' : null;
+    if (!pr) return forced ? 'accepted' : null;
+    if (pr.speeds.length < need) {
+      if (!forced) return null;
+      // Reprise de quelques images seulement, puis de nouveau perdu : trop peu pour en juger, on ne la garde pas.
+      for (let k = pr.from; k < frames.length; k++) frames[k] = { ...frames[k], pts: null, world: null };
+      return 'dropped';
+    }
     const med = [...pr.speeds].sort((a, b) => a - b)[pr.speeds.length >> 1];
     // (Prudent : vu de face ou de dos, un sprinteur paraît lui aussi plus lent à l'image.)
     if (!(med < 0.4 * track.cruise)) return 'accepted';
-    for (let k = pr.from; k < frames.length; k++) frames[k] = { ...frames[k], pts: null };
+    for (let k = pr.from; k < frames.length; k++) frames[k] = { ...frames[k], pts: null, world: null };
     others.push({ pos: track.pos, vel: track.vel, size: track.size, color: track.color, missed: 0, seen: 5 });
     return 'rejected';
   };
@@ -398,9 +404,20 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     const ts = Math.max(lastTimestamp + 1, Math.round(base + mediaTime * 1000));
     lastTimestamp = ts;
     const res = landmarker.detectForVideo(crop, ts);
-    const poses = (res.landmarks || []).map((l) => {
+    const poses = (res.landmarks || []).map((l, j) => {
       const p = toPixels(l, sx, sy, side);
       p.color = shirtColor(cctx, p.pts, sx, sy, side, CROP);
+      // Squelette en 3D estimé par le modèle (mètres, origine au milieu des hanches, y vers le bas) :
+      // sert aux angles indépendants de l'angle de vue.
+      const w = res.worldLandmarks?.[j];
+      if (w) {
+        p.world = new Float32Array(99);
+        w.forEach((q, k) => {
+          p.world[k * 3] = q.x;
+          p.world[k * 3 + 1] = q.y;
+          p.world[k * 3 + 2] = q.z;
+        });
+      }
       return p;
     });
     const why = [];
@@ -467,9 +484,9 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       // Vitesse dans le repère stabilisé (tailles par seconde) depuis la dernière image suivie.
       const inst = (Math.hypot(r[0] - track.pos[0], r[1] - track.pos[1]) / (missedBefore + 1) / track.size) * fps;
       if (missedBefore >= 2 && track.cruise > 2) {
-        // Nouvelle reprise : l'essai précédent est jugé avec ce qu'on a vu (la personne quittée était-elle lente ?).
-        if (track.probation && settleProbation(true) === 'rejected') why.push('trop lent');
-        track.probation = {
+        // Nouvelle reprise pendant un essai : l'essai se prolonge par-dessus cette courte perte, et tout le
+        // passage sera jugé d'un bloc (quelques images ne suffisent pas à dire si la personne court ou marche).
+        track.probation ??= {
           from: frames.length,
           speeds: [],
           saved: {
@@ -639,7 +656,10 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     }
     track.boxes = poses.map((p) => p.box);
 
-    const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, cam: { S, Ux: U[0], Uy: U[1], ok }, fixed: !!anchor };
+    // dets : toutes les personnes vues dans la fenêtre (position et taille dans le repère stabilisé), gardées
+    // pour relire le suivi après coup dans les deux sens (js/relink.js).
+    const dets = poses.map((p) => ({ pts: p.pts, world: p.world || null, ref: toRef(p.center), size: p.size * S, color: p.color }));
+    const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, world: pose?.world || null, cam: { S, Ux: U[0], Uy: U[1], ok }, fixed: !!anchor, dets };
     frames.push(frame);
     onFrame?.(frame, frames.length, total, { sx, sy, side });
   }

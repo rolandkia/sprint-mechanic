@@ -324,13 +324,22 @@ body.has-video #viewVideo {
   cursor: crosshair;
 }
 
-.zoom-bar {
+/* Couche des commandes posées sur la vidéo : sa marge intérieure les tient à l'écart du bord. */
+.video-ui {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.zoom-bar {
   display: flex;
   gap: 6px;
   align-items: center;
+  pointer-events: auto;
 }
 
 .zoom-pill {
@@ -397,9 +406,14 @@ body.has-video #viewVideo {
   outline-offset: -3px;
 }
 
+.player {
+  position: relative;
+}
+
 .click-hint {
   position: absolute;
   top: 10px;
+  z-index: 2;
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -1191,6 +1205,297 @@ body:not(.has-video) .run-bar {
   letter-spacing: 0;
 }
 
+/* Note de confiance : 5 points. */
+.conf {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.conf i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.conf i.on {
+  background: var(--ink);
+}
+
+.measure .conf {
+  display: flex;
+  margin-top: 6px;
+}
+
+.conf-card .hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conf-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.conf-list li {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.conf-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.conf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.conf-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.conf-none {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-2);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--field);
+}
+
+.conf-why {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* Mesures complémentaires de technique et planche d'images clés. */
+.extra-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.extra-list li {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.extra-value {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.extra-list .sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+#kinoBlock .btn {
+  margin-top: 8px;
+}
+
+.kino {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.kino figure {
+  flex: 0 0 auto;
+  width: 120px;
+  margin: 0;
+}
+
+.kino canvas {
+  display: block;
+  width: 120px;
+  height: auto;
+  border-radius: 10px;
+  background: var(--stage);
+}
+
+.kino figcaption {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: center;
+}
+
+/* Historique des séances. */
+.history-card {
+  margin-top: 12px;
+}
+
+.history-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.history-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.history-date {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.history-list li.current .history-date {
+  color: var(--action-ink);
+}
+
+.history-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 0;
+}
+
+.history-values dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.history-values dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-diff {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+/* Vérification du suivi : bande de vignettes à faire défiler. */
+.thumb-strip {
+  display: flex;
+  gap: 8px;
+  margin: 12px -4px 0;
+  padding: 4px 4px 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 88px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-inner);
+  overflow: hidden;
+  background: var(--stage);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform 0.18s var(--ease-out);
+}
+
+.thumb canvas {
+  display: block;
+  width: 88px;
+  height: auto;
+}
+
+.thumb-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 6px 5px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(transparent, rgba(31, 27, 22, 0.78));
+}
+
+.thumb.doubt {
+  box-shadow: 0 0 0 3px var(--warn);
+}
+
+.thumb.doubt .thumb-time {
+  background: linear-gradient(transparent, rgba(168, 106, 0, 0.9));
+  font-size: 12px;
+}
+
+.thumb:active {
+  transform: scale(0.96);
+}
+
+.thumb:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.thumb[aria-pressed="true"] canvas {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.thumb[aria-pressed="true"] .thumb-time {
+  top: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  color: #fff;
+  font-size: 14px;
+}
+
 .measure.headline {
   padding: 16px 0 14px;
 }
@@ -1480,6 +1785,14 @@ td {
   color: var(--ink-2);
 }
 
+#table tbody tr.hidden-row td {
+  background: var(--field);
+  color: var(--ink-2);
+  font-weight: 700;
+  white-space: normal;
+  text-align: left;
+}
+
 .foot {
   display: inline-flex;
   align-items: center;
@@ -1665,6 +1978,134 @@ td {
 
 /* ---------- Grand écran ---------- */
 
+/* Repères de la course proposés d'un toucher (départ, sortie de virage, arrivée). */
+.pass-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 10px;
+}
+
+/* Options d'affichage : sous la vidéo, hors de la zone épinglée. */
+.stage-options {
+  padding: 8px 12px 10px;
+}
+
+.stage-options .player-options {
+  padding: 0;
+}
+
+/* Coureurs trouvés sur l'image : on touche sa vignette (plus facile que son cadre, petit à l'écran). */
+.people-strip {
+  display: flex;
+  gap: 8px;
+  margin: 10px -2px 0;
+  padding: 2px 2px 4px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.thumb.person {
+  width: 68px;
+}
+
+.thumb.person canvas {
+  width: 68px;
+}
+
+.thumb-num {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--action);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.table-details > summary {
+  min-height: 48px;
+}
+
+.table-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+/* Téléphone : la vidéo reste en haut de l'écran pendant qu'on règle les étapes en dessous. */
+@media (max-width: 959px) {
+  .stage-col {
+    display: contents;
+  }
+
+  .stage.has-video {
+    position: sticky;
+    top: max(6px, env(safe-area-inset-top));
+    z-index: 20;
+    padding: 8px;
+    box-shadow: var(--shadow-lift);
+  }
+
+  .stage.has-video .video-wrap {
+    width: min(100%, calc(40svh * var(--ar, 1.7778)));
+  }
+
+  .stage.has-video .transport {
+    margin-top: 2px;
+  }
+
+  /* Zoom en haut à droite (ciel, tribunes) plutôt qu'en bas, où courent les athlètes. */
+  .video-ui {
+    align-items: flex-start;
+  }
+
+  .zoom-bar {
+    gap: 4px;
+  }
+
+  .zoom-pill {
+    height: 34px;
+  }
+
+  .zoom-pill button {
+    width: 34px;
+    height: 34px;
+  }
+
+  .follow-btn {
+    padding: 0 9px;
+  }
+
+  .follow-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* La consigne passe sous la vidéo : rien ne cache les coureurs. */
+  .click-hint {
+    position: static;
+    transform: none;
+    width: auto;
+    max-width: none;
+    margin: 6px 0 0;
+    font-size: 13px;
+    padding: 6px 12px;
+    border-radius: 12px;
+  }
+
+  #table .col-extra {
+    display: none;
+  }
+}
+
 @media (min-width: 960px) {
   body {
     padding-bottom: 0;
@@ -1704,9 +2145,11 @@ td {
     gap: 16px;
   }
 
-  .stage {
+  .stage-col {
     position: sticky;
     top: 78px;
+    display: grid;
+    gap: 12px;
   }
 
   .video-wrap {
@@ -1748,7 +2191,7 @@ td {
   .summary {
     position: sticky;
     top: 78px;
-    grid-row: span 4;
+    grid-row: 1 / span 10;
   }
 
   .charts {

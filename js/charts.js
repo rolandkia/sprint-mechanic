@@ -117,11 +117,11 @@ export function renderCharts(result, els) {
   const { contacts, speedCurve } = result;
   // Distances calées sur les temps de passage : la vitesse est connue par tronçon seulement,
   // le premier graphique montre alors la fréquence des pas (mesurée pas à pas).
-  const freqMode = !!result.summary.estimated;
+  const freqMode = (!!result.summary.estimated && !result.summary.track) || !Number.isFinite(result.summary.speed);
   const unit = freqMode ? 'Hz' : 'm/s';
 
   // 1. Vitesse (ou fréquence) : valeur mesurée sur chaque pas + courbe continue des hanches.
-  const steps = contacts.filter((c) => c.step && c.step.valid && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
+  const steps = contacts.filter((c) => c.step && c.step.valid && (freqMode || c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
   const stepSeries = (foot) => ({
     type: 'line',
     label: `${freqMode ? 'Fréquence' : 'Vitesse'} du pas (${FOOT_NAME[foot]})`,
@@ -179,7 +179,7 @@ export function renderCharts(result, els) {
 
   // 2. Longueur de chaque pas.
   charts.push(
-    footBars(els.length, T, contacts, (c) => (c.step && c.step.valid ? c.step.length : NaN), {
+    footBars(els.length, T, contacts, (c) => (c.step && c.step.lengthOk ? c.step.length : NaN), {
       yTitle: 'Longueur du pas (m)',
       digits: 2,
       unit: 'm',

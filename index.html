@@ -7,11 +7,16 @@
   <title>Sprint Vidéo</title>
   <meta name="description" content="Filme ton sprint au téléphone : appuis, longueur et fréquence des pas, vitesse, temps de passage et temps de contact, analysés dans ton navigateur.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231f1b16'/%3E%3Cpath d='M9 24 17 8M15 24l8-16' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sprint Vidéo">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" crossorigin>
   <link rel="stylesheet" href="css/style.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -59,7 +64,8 @@
       </div>
 
       <div class="layout">
-        <section class="card stage" aria-label="Vidéo">
+        <div class="stage-col">
+        <section class="card stage" id="stage" aria-label="Vidéo">
           <div id="dropzone" class="dropzone">
             <h2>Ajoute la vidéo de ta course</h2>
             <p>Depuis ta pellicule ou tes fichiers. Idéal : filmée de côté, 60 images par seconde ou plus.</p>
@@ -75,18 +81,21 @@
             <div class="video-wrap" id="videoWrap">
               <video id="video" playsinline muted preload="auto"></video>
               <canvas id="overlay"></canvas>
-              <div id="clickHint" class="click-hint" hidden></div>
-              <div class="zoom-bar" role="group" aria-label="Zoom sur la vidéo">
-                <div class="zoom-pill">
-                  <button id="btnZoomOut" type="button" aria-label="Dézoomer" title="Dézoomer (−)" disabled><svg><use href="#i-minus"/></svg></button>
-                  <span id="zoomLevel" class="zoom-level" aria-live="polite">×1</span>
-                  <button id="btnZoomIn" type="button" aria-label="Zoomer" title="Zoomer (+) · aussi en pinçant, ou Ctrl + molette"><svg><use href="#i-plus"/></svg></button>
+              <!-- Commandes posées sur la vidéo : une couche à marge intérieure les tient à 8 px du bord. -->
+              <div class="video-ui">
+                <div class="zoom-bar" role="group" aria-label="Zoom sur la vidéo">
+                  <div class="zoom-pill">
+                    <button id="btnZoomOut" type="button" aria-label="Dézoomer" title="Dézoomer (−)" disabled><svg><use href="#i-minus"/></svg></button>
+                    <span id="zoomLevel" class="zoom-level" aria-live="polite">×1</span>
+                    <button id="btnZoomIn" type="button" aria-label="Zoomer" title="Zoomer (+) · aussi en pinçant, ou Ctrl + molette"><svg><use href="#i-plus"/></svg></button>
+                  </div>
+                  <button id="btnFollow" class="zoom-pill follow-btn" type="button" aria-pressed="false" disabled title="Garder l'athlète au centre de l'image">
+                    <svg><use href="#i-follow"/></svg><span>Suivre</span>
+                  </button>
                 </div>
-                <button id="btnFollow" class="zoom-pill follow-btn" type="button" aria-pressed="false" disabled title="Garder l'athlète au centre de l'image">
-                  <svg><use href="#i-follow"/></svg><span>Suivre</span>
-                </button>
               </div>
             </div>
+            <div id="clickHint" class="click-hint" role="status" hidden></div>
             <div class="transport">
               <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
               <div class="transport-row">
@@ -110,16 +119,20 @@
                 </select>
               </div>
             </div>
-            <div class="player-options" role="group" aria-label="Affichage sur la vidéo">
-              <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
-              <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
-              <label class="chip"><input type="checkbox" id="showAngles" checked><span>Angles</span></label>
-              <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
-              <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
-              <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
-            </div>
+            <div class="people-strip" id="peopleStrip" role="group" aria-label="Coureurs trouvés sur l'image" hidden></div>
           </div>
         </section>
+        <div class="card stage-options" id="stageOptions" hidden>
+          <div class="player-options" role="group" aria-label="Affichage sur la vidéo">
+            <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
+            <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
+            <label class="chip"><input type="checkbox" id="showAngles" checked><span>Angles</span></label>
+            <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
+            <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
+            <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
+          </div>
+        </div>
+        </div>
 
         <div class="steps">
           <section class="card step" id="stepVideo" aria-labelledby="stepVideoTitle">
@@ -175,8 +188,21 @@
             <div id="calTaille">
               <p class="hint">Téléphone à la main, panoramique et zoom acceptés : le mouvement de la caméra est compensé.</p>
               <label class="field"><span>Ta taille (m)</span><input id="height" type="number" value="1.75" step="0.01" min="1" max="2.3" inputmode="decimal"></label>
+              <div class="field-row">
+                <label class="field"><span>Course sur piste</span>
+                  <select id="race">
+                    <option value="">Autre</option>
+                    <option value="100">100 m</option>
+                    <option value="200">200 m</option>
+                    <option value="400">400 m</option>
+                  </select>
+                </label>
+                <label class="field"><span>Couloir</span><input id="lane" type="number" value="1" min="1" max="9" step="1" inputmode="numeric"></label>
+              </div>
+              <p class="hint" id="raceHint" hidden>Filmée d'un point fixe, en pivotant pour te suivre ? Avec la course et le couloir, ta vitesse est suivie tout au long de la course. Donne le départ et l'arrivée, et si possible la sortie du virage.</p>
               <h3 class="subhead">Temps de passage</h3>
               <p class="hint">Mets la vidéo à l'instant où tu passes un repère connu (départ, plot, ligne des 100 m, arrivée), indique sa distance et touche « Passage ici ». Avec au moins deux passages, vitesse et longueur de pas sont calées dessus, quel que soit l'angle.</p>
+              <div class="pass-presets" id="passPresets" role="group" aria-label="Repères de la course" hidden></div>
               <div class="passage-add">
                 <label class="field"><span>Distance du repère (m)</span><input id="passDist" type="number" value="0" step="1" inputmode="numeric"></label>
                 <button id="btnPassage" class="btn btn-secondary" type="button">Passage ici</button>
@@ -261,6 +287,19 @@
           </div>
         </section>
 
+        <section class="card review-card" id="reviewCard" hidden aria-labelledby="reviewTitle">
+          <h2 id="reviewTitle">C'est bien toi partout ?</h2>
+          <p class="hint">Voici la personne suivie, du départ à l'arrivée. Touche les vignettes où ce n'est pas toi : le passage est retiré des mesures.</p>
+          <div class="thumb-strip" id="thumbStrip" role="group" aria-label="Personne suivie au fil de la course"></div>
+          <p class="tech-note" id="reviewNote" hidden></p>
+        </section>
+
+        <section class="card conf-card" id="confCard" hidden aria-labelledby="confTitle">
+          <h2 id="confTitle">Confiance des mesures</h2>
+          <p class="hint" id="confGlobal"></p>
+          <ul class="conf-list" id="confList"></ul>
+        </section>
+
         <ul class="notes" id="warnings"></ul>
 
         <section class="card splits-card" id="splitsCard" hidden>
@@ -274,7 +313,7 @@
                   <th scope="col">Vitesse (m/s)</th>
                   <th scope="col">Pas</th>
                   <th scope="col">Longueur (m)</th>
-                  <th scope="col">Fréquence (Hz)</th>
+                  <th scope="col" class="col-extra">Fréquence (Hz)</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -289,6 +328,18 @@
           <ul class="tech-list" id="techList"></ul>
           <p class="tech-note" id="techNote" hidden></p>
           <button class="link-btn" type="button" id="btnTechRefs">Repères et vidéos de référence</button>
+          <div id="techExtras" hidden>
+            <h3 class="subhead">Genou, talon, bassin et bras</h3>
+            <p class="hint" id="techExtrasHint"></p>
+            <ul class="extra-list" id="techExtraList"></ul>
+          </div>
+          <div id="kinoBlock" hidden>
+            <h3 class="subhead">Ta foulée en 5 images</h3>
+            <p class="hint">De la pose du pied à la pose suivante, sur un appui représentatif de ta vitesse max.</p>
+            <button id="btnKino" class="btn btn-secondary btn-block" type="button">Afficher les 5 images</button>
+            <div class="kino" id="kino" hidden></div>
+            <button id="btnKinoSave" class="link-btn" type="button" hidden>Enregistrer la planche</button>
+          </div>
         </section>
 
         <div class="charts">
@@ -311,6 +362,8 @@
 
         <section class="card table-card">
           <h2>Appui par appui</h2>
+          <details class="more table-details" id="tableDetails">
+            <summary><svg aria-hidden="true"><use href="#i-chevron"/></svg><span id="tableSummary">Voir tous les appuis</span></summary>
           <p class="hint">Les colonnes « pas » décrivent le pas qui arrive sur l'appui. Touche une ligne pour revoir l'appui sur la vidéo.</p>
           <div class="table-scroll">
             <table id="table">
@@ -325,18 +378,24 @@
                   <th scope="col">Durée (s)</th>
                   <th scope="col">Fréquence (Hz)</th>
                   <th scope="col">Vitesse (m/s)</th>
-                  <th scope="col">Pied devant (cm)</th>
-                  <th scope="col">Tibia (°)</th>
-                  <th scope="col">Tronc (°)</th>
-                  <th scope="col">Cuisse libre (°)</th>
+                  <th scope="col" class="col-extra">Pied devant (cm)</th>
+                  <th scope="col" class="col-extra">Tibia (°)</th>
+                  <th scope="col" class="col-extra">Tronc (°)</th>
+                  <th scope="col" class="col-extra">Cuisse libre (°)</th>
                   <th scope="col">Remarque</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
+          </details>
         </section>
       </div>
+      <section class="card history-card" id="historyCard" hidden aria-labelledby="historyTitle">
+        <h2 id="historyTitle">Mes séances</h2>
+        <p class="hint">Gardées sur cet appareil, sans la vidéo. Les écarts sont donnés par rapport à l'analyse affichée.</p>
+        <ul class="history-list" id="historyList"></ul>
+      </section>
     </section>
 
     <!-- Conseils -->
@@ -345,12 +404,22 @@
         <h1 id="tipsTitle">Bien filmer ta course</h1>
         <p class="lead">Quelques réflexes suffisent pour des mesures fiables.</p>
 
+        <h2>Sans réseau au stade</h2>
+        <ul>
+          <li><strong>Ajoute Sprint Vidéo à ton écran d'accueil</strong> (menu du navigateur, « Ajouter à l'écran d'accueil ») : elle s'ouvre alors comme une application.</li>
+          <li>Fais une première analyse avec du réseau : le modèle de squelette est gardé sur ton appareil, et les suivantes marchent hors ligne.</li>
+          <li>Pendant l'analyse, l'écran reste allumé : laisse l'app ouverte jusqu'au bout.</li>
+        </ul>
+        <button id="btnInstall" class="btn btn-secondary" type="button" hidden>Installer l'application</button>
+
         <h2>Au téléphone, caméra libre</h2>
         <ul>
           <li>Tu peux <strong>suivre le coureur et zoomer</strong> : le mouvement de la caméra est compensé.</li>
           <li><strong>De côté</strong> de préférence. De face, les appuis lointains se détectent mal.</li>
           <li>Garde le coureur assez grand à l'image, le moins souvent caché par d'autres.</li>
           <li>Pas besoin d'être seul : désigne-toi au départ. Un <strong>maillot d'une couleur différente</strong> des coureurs voisins aide beaucoup le suivi.</li>
+          <li>Le temps affiché est l'écart entre tes deux passages : marque le <strong>départ au coup de pistolet</strong> (pas au premier mouvement) et l'arrivée quand ton buste passe la ligne. Un panneau de chronométrage visible à l'image aide à les caler.</li>
+          <li>Après l'analyse, regarde la bande <strong>« C'est bien toi partout ? »</strong> en tête des résultats : touche les vignettes où ce n'est pas toi, le passage est retiré des mesures.</li>
           <li>Le squelette part sur un autre coureur ? Touche-toi sur la vidéo pendant l'analyse, ou après coup : mets la vidéo au bon moment, touche <strong>« Corriger le suivi »</strong> puis ton cadre.</li>
           <li>Note au moins deux <strong>temps de passage</strong> : le départ et l'arrivée, ou deux repères connus.</li>
           <li>60 images par seconde minimum ; le ralenti (120 ou 240) donne des temps de contact précis.</li>

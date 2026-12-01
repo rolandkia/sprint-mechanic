@@ -1,0 +1,155 @@
+// Banc d'essai du suivi : rejoue l'analyse d'une vraie vidéo et la compare à une vérité annotée à la main.
+// S'utilise depuis la console (ou un outil d'automatisation) : await bench.run(0)
+
+import { loadPose, extractPoses, detectPeople } from '../../js/pose.js';
+import { relinkTrack } from '../../js/relink.js';
+
+const video = document.getElementById('video');
+const log = (s) => (document.getElementById('log').textContent = s);
+const cases = await (await fetch('cases.json', { cache: 'no-store' })).json();
+
+function seek(t) {
+  return new Promise((resolve) => {
+    if (Math.abs(video.currentTime - t) < 1e-6) return resolve();
+    video.addEventListener('seeked', resolve, { once: true });
+    video.currentTime = t;
+  });
+}
+
+async function load(i) {
+  const c = cases[i];
+  if (video.dataset.src !== c.video) {
+    // (En mémoire : le petit serveur local ne sait pas servir un morceau de fichier, la vidéo ne serait pas
+    // positionnable image par image.)
+    const blob = await (await fetch(`../../${c.video}`)).blob();
+    video.src = URL.createObjectURL(blob);
+    video.dataset.src = c.video;
+    await new Promise((resolve, reject) => {
+      video.addEventListener('loadeddata', resolve, { once: true });
+      video.addEventListener('error', () => reject(new Error(`Vidéo introuvable : ${c.video}`)), { once: true });
+    });
+  }
+  return c;
+}
+
+const hip = (pts) => [(pts[69] + pts[72]) / 2, (pts[70] + pts[73]) / 2];
+const height = (pts) => {
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (let k = 0; k < 33; k++) {
+    y0 = Math.min(y0, pts[k * 3 + 1]);
+    y1 = Math.max(y1, pts[k * 3 + 1]);
+  }
+  return y1 - y0;
+};
+const frameAt = (frames, t) => frames.reduce((a, b) => (Math.abs(b.mediaTime - t) < Math.abs(a.mediaTime - t) ? b : a));
+
+/** Note un suivi contre la vérité : à chaque instant annoté, bon coureur, mauvais coureur, manqué ou à tort. */
+function score(frames, truth) {
+  const out = { coverage: +(frames.filter((f) => f.pts).length / frames.length).toFixed(3), ok: 0, wrong: 0, missed: 0, hiddenOk: 0, hiddenTracked: 0, wrongAt: [], missedAt: [] };
+  for (const g of truth) {
+    const f = frameAt(frames, g.t);
+    if (g.hidden) {
+      if (f.pts) out.hiddenTracked++;
+      else out.hiddenOk++;
+    } else if (!f.pts) {
+      out.missed++;
+      out.missedAt.push(g.t);
+    } else {
+      const [x, y] = hip(f.pts);
+      // (Tolérance serrée : deux coureurs côte à côte sont à moins d'une demi-taille l'un de l'autre.)
+      if (Math.hypot(x - g.x, y - g.y) < 0.35 * Math.max(height(f.pts), g.size || 0)) out.ok++;
+      else {
+        out.wrong++;
+        out.wrongAt.push(g.t);
+      }
+    }
+  }
+  return out;
+}
+
+/** Vignette autour d'un point de l'image courante. */
+function crop(x, y, size, label) {
+  const TW = 150;
+  const TH = 200;
+  const c = document.createElement('canvas');
+  c.width = TW;
+  c.height = TH;
+  const h = Math.max(60, 1.5 * size);
+  const w = (h * TW) / TH;
+  c.getContext('2d').drawImage(video, x - w / 2, y - h / 2, w, h, 0, 0, TW, TH);
+  const fig = document.createElement('figure');
+  const cap = document.createElement('figcaption');
+  cap.textContent = label;
+  fig.append(c, cap);
+  return fig;
+}
+
+const bench = {
+  cases,
+  last: null,
+  load,
+  /** Personnes trouvées à l'instant t (vignettes numérotées dans la page) : sert à annoter la vérité. */
+  async people(i, t) {
+    await load(i);
+    await seek(t);
+    const people = await detectPeople(video, { model: 'full' });
+    document.getElementById('sheet').replaceChildren(...people.map((p, k) => crop(p.center[0], p.center[1], p.size, `${k} · x${Math.round(p.center[0])}`)));
+    return people.map((p, k) => ({ k, x: Math.round(p.center[0]), y: Math.round(p.center[1]), size: Math.round(p.size) }));
+  },
+  /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. */
+  async run(i, { model = 'full' } = {}) {
+    const c = await load(i);
+    await seek(c.start);
+    const people = await detectPeople(video, { model });
+    const me = people.reduce((a, b) => (Math.hypot(b.center[0] - c.target.x, b.center[1] - c.target.y) < Math.hypot(a.center[0] - c.target.x, a.center[1] - c.target.y) ? b : a));
+    const target = {
+      x: me.center[0], y: me.center[1], size: me.size, color: me.color,
+      others: people.filter((p) => p !== me).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color })),
+    };
+    const landmarker = await loadPose(model);
+    const t0 = performance.now();
+    const debug = [];
+    const frames = await extractPoses(video, {
+      landmarker, fps: c.fps, slow: 1, t0: c.start, t1: c.end ?? video.duration, target, debug,
+      onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
+    });
+    const seconds = (performance.now() - t0) / 1000;
+    const re = relinkTrack(frames, { fps: c.fps });
+    const report = {
+      name: c.name,
+      frames: frames.length,
+      seconds: +seconds.toFixed(1),
+      brut: score(frames, c.truth || []),
+      relu: score(re.frames, c.truth || []),
+      relink: { filled: re.filled, joined: re.joined, removed: re.removed, doubts: re.doubts.map((d) => [frames[d.from].mediaTime, frames[d.to].mediaTime].map((v) => +v.toFixed(2))) },
+    };
+    bench.last = { c, frames, relinked: re.frames, debug, report };
+    log(JSON.stringify(report, null, 1));
+    return report;
+  },
+  /** Positions du dernier suivi à intervalle régulier (base d'une vérité à vérifier à l'œil). */
+  track(step = 0.5, which = 'relinked') {
+    const { c, [which]: frames } = bench.last;
+    const out = [];
+    for (let t = c.start; t <= frames[frames.length - 1].mediaTime; t += step) {
+      const f = frameAt(frames, t);
+      out.push(f.pts ? { t: +f.mediaTime.toFixed(2), x: Math.round(hip(f.pts)[0]), y: Math.round(hip(f.pts)[1]), size: Math.round(height(f.pts)), re: !!f.relinked } : { t: +f.mediaTime.toFixed(2), lost: true });
+    }
+    return out;
+  },
+  /** Planche de vignettes du dernier suivi aux instants donnés (pour vérifier à l'œil qui est suivi). */
+  async sheet(times, which = 'relinked') {
+    const frames = bench.last[which];
+    const figs = [];
+    for (const t of times) {
+      const f = frameAt(frames, t);
+      await seek(f.mediaTime);
+      if (f.pts) figs.push(crop(...hip(f.pts), height(f.pts), `${f.mediaTime.toFixed(2)}${f.relinked ? ' R' : ''}${f.doubt ? ' ?' : ''}`));
+    }
+    document.getElementById('sheet').replaceChildren(...figs);
+    return figs.length;
+  },
+};
+window.bench = bench;
+log(`Prêt : ${cases.length} cas. Lance bench.run(0).`);

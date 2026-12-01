@@ -6,7 +6,10 @@ import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
 import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique } from './overlay.js';
 import { renderCharts } from './charts.js';
-import { REPERES, postureAt, stanceLeg } from './technique.js';
+import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
+import { listSessions, saveSession, deleteSession, summarize } from './history.js';
+import { relinkTrack } from './relink.js';
+import { racePath } from './track.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -23,6 +26,9 @@ const state = {
   pickBox: null, // cadre en cours de tracé autour de l'athlète
   people: null, // coureurs trouvés sur l'image affichée, à désigner d'un toucher (null : recherche en cours)
   fixing: false, // désignation pour corriger le suivi (et non pour choisir le départ)
+  session: null, // séance en cours dans l'historique : { id, date }
+  rawFrames: null, // suivi tel qu'analysé ; state.frames = le même sans les passages refusés sur les vignettes
+  thumbs: [], // vignettes de l'athlète suivi : { mediaTime, canvas, off }
   anchors: [], // corrections du suivi « c'est moi, là » : { mediaTime, x, y, size?, color? }
   passages: [], // temps de passage : { mediaTime, d }
   calib: { points: [], H: null, Hinv: null, time: 0 },
@@ -106,6 +112,8 @@ function loadFile(file) {
     end: null,
     target: null,
     frames: null,
+    rawFrames: null,
+    thumbs: [],
     result: null,
     mode: null,
     passages: [],
@@ -137,6 +145,8 @@ video.addEventListener('loadedmetadata', async () => {
   }
   $('dropzone').hidden = true;
   $('player').hidden = false;
+  $('stage').classList.add('has-video');
+  $('stageOptions').hidden = false;
   document.body.classList.add('has-video');
   videoWrap.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
   $('scrub').max = String(video.duration);
@@ -169,6 +179,8 @@ video.addEventListener('error', () => {
   if (!state.url) return;
   $('dropzone').hidden = false;
   $('player').hidden = true;
+  $('stage').classList.remove('has-video');
+  $('stageOptions').hidden = true;
   showError(
     "Ton navigateur ne sait pas lire ce format de vidéo. Sur iPhone : Réglages › Appareil photo › Formats › « Le plus compatible », ou essaie avec Safari ou Chrome."
   );
@@ -391,10 +403,11 @@ function updateClickHint() {
   } else if (state.mode === 'pick') {
     const n = state.people?.length;
     if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection…';
-    else if (n) hint.textContent = `${n === 1 ? '1 coureur trouvé' : `${n} coureurs trouvés`} : touche ${state.fixing ? 'le bon coureur' : 'ton cadre'}`;
+    else if (n) hint.textContent = `${n === 1 ? '1 coureur trouvé' : `${n} coureurs trouvés`} : touche ${state.fixing ? 'le bon' : 'le tien'}, ici ou sur sa vignette`;
     else hint.textContent = 'Aucun coureur trouvé : touche-toi, ou trace un cadre autour de toi';
   }
   hint.hidden = !state.mode;
+  renderPeopleStrip();
 }
 
 // ---------- Coureurs trouvés sur l'image : on touche le sien ----------
@@ -433,6 +446,52 @@ function redetectSoon({ keep = false } = {}) {
   redetectTimer = setTimeout(() => findPeople({ keep }), 250);
 }
 
+/** Vignette d'un coureur trouvé, cadrée sur lui. */
+function personCrop(q) {
+  const TW = 102;
+  const TH = 136;
+  const c = document.createElement('canvas');
+  c.width = TW;
+  c.height = TH;
+  const ctx = c.getContext('2d');
+  const [x0, y0, x1, y1] = q.box;
+  const h = Math.max(40, 1.3 * (y1 - y0), (1.15 * (x1 - x0) * TH) / TW);
+  const w = (h * TW) / TH;
+  ctx.fillStyle = '#1f1b16';
+  ctx.fillRect(0, 0, TW, TH);
+  try {
+    ctx.drawImage(video, (x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h, 0, 0, TW, TH);
+  } catch {
+    /* image pas encore disponible */
+  }
+  return c;
+}
+
+/** Bande de vignettes des coureurs trouvés : se désigner d'un toucher, même petit à l'image. */
+function renderPeopleStrip() {
+  const strip = $('peopleStrip');
+  const people = state.mode === 'pick' ? state.people : null;
+  strip.hidden = !people?.length;
+  if (strip.hidden) {
+    strip.replaceChildren();
+    return;
+  }
+  strip.replaceChildren(
+    ...people.map((q, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'thumb person';
+      b.setAttribute('aria-label', `Coureur ${i + 1} : c'est moi`);
+      const num = document.createElement('span');
+      num.className = 'thumb-num';
+      num.textContent = String(i + 1);
+      b.append(personCrop(q), num);
+      b.addEventListener('click', () => applyTarget({ ...fromPerson(q), others: othersThan(q) }));
+      return b;
+    })
+  );
+}
+
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const fromPerson = (q) => ({ x: q.center[0], y: q.center[1], size: q.size, color: q.color, box: q.box });
 /** Les autres coureurs repérés sur la même image : le suivi garde aussi leur trace. */
@@ -469,6 +528,11 @@ function pickAthlete() {
     const q = personAt([x0, y0]);
     target = q ? { ...fromPerson(q), others: othersThan(q) } : { x: x0, y: y0, size: null };
   }
+  applyTarget(target);
+}
+
+/** L'athlète est désigné (cadre touché, vignette touchée ou cadre tracé) : départ de l'analyse, ou correction. */
+function applyTarget(target) {
   if (state.fixing) {
     // Correction : le suivi repart de cette image, sur la personne touchée.
     const anchor = { mediaTime: video.currentTime, ...target };
@@ -845,10 +909,11 @@ for (const id of ['d1', 'd2', 'laneW']) {
   $(id).addEventListener('input', () => {
     updateCalibration();
     savePrefs();
-    markStale();
+    remeasure();
   });
 }
-for (const id of ['height', 'model']) $(id).addEventListener('change', () => (savePrefs(), markStale()));
+$('height').addEventListener('change', () => (savePrefs(), remeasure()));
+$('model').addEventListener('change', () => (savePrefs(), markStale()));
 for (const id of ['fps', 'slow']) {
   $(id).addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
 }
@@ -859,7 +924,7 @@ document.querySelectorAll('input[name="calmode"]').forEach((r) =>
     $('calPlots').hidden = !plots;
     $('calTaille').hidden = plots;
     if (!plots && state.mode === 'calib') setMode(null);
-    markStale();
+    remeasure();
     render();
   })
 );
@@ -882,7 +947,7 @@ function renderPassages() {
         e.stopPropagation();
         state.passages.splice(i, 1);
         renderPassages();
-        markStale();
+        remeasure();
       });
       li.title = 'Aller à cet instant';
       li.addEventListener('click', () => {
@@ -894,17 +959,48 @@ function renderPassages() {
   );
 }
 
-$('btnPassage').addEventListener('click', () => {
+function addPassage(d) {
   if (!video.videoWidth || state.running) return;
-  const d = num('passDist');
   if (!Number.isFinite(d)) return showError('Indique la distance du repère (en mètres).');
   hideError();
   state.passages = state.passages.filter((p) => Math.abs(p.mediaTime - video.currentTime) > 1e-3 && p.d !== d);
   state.passages.push({ mediaTime: video.currentTime, d });
   state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
   renderPassages();
-  markStale();
-});
+  remeasure();
+}
+$('btnPassage').addEventListener('click', () => addPassage(num('passDist')));
+
+// Course sur piste : repères connus (départ, sortie du dernier virage, arrivée) proposés d'un toucher.
+function trackChoice() {
+  const race = Number($('race').value);
+  const lane = Math.min(9, Math.max(1, Math.round(num('lane')) || 1));
+  return race ? { race, lane } : null;
+}
+function renderPresets() {
+  const choice = trackChoice();
+  $('raceHint').hidden = !choice;
+  const box = $('passPresets');
+  box.hidden = !choice;
+  if (!choice) return box.replaceChildren();
+  const path = racePath(choice.race, choice.lane);
+  const marks = [['Départ', 0]];
+  if (path.bendExit > 0 && path.bendExit < path.D) marks.push(['Sortie du virage', path.bendExit]);
+  marks.push(['Arrivée', path.D]);
+  box.replaceChildren(
+    ...marks.map(([name, d]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pill-btn';
+      b.textContent = `${name} · ${fmt(d, d % 1 ? 1 : 0)} m`;
+      b.title = `Marquer le passage « ${name} » à l'instant affiché`;
+      b.addEventListener('click', () => addPassage(+d.toFixed(2)));
+      return b;
+    })
+  );
+}
+for (const id of ['race', 'lane']) $(id).addEventListener('change', () => (renderPresets(), remeasure()));
+renderPresets();
 
 function updateCalibration() {
   const pts = state.calib.points;
@@ -985,6 +1081,19 @@ function markStale() {
   updateSteps();
 }
 
+/**
+ * Réglage qui ne change que les mesures (distances, taille, passages) : le suivi déjà fait est gardé
+ * et le calcul est refait tout de suite, sans relire la vidéo.
+ */
+function remeasure() {
+  if (!state.frames || state.running || state.stale || (calMode() === 'plots' && !state.calib.H)) return markStale();
+  const result = computeResult(state.frames);
+  if (!result.ok) return markStale();
+  state.result = result;
+  showResults(result, { open: false });
+  flash('Résultats recalculés');
+}
+
 // ---------- Analyse ----------
 
 function showError(msg) {
@@ -1032,9 +1141,135 @@ function dropWrongPerson(frames) {
     const [x0, y0] = hip(before.pts);
     const [x1, y1] = hip(fr.pts);
     if (Math.hypot(x1 - x0, y1 - y0) < 0.5 * poseHeight(fr.pts)) return; // c'était déjà la bonne personne
-    for (let j = k - 1; j > prev && out[j].pts; j--) out[j] = { ...out[j], pts: null };
+    for (let j = k - 1; j > prev && out[j].pts; j--) out[j] = { ...out[j], pts: null, world: null };
   });
   return out;
+}
+
+function seekTo(t) {
+  return new Promise((resolve) => {
+    if (Math.abs(video.currentTime - t) < 1e-6) return resolve();
+    video.addEventListener('seeked', resolve, { once: true });
+    video.currentTime = t;
+  });
+}
+
+/** Vignettes des passages retrouvés à la relecture (ils n'en ont pas : l'athlète y était compté comme perdu). */
+async function thumbsForRecovered(frames, thumbs, every) {
+  let last = -Infinity;
+  for (let k = 0; k < frames.length; k++) {
+    const fr = frames[k];
+    if (!fr.relinked || !fr.pts) continue;
+    // Milieu d'un passage retrouvé, puis une vignette à intervalle régulier.
+    let end = k;
+    while (frames[end + 1]?.relinked) end++;
+    const picks = [];
+    for (let j = k + Math.min(end - k, Math.round((end - k) / 2)); j <= end; j++) {
+      if (frames[j].mediaTime - last >= every || !picks.length) {
+        picks.push(j);
+        last = frames[j].mediaTime;
+      }
+    }
+    for (const j of picks) {
+      if (thumbs.some((th) => Math.abs(th.mediaTime - frames[j].mediaTime) < every / 2)) continue;
+      await seekTo(frames[j].mediaTime);
+      thumbs.push({ mediaTime: frames[j].mediaTime, canvas: thumbnail(frames[j].pts), off: false, recovered: true });
+    }
+    k = end;
+  }
+  thumbs.sort((a, b) => a.mediaTime - b.mediaTime);
+}
+
+/** Vignette de la personne suivie sur l'image courante de la vidéo (cadrée sur elle, squelette en surimpression). */
+function thumbnail(pts, { width = 132, height = 176, marker = true } = {}) {
+  const TW = width;
+  const TH = height;
+  const c = document.createElement('canvas');
+  c.width = TW;
+  c.height = TH;
+  const ctx = c.getContext('2d');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < 33; i++) {
+    x0 = Math.min(x0, pts[i * 3]); x1 = Math.max(x1, pts[i * 3]);
+    y0 = Math.min(y0, pts[i * 3 + 1]); y1 = Math.max(y1, pts[i * 3 + 1]);
+  }
+  const h = Math.max(40, 1.35 * (y1 - y0));
+  const w = (h * TW) / TH;
+  const sx = (x0 + x1) / 2 - w / 2;
+  const sy = (y0 + y1) / 2 - h / 2;
+  ctx.fillStyle = '#1f1b16';
+  ctx.fillRect(0, 0, TW, TH);
+  try {
+    ctx.drawImage(video, sx, sy, w, h, 0, 0, TW, TH);
+  } catch {
+    /* image pas encore disponible : vignette sombre */
+  }
+  if (!marker) return c;
+  // Repère discret au-dessus de la tête : c'est cette personne qui est suivie.
+  const k = TW / w;
+  const hx = (pts[0] - sx) * k;
+  const hy = Math.max(14, (y0 - sy) * k - 6);
+  ctx.beginPath();
+  ctx.moveTo(hx - 10, hy - 12);
+  ctx.lineTo(hx + 10, hy - 12);
+  ctx.lineTo(hx, hy);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd23f';
+  ctx.strokeStyle = 'rgba(31, 27, 22, 0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  return c;
+}
+
+/**
+ * Passages refusés sur les vignettes (« ce n'est pas moi ») : l'athlète y est compté comme non vu.
+ * Un passage refusé s'étend jusqu'à la perte de suivi la plus proche (c'est là que les confusions
+ * commencent et finissent), sinon jusqu'à mi-chemin de la vignette validée voisine.
+ */
+function withoutRejected(frames, thumbs) {
+  if (!frames || !thumbs.some((th) => th.off)) return frames;
+  const out = frames.slice();
+  const at = thumbs.map((th) => nearestFrame(frames, th.mediaTime));
+  const lostAt = (k) => !frames[k]?.pts && !frames[k - 1]?.pts && !frames[k + 1]?.pts;
+  for (let j = 0; j < thumbs.length; j++) {
+    if (!thumbs[j].off) continue;
+    let j1 = j;
+    while (thumbs[j1 + 1]?.off) j1++;
+    const prev = j > 0 ? at[j - 1] : -1;
+    const next = j1 + 1 < thumbs.length ? at[j1 + 1] : frames.length;
+    let a = at[j];
+    while (a > prev + 1 && !lostAt(a)) a--;
+    if (a === prev + 1 && prev >= 0) a = Math.round((prev + at[j]) / 2);
+    let b = at[j1];
+    while (b < next - 1 && !lostAt(b)) b++;
+    if (b === next - 1 && next < frames.length) b = Math.round((next + at[j1]) / 2);
+    for (let k = Math.max(0, a); k <= Math.min(frames.length - 1, b); k++) if (out[k].pts) out[k] = { ...out[k], pts: null, world: null };
+    j = j1;
+  }
+  return out;
+}
+
+/** Calcul des appuis et des mesures sur les images suivies (caméra mobile compensée). */
+function computeResult(frames) {
+  const plots = calMode() === 'plots';
+  let H = null;
+  if (plots) {
+    // Calibration cliquée sur une image donnée : on la ramène dans le repère de la première image.
+    const ref = frames.reduce((a, b) => (Math.abs(b.mediaTime - state.calib.time) < Math.abs(a.mediaTime - state.calib.time) ? b : a));
+    const { S, Ux, Uy } = ref.cam;
+    H = mul3(state.calib.H, [1 / S, 0, -Ux / S, 0, 1 / S, -Uy / S, 0, 0, 1]);
+  }
+  return analyzeRun(stabilizeFrames(frames), {
+    H,
+    athleteHeight: num('height'),
+    laneY: num('laneW') / 2,
+    zone: plots ? [num('d1'), num('d2')] : null,
+    passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slow(), d: p.d })),
+    // Course sur piste (caméra qui pivote d'un point fixe) : position suivie le long du couloir.
+    track: plots ? null : trackChoice(),
+    width: video.videoWidth,
+  });
 }
 
 /** Message bref par-dessus la vidéo. */
@@ -1061,6 +1296,24 @@ function setRunning(on) {
   updateFollowButton();
 }
 
+// Écran maintenu allumé pendant l'analyse (sinon le téléphone se met en veille et l'analyse s'arrête).
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+    }
+  } catch {
+    /* refusé (batterie faible, onglet en arrière-plan) : l'analyse continue quand même */
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (state.running && document.visibilityState === 'visible') keepAwake(true);
+});
+
 /**
  * Analyse de la zone choisie. Avec `from` (une correction faite après une analyse), les images d'avant
  * sont gardées et seule la suite est relue, en repartant de la personne touchée.
@@ -1085,12 +1338,19 @@ async function run({ from = null } = {}) {
   }
 
   // Reprise : on repart de l'image corrigée, avec la position de la caméra à cet instant.
-  const old = { frames: state.frames, result: state.result, stale: state.stale };
-  const k0 = from && old.frames?.length ? nearestFrame(old.frames, from.mediaTime) : -1;
-  const startFrame = k0 >= 0 ? old.frames[k0] : null;
+  const old = { frames: state.frames, rawFrames: state.rawFrames, thumbs: state.thumbs, result: state.result, stale: state.stale };
+  const k0 = from && old.rawFrames?.length ? nearestFrame(old.rawFrames, from.mediaTime) : -1;
+  const startFrame = k0 >= 0 ? old.rawFrames[k0] : null;
+  // Vignettes de l'athlète suivi, prises au fil de l'analyse (environ 40 sur la course).
+  const thumbs = startFrame ? old.thumbs.filter((th) => th.mediaTime < startFrame.mediaTime) : [];
+  const thumbEvery = Math.max(0.4 * slow(), (t1 - t0) / 40);
 
   video.pause();
   setRunning(true);
+  keepAwake(true);
+  // Pendant l'analyse, la vue suit l'athlète de près : on voit si le squelette est bien sur lui.
+  const autoFollow = !view.follow && view.z < 1.5;
+  if (autoFollow) setFollow(true);
   state.abort = new AbortController();
   state.frames = null;
   state.result = null;
@@ -1111,7 +1371,12 @@ async function run({ from = null } = {}) {
       anchors: state.anchors,
       startCam: startFrame?.cam,
       signal: state.abort.signal,
+      debug: new URLSearchParams(location.search).has('debug') ? (window.__svDebug = []) : undefined,
       onFrame: (frame, done, total, box) => {
+        const lastThumb = thumbs[thumbs.length - 1];
+        if (frame.pts && (!lastThumb || frame.mediaTime - lastThumb.mediaTime >= thumbEvery)) {
+          thumbs.push({ mediaTime: frame.mediaTime, canvas: thumbnail(frame.pts), off: false });
+        }
         state.livePts = frame.pts;
         state.liveBox = box;
         render();
@@ -1123,28 +1388,23 @@ async function run({ from = null } = {}) {
           ' · pas toi ? Touche-toi sur la vidéo';
       },
     });
-    const frames = dropWrongPerson(startFrame ? old.frames.slice(0, k0).concat(fresh) : fresh);
-    state.frames = frames;
+    // Relecture dans les deux sens : les trous où l'athlète était visible sont comblés de proche en proche
+    // depuis l'image où il a été retrouvé, et les reprises contredites par cette remontée sont signalées.
+    label.textContent = 'Relecture du suivi…';
+    const relinked = relinkTrack(dropWrongPerson(startFrame ? old.rawFrames.slice(0, k0).concat(fresh) : fresh), { fps: f });
+    state.rawFrames = relinked.frames;
+    await thumbsForRecovered(state.rawFrames, thumbs, thumbEvery);
+    state.thumbs = thumbs
+      .filter((th) => state.rawFrames[nearestFrame(state.rawFrames, th.mediaTime)]?.pts)
+      .map((th) => ({ ...th, doubt: !!state.rawFrames[nearestFrame(state.rawFrames, th.mediaTime)].doubt }));
+    state.frames = withoutRejected(state.rawFrames, state.thumbs);
     state.livePts = null;
     state.liveBox = null;
     label.textContent = 'Calcul des appuis…';
-    // Les squelettes sont ramenés dans le repère de la première image (caméra mobile compensée).
-    let H = null;
-    if (plots) {
-      // Calibration cliquée sur une image donnée : on la ramène elle aussi dans ce repère.
-      const ref = frames.reduce((a, b) => (Math.abs(b.mediaTime - state.calib.time) < Math.abs(a.mediaTime - state.calib.time) ? b : a));
-      const { S, Ux, Uy } = ref.cam;
-      H = mul3(state.calib.H, [1 / S, 0, -Ux / S, 0, 1 / S, -Uy / S, 0, 0, 1]);
-    }
-    const result = analyzeRun(stabilizeFrames(frames), {
-      H,
-      athleteHeight: num('height'),
-      laneY: num('laneW') / 2,
-      zone: plots ? [num('d1'), num('d2')] : null,
-      passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slow(), d: p.d })),
-    });
+    const result = computeResult(state.frames);
     state.result = result;
     state.stale = false;
+    if (!from) state.session = { id: Date.now().toString(36), date: new Date().toISOString() };
     if (result.ok) showResults(result, { open: !from });
     else showError(result.error);
     if (from) flash('Suivi corrigé : résultats mis à jour');
@@ -1158,10 +1418,19 @@ async function run({ from = null } = {}) {
     }
     // Correction abandonnée : l'analyse précédente reste valable.
     if (from) Object.assign(state, old);
-    else state.frames = null;
+    else {
+      state.frames = null;
+      state.rawFrames = null;
+      state.thumbs = [];
+    }
   } finally {
     state.livePts = null;
     state.liveBox = null;
+    keepAwake(false);
+    if (autoFollow && view.follow) {
+      setFollow(false);
+      resetView();
+    }
     setRunning(false);
     render();
   }
@@ -1175,7 +1444,22 @@ $('btnCancel').addEventListener('click', () => state.abort?.abort());
 
 // ---------- Résultats ----------
 
-function measure(label, value, unit, sub, headline = false) {
+/** Note de confiance : 5 points, dont `score` pleins. */
+function confDots(item) {
+  const el = document.createElement('span');
+  el.className = 'conf';
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', `Confiance ${item.score} sur 5`);
+  el.title = `Confiance ${item.score}/5` + (item.why.length ? ` : ${item.why.join(' ; ')}` : '');
+  for (let i = 1; i <= 5; i++) {
+    const d = document.createElement('i');
+    if (i <= item.score) d.className = 'on';
+    el.append(d);
+  }
+  return el;
+}
+
+function measure(label, value, unit, sub, headline = false, conf = null) {
   const el = document.createElement('div');
   el.className = headline ? 'measure headline' : 'measure';
   const left = document.createElement('div');
@@ -1189,6 +1473,7 @@ function measure(label, value, unit, sub, headline = false) {
     s.textContent = sub;
     left.append(s);
   }
+  if (conf?.score != null && value !== '—') left.append(confDots(conf));
   const v = document.createElement('span');
   v.className = 'measure-value';
   v.textContent = value;
@@ -1218,28 +1503,65 @@ function showResults(r, { open = true } = {}) {
   $('resultsEmpty').hidden = true;
   $('results').hidden = false;
   const source =
-    s.mode === 'repères' ? 'calibration au sol' : s.mode === 'passages' ? 'calé sur tes temps de passage' : "échelle d'après ta taille";
+    s.mode === 'repères'
+      ? 'calibration au sol'
+      : s.mode === 'piste'
+        ? `suivi le long de la piste (${s.track.race} m, couloir ${s.track.lane})`
+        : s.mode === 'passages'
+          ? 'calé sur tes temps de passage'
+          : "échelle d'après ta taille";
   $('resultsMeta').textContent = `${state.fileName} · ${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
   const total = splits ? splits.reduce((a, sp) => a + sp.time, 0) : NaN;
   const rows = [];
+  const cf = r.confidence?.items || {};
+  // Distances non mesurables sur cette vidéo : on met en tête ce qui est solide (la cadence).
+  const noDist = !splits && !Number.isFinite(s.speed);
+  const freq = (headline) =>
+    measure('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : '', headline, cf.cadence);
   if (splits) {
     rows.push(measure('Temps', fmt(total, 2), 's', `sur ${fmt(s.distance, 0)} m`, true));
-    rows.push(measure('Vitesse moyenne', fmt(s.speed, 2), 'm/s', 'entre les temps de passage'));
+    rows.push(measure('Vitesse moyenne', fmt(s.speed, 2), 'm/s', 'entre les temps de passage', false, cf.distance));
+  } else if (noDist) {
+    rows.push(freq(true));
   } else {
-    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.distance, 1)} m mesurés`, true));
+    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.distance, 1)} m mesurés`, true, cf.distance));
   }
   if (Number.isFinite(s.vmax)) {
-    rows.push(measure('Vitesse max', approx + fmt(s.vmax, 2), 'm/s', s.estimated ? 'tronçon le plus rapide' : 'sur 2 pas consécutifs'));
+    rows.push(
+      measure(
+        'Vitesse max',
+        approx + fmt(s.vmax, 2),
+        'm/s',
+        s.track ? `tenue sur 1 s${s.track.vmaxAt ? `, vers ${fmt(s.track.vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : 'longueur de 2 pas ÷ leur durée',
+        false,
+        cf.vmax
+      )
+    );
+  }
+  if (!noDist) {
+    rows.push(
+      measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne', false, cf.distance),
+      freq(false)
+    );
   }
   rows.push(
-    measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne'),
-    measure('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : ''),
-    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne au sol'),
-    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne en l’air')
+    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne au sol', false, cf.timing),
+    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne en l’air', false, cf.timing)
   );
+  if (s.hiddenSteps > 0 || noDist) {
+    rows.push(
+      measure(
+        'Nombre de pas',
+        `≈ ${s.totalSteps}`,
+        '',
+        s.hiddenSteps > 0 ? `dont ${s.hiddenSteps} estimés sur ${fmt(s.hiddenTime, 1)} s où tu n'es pas visible` : 'sur la zone analysée'
+      )
+    );
+  }
+  if (noDist) rows.push(measure('Vitesse et longueur de pas', '—', '', 'ajoute des temps de passage à l’étape 3'));
   $('kpis').replaceChildren(...rows);
 
   $('warnings').replaceChildren(
@@ -1261,16 +1583,206 @@ function showResults(r, { open = true } = {}) {
   renderSplits(r);
   // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
   const speedCard = $('chartSpeed').closest('.chart-card');
-  speedCard.querySelector('h2').textContent = s.estimated ? 'Fréquence des pas' : 'Vitesse';
-  speedCard.querySelector('figcaption p').textContent = s.estimated
+  speedCard.querySelector('h2').textContent = (s.estimated && !s.track) || noDist ? 'Fréquence des pas' : 'Vitesse';
+  speedCard.querySelector('figcaption p').textContent = noDist
+    ? 'Nombre de pas par seconde, mesuré pas à pas. Pour la vitesse, ajoute des temps de passage à l’étape 3.'
+    : s.track
+    ? 'Courbe : ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points : la même vitesse à chaque pas.'
+    : s.estimated
     ? "Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution."
     : 'Points : vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe : position des hanches, plus détaillée mais plus bruitée.';
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
   renderTable(r);
   renderTechnique(r);
+  renderConfidence(r);
+  renderReview();
+  remember(r);
   updateSteps();
   if (open) showView('results');
+}
+
+// ---------- Historique des séances (sur l'appareil) ----------
+
+/** Enregistre l'analyse affichée (pas l'exemple simulé) et rafraîchit la liste. */
+function remember(r) {
+  if (state.session && r?.ok) saveSession(summarize(r, { ...state.session, name: state.fileName }));
+  renderHistory();
+}
+
+const HISTORY_VALUES = [
+  ['time', 's', 2, 'Temps'],
+  ['speed', 'm/s', 2, 'Vitesse'],
+  ['stepLength', 'm', 2, 'Pas'],
+  ['frequency', 'Hz', 2, 'Fréquence'],
+  ['contactTime', 'ms', 0, 'Contact', 1000],
+  ['steps', 'pas', 0, 'Nombre de pas'],
+];
+
+function renderHistory() {
+  const list = listSessions();
+  $('historyCard').hidden = !list.length;
+  const current = list.find((e) => e.id === state.session?.id && state.result?.ok);
+  $('historyList').replaceChildren(
+    ...list.map((e) => {
+      const li = document.createElement('li');
+      if (e === current) li.className = 'current';
+      const head = document.createElement('div');
+      head.className = 'history-head';
+      const name = document.createElement('span');
+      name.className = 'history-name';
+      name.textContent = e.name || 'Course';
+      const date = document.createElement('span');
+      date.className = 'history-date';
+      const d = new Date(e.date);
+      date.textContent =
+        (e === current ? 'Analyse affichée · ' : '') +
+        d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) +
+        ' à ' +
+        d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'link-btn';
+      del.textContent = 'Supprimer';
+      del.setAttribute('aria-label', `Supprimer la séance ${e.name || ''} du ${date.textContent}`);
+      del.addEventListener('click', () => {
+        deleteSession(e.id);
+        if (state.session?.id === e.id) state.session = null;
+        renderHistory();
+      });
+      const title = document.createElement('div');
+      title.append(name, date);
+      head.append(title, del);
+      const vals = document.createElement('dl');
+      vals.className = 'history-values';
+      for (const [key, unit, digits, label, mult = 1] of HISTORY_VALUES) {
+        if (e[key] == null) continue;
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = `${fmt(e[key] * mult, digits)} ${unit}`;
+        // Écart par rapport à l'analyse affichée.
+        if (current && e !== current && current[key] != null) {
+          const gap = (e[key] - current[key]) * mult;
+          if (Math.abs(gap) >= 0.5 * 10 ** -digits) {
+            const diff = document.createElement('span');
+            diff.className = 'history-diff';
+            diff.textContent = `${gap > 0 ? '+' : '−'}${fmt(Math.abs(gap), digits)}`;
+            dd.append(' ', diff);
+          }
+        }
+        const pair = document.createElement('div');
+        pair.append(dt, dd);
+        vals.append(pair);
+      }
+      if (e.confidence) {
+        const pair = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = 'Confiance';
+        const dd = document.createElement('dd');
+        dd.append(confDots({ score: e.confidence, why: [] }));
+        pair.append(dt, dd);
+        vals.append(pair);
+      }
+      li.append(head, vals);
+      return li;
+    })
+  );
+}
+
+// ---------- Confiance des mesures ----------
+
+function renderConfidence(r) {
+  const c = r.confidence;
+  const items = c ? Object.values(c.items).filter((x) => x.score != null) : [];
+  const unmeasured = () => {
+    const el = document.createElement('span');
+    el.className = 'conf-none';
+    el.textContent = 'Non mesuré';
+    return el;
+  };
+  $('confCard').hidden = !items.length;
+  if (!items.length) return;
+  const head = $('confGlobal');
+  head.replaceChildren(confDots({ score: c.global, why: [] }), document.createTextNode(` ${c.global} sur 5 en moyenne`));
+  $('confList').replaceChildren(
+    ...items.map((x) => {
+      const li = document.createElement('li');
+      const top = document.createElement('div');
+      top.className = 'conf-row';
+      const name = document.createElement('span');
+      name.className = 'conf-name';
+      name.textContent = x.label;
+      top.append(name, x.score ? confDots(x) : unmeasured());
+      li.append(top);
+      if (x.why.length) {
+        const why = document.createElement('p');
+        why.className = 'conf-why';
+        const t = x.why.join(' ; ');
+        why.textContent = t[0].toUpperCase() + t.slice(1) + '.';
+        li.append(why);
+      }
+      return li;
+    })
+  );
+}
+
+// ---------- Vérification du suivi par vignettes ----------
+
+function renderReview() {
+  const thumbs = state.thumbs;
+  const card = $('reviewCard');
+  card.hidden = !thumbs.length || !video.videoWidth;
+  if (card.hidden) return;
+  const off = thumbs.filter((th) => th.off).length;
+  const doubt = thumbs.filter((th) => th.doubt && !th.off).length;
+  $('reviewNote').hidden = !off && !doubt;
+  $('reviewNote').textContent = [
+    doubt
+      ? `${doubt === 1 ? '1 vignette marquée' : `${doubt} vignettes marquées`} « à vérifier » : d'après la relecture du suivi, ce coureur était ailleurs que toi juste avant. Regarde-${doubt === 1 ? 'la' : 'les'} en premier.`
+      : '',
+    off === 1
+      ? "1 passage retiré : tu y es compté comme non visible, ses pas sont estimés d'après ceux d'avant et d'après."
+      : off
+        ? `${off} vignettes retirées : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après.`
+        : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  $('thumbStrip').replaceChildren(
+    ...thumbs.map((th) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = th.doubt ? 'thumb doubt' : 'thumb';
+      b.setAttribute('aria-pressed', String(th.off));
+      const time = fmt((th.mediaTime - state.start) / slow(), 1);
+      b.setAttribute('aria-label', th.off ? `À ${time} s : pas moi (retiré). Toucher pour rétablir` : `À ${time} s : toucher si ce n'est pas toi`);
+      const cap = document.createElement('span');
+      cap.className = 'thumb-time';
+      cap.textContent = th.off ? 'Pas moi' : th.doubt ? `${time} s · à vérifier` : `${time} s`;
+      b.append(th.canvas, cap);
+      b.addEventListener('click', () => toggleThumb(th));
+      return b;
+    })
+  );
+}
+
+function toggleThumb(th) {
+  if (state.running || !state.rawFrames) return;
+  th.off = !th.off;
+  const frames = withoutRejected(state.rawFrames, state.thumbs);
+  const result = computeResult(frames);
+  if (!result.ok) {
+    th.off = !th.off;
+    $('reviewNote').hidden = false;
+    $('reviewNote').textContent = "Impossible de retirer ce passage : il ne resterait pas assez d'images pour mesurer la course.";
+    return;
+  }
+  state.frames = frames;
+  state.result = result;
+  state.stale = false;
+  showResults(result, { open: false });
+  render();
 }
 
 // ---------- Technique à la pose du pied ----------
@@ -1339,7 +1851,7 @@ function renderTechnique(r) {
   const phases = tq.available ? tq.phases : [];
   if (!phases.some((p) => p.key === techPhase)) techPhase = (phases.find((p) => p.key === 'vmax') || phases[0])?.key ?? null;
   $('techMeta').textContent = tq.available
-    ? `Mesurée sur ${tq.measured} appui${tq.measured > 1 ? 's' : ''} vu${tq.measured > 1 ? 's' : ''} de côté · valeurs médianes, pied gauche et pied droit.`
+    ? `Mesurée sur ${tq.measured} appui${tq.measured > 1 ? 's' : ''}${tq.threeD ? ', angles lus dans le plan de ta course (squelette 3D)' : ' vus de côté'} · valeurs médianes, pied gauche et pied droit.`
     : tq.reason;
   // Choix de la phase (seulement si la course a pu être découpée).
   const seg = $('techPhases');
@@ -1415,7 +1927,129 @@ function renderTechList(tq) {
   $('techNote').hidden = !notes.length;
   $('btnTechRefs').hidden = !phase;
   $('btnTechRefs').textContent = 'Repères et vidéos de référence';
+  renderTechExtras(tq, phase);
+  // Planche d'images : seulement avec une vraie vidéo.
+  $('kinoBlock').hidden = !phase || !video.videoWidth || !state.frames;
+  $('kino').hidden = true;
+  $('btnKinoSave').hidden = true;
+  $('btnKino').hidden = false;
 }
+
+/** Mesures complémentaires (genou, talon, bassin, bras) : valeurs et écart gauche / droite, sans verdict. */
+const EXTRA_INFO = {
+  kneeTd: ['°', 1, "180° = jambe tendue. Posé genou fléchi, le pied amortit ; presque tendu, il freine."],
+  kneeGive: ['°', 1, "De combien le genou plie sous la charge pendant l'appui. Moins il plie, plus l'appui est raide et bref."],
+  heelRecovery: ['%', 100, "Hauteur maximale du talon de la jambe libre, en part de la hauteur de hanche. Un talon qui remonte haut ramène la jambe plus vite."],
+  pelvisDrop: ['cm', 100, "Montée et descente du bassin sur un pas : ce qui part vers le haut ne te fait pas avancer."],
+  elbow: ['°', 1, 'Angle moyen du coude sur la foulée.'],
+  armSwing: ['%', 100, "Amplitude de la main d'avant en arrière, en part de la longueur du bras."],
+};
+function renderTechExtras(tq, phase) {
+  const keys = phase ? Object.keys(EXTRA_INFO).filter((m) => (tq.extras || []).includes(m) && Number.isFinite(phase.values[m]?.all)) : [];
+  $('techExtras').hidden = !keys.length;
+  if (!keys.length) return;
+  $('techExtrasHint').textContent =
+    "Sans verdict : il n'existe pas de norme sûre pour chacune. Suis-les d'une séance à l'autre et regarde l'écart entre tes deux jambes." +
+    (tq.threeD ? '' : ' (Mesurées dans le plan de l’image : fiables de profil seulement.)');
+  $('techExtraList').replaceChildren(
+    ...keys.map((m) => {
+      const [unit, mult, help] = EXTRA_INFO[m];
+      const v = phase.values[m];
+      const show = (x) => (Number.isFinite(x) ? `${fmt(x * mult, unit === 'cm' ? 1 : 0)} ${unit}`.replace(' °', '°') : '—');
+      const li = document.createElement('li');
+      const top = document.createElement('div');
+      top.className = 'conf-row';
+      const name = document.createElement('span');
+      name.className = 'conf-name';
+      name.textContent = MESURES[m].label + (tq.precise?.[m] === false ? ' (indicatif)' : '');
+      const val = document.createElement('strong');
+      val.className = 'extra-value';
+      val.textContent = show(v.all);
+      top.append(name, val);
+      const sides = document.createElement('p');
+      sides.className = 'sides';
+      const legWord = MESURES[m].leg === 'libre' ? 'jambe libre ' : '';
+      for (const [f, label] of [['G', 'Gauche'], ['D', 'Droit']]) {
+        if (!Number.isFinite(v[f])) continue;
+        const sp = document.createElement('span');
+        sp.className = `foot ${f}`;
+        sp.textContent = `${legWord}${label.toLowerCase()} ${show(v[f])}`;
+        sides.append(sp);
+      }
+      if (Number.isFinite(v.asym)) {
+        const a = document.createElement('span');
+        a.textContent = MESURES[m].asym === 'deg' ? `écart ${fmt(v.asym, 0)}°` : `écart ${fmt(v.asym * 100, 0)} %`;
+        sides.append(a);
+      }
+      const p = document.createElement('p');
+      p.className = 'conf-why';
+      // (Seul repère assez sûr pour être affiché : l'oscillation du bassin.)
+      const ref = m === 'pelvisDrop' ? REPERES_INDICATIFS[m] : null;
+      p.textContent = help + (ref ? ` Ordre de grandeur : ${fmt(ref[0] * mult, 0)} à ${fmt(ref[1] * mult, 0)} ${unit}.`.replace(' °', '°') : '');
+      li.append(top, sides, p);
+      return li;
+    })
+  );
+}
+
+/** Planche d'images clés d'une foulée (pose, milieu d'appui, décollage, vol, pose suivante). */
+$('btnKino').addEventListener('click', async () => {
+  const r = state.result;
+  if (!r?.ok || !state.frames || state.running) return;
+  const stab = stabilizeFrames(state.frames);
+  const keys = keyFrames(stab, r.contacts, { fps: r.summary.fps });
+  const box = $('kino');
+  if (!keys.length) {
+    box.hidden = false;
+    box.textContent = "Pas d'appui assez net pour composer la planche (il faut un pas entier bien vu).";
+    return;
+  }
+  video.pause();
+  const back = video.currentTime;
+  const figs = [];
+  for (const q of keys) {
+    const fr = state.frames[q.i];
+    await seekTo(fr.mediaTime);
+    const fig = document.createElement('figure');
+    const cap = document.createElement('figcaption');
+    cap.textContent = q.label;
+    fig.append(thumbnail(fr.pts, { width: 240, height: 320, marker: false }), cap);
+    figs.push(fig);
+  }
+  await seekTo(back);
+  box.replaceChildren(...figs);
+  box.hidden = false;
+  $('btnKino').hidden = true;
+  $('btnKinoSave').hidden = false;
+});
+
+$('btnKinoSave').addEventListener('click', () => {
+  const figs = [...$('kino').querySelectorAll('figure')];
+  if (!figs.length) return;
+  const W = 240;
+  const H = 320;
+  const c = document.createElement('canvas');
+  c.width = W * figs.length;
+  c.height = H + 44;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1f1b16';
+  ctx.fillRect(0, 0, c.width, c.height);
+  figs.forEach((fig, i) => {
+    ctx.drawImage(fig.querySelector('canvas'), i * W, 0);
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 18px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(fig.querySelector('figcaption').textContent, i * W + W / 2, H + 28);
+  });
+  c.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-foulee.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+});
 
 $('btnTechRefs').addEventListener('click', () => {
   showView('tips');
@@ -1453,10 +2087,33 @@ function renderSplits(r) {
 }
 
 function renderTable(r) {
+  const details = $('tableDetails');
+  $('tableSummary').textContent = `Voir les ${r.contacts.length} appuis un par un`;
+  if (!details.dataset.init) {
+    details.dataset.init = '1';
+    details.open = matchMedia('(min-width: 960px)').matches; // replié sur téléphone : le tableau est long
+  }
   const tbody = $('table').querySelector('tbody');
   const FOOT = { G: 'Gauche', D: 'Droit', '?': '?' };
+  const CHECK = { confirmé: "nombre vérifié par l'alternance des pieds", corrigé: "nombre ajusté d'après le pied vu à la reprise" };
+  /** Ligne « passage caché » : les pas faits sans être vus, estimés. */
+  const hiddenRow = (h) => {
+    const tr = document.createElement('tr');
+    tr.className = 'hidden-row';
+    const td = document.createElement('td');
+    td.colSpan = 14;
+    const parts = [
+      `Non visible ${fmt(h.t1 - h.t0, 2)} s`,
+      `≈ ${h.n} pas estimés`,
+      `${fmt(h.time * 1000, 0)} ms` + (Number.isFinite(h.length) ? ` et ≈ ${fmt(h.length, 2)} m par pas` : ' par pas'),
+    ];
+    if (CHECK[h.check]) parts.push(CHECK[h.check]);
+    td.textContent = parts.join(' · ');
+    tr.append(td);
+    return tr;
+  };
   tbody.replaceChildren(
-    ...r.contacts.map((c) => {
+    ...r.contacts.flatMap((c) => {
       const st = c.step;
       const tr = document.createElement('tr');
       tr.tabIndex = 0;
@@ -1497,6 +2154,7 @@ function renderTable(r) {
         } else {
           td.textContent = txt;
         }
+        if ([7, 9, 10, 11, 12].includes(i)) td.className = 'col-extra';
         tr.append(td);
       });
       const go = () => {
@@ -1512,7 +2170,7 @@ function renderTable(r) {
       tr.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') go();
       });
-      return tr;
+      return st?.hidden && st.hidden.n >= 3 ? [hiddenRow(st.hidden), tr] : [tr];
     })
   );
 }
@@ -1543,6 +2201,7 @@ async function showDemo() {
   const { world, image } = calibrationPoints(sim.cam, 34, 46);
   const result = analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [34, 46] });
   state.fileName = 'Exemple : course simulée';
+  state.session = null;
   state.result = result;
   state.stale = false;
   if (result.ok) showResults(result);
@@ -1551,3 +2210,25 @@ $('btnDemo').addEventListener('click', showDemo);
 document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', showDemo));
 
 updateSteps();
+renderHistory();
+
+// ---------- Application installable, utilisable sans réseau ----------
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {
+    /* contexte non sécurisé ou navigation privée : l'app marche en ligne, sans installation */
+  });
+}
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $('btnInstall').hidden = false;
+});
+$('btnInstall').addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  $('btnInstall').hidden = true;
+});
