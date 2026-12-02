@@ -41,10 +41,10 @@ Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (for
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
 l'image, pendant l'analyse comme en relecture image par image.
 
-**Sur la vidéo, un encadré suit le pas en cours** : longueur et durée du pas, temps de contact, temps de vol,
-vitesse, puis tronc, tibia, cuisse libre, genou à la pose et pied devant le bassin. Il reste affiché jusqu'à l'appui
-suivant ; pendant l'appui, les angles sont aussi dessinés sur le squelette. Sur téléphone, où l'encadré cacherait
-l'athlète, ces mesures défilent dans une bande sous la vidéo.
+**Sous la vidéo, une fiche suit le pas en cours**, en gros chiffres : longueur et durée du pas, temps de contact,
+temps de vol, vitesse, puis tronc, tibia, cuisse libre, genou à la pose et pied devant le bassin. Elle reste sur un
+pas jusqu'à l'appui suivant ; pendant l'appui, les angles sont aussi dessinés sur le squelette. Rien ne cache
+l'athlète, et en glissant le curseur de temps l'image suit (sur téléphone, la ligne de mesures défile).
 
 ## À quoi ça ressemble
 

@@ -1981,23 +1981,69 @@ td {
 }
 
 /* Mesures du pas en cours, sous la vidéo (petits écrans : l'encadré sur l'image cacherait l'athlète). */
-.step-strip {
-  display: flex;
-  gap: 14px;
-  margin: 6px 0 0;
-  padding: 2px 4px 4px;
-  overflow-x: auto;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-  -webkit-overflow-scrolling: touch;
+/* Fiche du pas affiché, sous la vidéo : panneau anthracite comme celui des résultats, gros chiffres. */
+.step-board {
+  /* Sa largeur vient de la vidéo, jamais de ses cases (sur téléphone, la ligne de mesures défile). */
+  contain: inline-size;
+  margin: 8px 0 0;
+  padding: 8px 12px 10px;
+  border-radius: var(--r-inner);
+  background: var(--board);
+  color: #fff;
 }
 
-.step-strip strong {
-  color: var(--ink);
-  font-weight: 700;
+.step-board-title {
+  margin: 0;
+  font: 700 13px/1.25 var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--amber);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-board-title.foot {
+  display: flex;
+}
+
+.step-board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px 12px;
+  margin: 6px 0 0;
+}
+
+.step-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.step-cell dt {
+  font: 700 11px/1.2 var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--board-dim);
+}
+
+.step-cell dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-value {
+  font: 800 25px/1 var(--font-display);
+  color: #fff;
+}
+
+.step-unit {
+  margin-left: 3px;
+  font: 700 13px/1 var(--font-display);
+  color: var(--amber);
 }
 
 /* Options d'affichage : sous la vidéo, hors de la zone épinglée. */
@@ -2067,6 +2113,30 @@ td {
 
   .stage.has-video .video-wrap {
     width: min(100%, calc(40svh * var(--ar, 1.7778)));
+  }
+
+  /* Fiche du pas : une seule ligne qui défile, pour que la vidéo épinglée reste compacte. */
+  .stage.has-video.has-step-board .video-wrap {
+    width: min(100%, calc((40svh - 36px) * var(--ar, 1.7778)));
+  }
+
+  .step-board {
+    margin-top: 6px;
+    padding: 6px 10px 8px;
+  }
+
+  .step-board-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    gap: 14px;
+    margin-top: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .step-value {
+    font-size: 20px;
   }
 
   .stage.has-video .transport {
@@ -2168,6 +2238,11 @@ td {
 
   .video-wrap {
     width: min(100%, calc(64vh * var(--ar, 1.7778)));
+  }
+
+  /* La fiche du pas prend sa place sous la vidéo : la colonne épinglée tient toujours dans l'écran. */
+  .stage.has-step-board .video-wrap {
+    width: min(100%, calc((64vh - 130px) * var(--ar, 1.7778)));
   }
 
   .steps {

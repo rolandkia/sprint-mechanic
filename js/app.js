@@ -4,7 +4,7 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawStepBox } from './overlay.js';
+import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique } from './overlay.js';
 import { renderCharts } from './charts.js';
 import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
 import { listSessions, saveSession, deleteSession, summarize } from './history.js';
@@ -132,6 +132,7 @@ function loadFile(file) {
   $('results').hidden = true;
   hideError();
   $('fps').value = '';
+  pendingSeek = null;
   video.src = state.url;
 }
 
@@ -212,10 +213,11 @@ function updateTime() {
   if (slow() > 1) txt += ` · réel ${fmt(t / slow(), 3)} s`;
   // Repère : où l'on est dans la course (numéro de l'appui en cours).
   const now = t / slow();
-  const cur = state.result?.ok ? state.result.contacts.filter((c) => c.td <= now + 1e-3).pop() : null;
-  if (cur && now - cur.to < 0.5) txt += ` · appui ${cur.index}`;
+  const cur = state.result?.ok ? currentStep(state.result, now) : null; // le même que la fiche sous la vidéo
+  if (cur) txt += ` · appui ${cur.index}`;
   $('timeLabel').textContent = txt;
-  $('scrub').value = String(t);
+  // Pendant un glissé, le curseur suit le doigt (l'image qui arrive est encore un peu en retard sur lui).
+  if (!scrubbing) $('scrub').value = String(seekTarget());
   $('playIcon').setAttribute('d', video.paused ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
   $('btnPlay').setAttribute('aria-label', video.paused ? 'Lecture' : 'Pause');
 }
@@ -237,13 +239,39 @@ video.addEventListener('seeked', () => {
   if (!state.running) render();
   if (state.mode === 'pick') redetectSoon();
   updateTime();
+  // L'image demandée est arrivée (et dessinée ci-dessus) : on passe à la dernière position demandée entre-temps.
+  if (pendingSeek != null && !state.running) {
+    const t = pendingSeek;
+    pendingSeek = null;
+    video.currentTime = t;
+  }
 });
 video.addEventListener('timeupdate', () => {
-  if (!state.running) {
+  // Pendant une recherche, l'image affichée est encore l'ancienne : le dessin attend `seeked`.
+  if (!state.running && !video.seeking) {
     render();
     updateTime();
   }
 });
+
+/**
+ * Aller à l'instant t pour le curseur et l'image par image. Chaque nouvelle demande annule la recherche en cours :
+ * en glissant le curseur (ou en maintenant une flèche) sur une vidéo lourde, aucune n'aboutissait avant qu'on
+ * s'arrête, et l'image restait figée. On laisse donc finir la recherche en cours et on ne garde que la dernière
+ * position demandée, lancée dès que l'image précédente est affichée.
+ */
+let pendingSeek = null;
+function seek(t) {
+  if (video.seeking) pendingSeek = t;
+  else {
+    pendingSeek = null;
+    video.currentTime = t;
+  }
+}
+/** Instant visé (la position en attente s'il y en a une). */
+const seekTarget = () => pendingSeek ?? video.currentTime;
+
+let scrubbing = false;
 
 function togglePlay() {
   if (state.running) return;
@@ -256,15 +284,24 @@ function stepFrame(dir) {
   video.pause();
   const f = fps() || 30;
   // On vise le milieu de l'image voisine pour tomber exactement dessus.
-  const i = Math.floor(video.currentTime * f + 1e-6) + dir;
-  video.currentTime = Math.max(0, Math.min(video.duration - 1e-3, (i + 0.5) / f));
+  const i = Math.floor(seekTarget() * f + 1e-6) + dir;
+  seek(Math.max(0, Math.min(video.duration - 1e-3, (i + 0.5) / f)));
 }
 
 $('btnPlay').addEventListener('click', togglePlay);
 $('btnPrev').addEventListener('click', () => stepFrame(-1));
 $('btnNext').addEventListener('click', () => stepFrame(1));
+$('scrub').addEventListener('pointerdown', () => (scrubbing = true));
+const endScrub = () => {
+  if (!scrubbing) return;
+  scrubbing = false;
+  updateTime();
+};
+window.addEventListener('pointerup', endScrub);
+window.addEventListener('pointercancel', endScrub);
+$('scrub').addEventListener('change', endScrub);
 $('scrub').addEventListener('input', (e) => {
-  if (!state.running) video.currentTime = Number(e.target.value);
+  if (!state.running) seek(Number(e.target.value));
 });
 $('rate').addEventListener('change', () => (video.playbackRate = Number($('rate').value)));
 
@@ -311,67 +348,111 @@ function frameAt(mediaTime) {
 }
 
 /**
- * Mesures du pas en cours, dans l'encadré en haut à gauche de la vidéo : longueur et durée du pas, contact, vol,
- * vitesse, puis les angles de la pose du pied. L'encadré reste affiché jusqu'à l'appui suivant ; pendant
- * l'appui lui-même, les angles sont aussi dessinés sur le squelette (lus sur l'image affichée).
+ * L'appui affiché à l'instant `now` (s, temps réel) : le dernier posé avant, tant qu'on est à moins d'une
+ * demi-seconde de son décollage. Il reste donc le pas affiché jusqu'à l'appui suivant.
  */
-function drawStepInfo(ctx, k, frame, now) {
-  const r = state.result;
+function currentStep(r, now) {
   const half = 0.5 / (fps() || 30);
-  // L'appui en cours : le dernier posé avant l'instant affiché (pas plus d'une demi-seconde plus tôt).
   let c = null;
   for (const q of r.contacts) {
     if ((q.tech?.t ?? q.td) - half <= now) c = q;
     else break;
   }
-  if (!c || now - c.to > 0.5) return false;
-  const { S, Ux, Uy } = frame.cam;
-  const deg = (v) => (Number.isFinite(v) ? `${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${fmt(Math.abs(v), 0)}°` : null);
-  const approx = r.summary.mode === 'taille' || c.step?.estimated ? '≈ ' : '';
-  const tq = c.tech;
-  if (tq && frame.pts && now <= c.to) {
-    // Pendant l'appui : les angles sont aussi dessinés sur le squelette.
-    drawTechnique(ctx, k, frame.pts, { stance: stanceLeg(frame.pts, [(c.px - Ux) / S, (c.py - Uy) / S]) });
-  }
-  // Valeurs de l'appui, les mêmes que dans le tableau (lues à la pose du pied, dans le plan de la course).
-  const a = tq ? { trunk: tq.trunk, shin: tq.shin, thigh: tq.thigh, foot: tq.footAhead } : null;
-  const st = c.step;
-  const rows = [
-    st && Number.isFinite(st.length) && ['Longueur du pas', `${approx}${fmt(st.length, 2)} m`],
-    st && Number.isFinite(st.time) && !st.hidden && ['Durée du pas', `${fmt(st.time * 1000, 0)} ms`],
-    Number.isFinite(c.contactTime) && ['Contact', `${fmt(c.contactTime * 1000, 0)} ms`],
-    st && Number.isFinite(st.flightTime) && ['Vol avant', `${fmt(st.flightTime * 1000, 0)} ms`],
-    st && Number.isFinite(st.speed) && ['Vitesse', `${approx}${fmt(st.speed, 1)} m/s`],
-    a && deg(a.trunk) && ['Tronc', deg(a.trunk)],
-    a && deg(a.shin) && ['Tibia', deg(a.shin)],
-    a && deg(a.thigh) && ['Cuisse libre', deg(a.thigh)],
-    tq && Number.isFinite(tq.kneeTd) && ['Genou à la pose', `${fmt(tq.kneeTd, 0)}°`],
-    a && Number.isFinite(a.foot) && ['Pied', `${fmt(Math.abs(a.foot) * 100, 0)} cm ${a.foot < 0 ? 'derrière' : 'devant'}`],
-  ].filter(Boolean);
-  const foot = { G: 'gauche', D: 'droit' }[c.foot];
-  const title = `Appui ${c.index}${foot ? ` · pied ${foot}` : ''}`;
-  // Petite vidéo (téléphone) : l'encadré complet cacherait l'athlète. Seul le titre reste sur l'image,
-  // les mesures défilent dans une bande sous la vidéo.
-  const small = overlay.clientHeight < 300;
-  drawStepBox(ctx, { title, rows: small ? [] : rows });
-  setStepStrip(small ? `${c.index}` : null, rows);
-  return true;
+  return c && now - c.to <= 0.5 ? c : null;
 }
 
-/** Bande des mesures du pas en cours, sous la vidéo (petits écrans). key null : bande masquée. */
-let stepStripKey = null;
-function setStepStrip(key, rows = []) {
-  if (key === stepStripKey) return;
-  stepStripKey = key;
-  const strip = $('stepStrip');
-  strip.hidden = key == null;
-  strip.replaceChildren(
-    ...(key == null ? [] : rows).map(([label, value]) => {
-      const item = document.createElement('span');
-      const b = document.createElement('strong');
-      b.textContent = value;
-      item.append(`${label} `, b);
-      return item;
+/** Mesures de la fiche du pas, dans l'ordre : [clé, libellé] (libellés du tableau des appuis). */
+const STEP_FIELDS = [
+  ['length', 'Longueur'],
+  ['time', 'Durée'],
+  ['contact', 'Contact'],
+  ['flight', 'Vol avant'],
+  ['speed', 'Vitesse'],
+  ['trunk', 'Tronc'],
+  ['shin', 'Tibia'],
+  ['thigh', 'Cuisse libre'],
+  ['knee', 'Genou à la pose'],
+  ['foot', 'Pied'],
+];
+
+/**
+ * Valeurs d'un appui, les mêmes que dans le tableau (angles lus à la pose du pied, dans le plan de la course) :
+ * { clé: [valeur, unité] }, ou null quand la mesure manque.
+ */
+function stepValues(r, c) {
+  const st = c.step;
+  const tq = c.tech;
+  const approx = r.summary.mode === 'taille' || st?.estimated ? '≈ ' : '';
+  const ms = (v) => (Number.isFinite(v) ? [fmt(v * 1000, 0), 'ms'] : null);
+  // (Le signe ° reste collé au chiffre : en petit, à part, il se lisait comme un point.)
+  const deg = (v) => (Number.isFinite(v) ? [`${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${fmt(Math.abs(v), 0)}°`, ''] : null);
+  const foot = tq?.footAhead;
+  return {
+    length: Number.isFinite(st?.length) ? [`${approx}${fmt(st.length, 2)}`, 'm'] : null,
+    time: st && !st.hidden ? ms(st.time) : null,
+    contact: ms(c.contactTime),
+    flight: ms(st?.flightTime),
+    speed: Number.isFinite(st?.speed) ? [`${approx}${fmt(st.speed, 1)}`, 'm/s'] : null,
+    trunk: deg(tq?.trunk),
+    shin: deg(tq?.shin),
+    thigh: deg(tq?.thigh),
+    knee: Number.isFinite(tq?.kneeTd) ? [`${fmt(tq.kneeTd, 0)}°`, ''] : null,
+    foot: Number.isFinite(foot) ? [fmt(Math.abs(foot) * 100, 0), `cm ${foot < 0 ? 'derrière' : 'devant'}`] : null,
+  };
+}
+
+/** Mesures que la fiche montre pour cette analyse : celles qu'au moins un appui possède (toujours les mêmes cases). */
+const stepFieldsCache = new WeakMap();
+function stepFields(r) {
+  let fields = stepFieldsCache.get(r);
+  if (!fields) {
+    const all = r.contacts.map((c) => stepValues(r, c));
+    fields = STEP_FIELDS.filter(([key]) => all.some((v) => v[key]));
+    stepFieldsCache.set(r, fields);
+  }
+  return fields;
+}
+
+/**
+ * Fiche du pas affiché, sous la vidéo : longueur et durée du pas, contact, vol, vitesse, puis les angles de la
+ * pose du pied, en gros chiffres (posée sur l'image, elle cachait l'athlète et se lisait mal). Elle garde sa
+ * place dès qu'il y a des résultats, avec des tirets entre deux appuis, pour que le curseur de temps ne saute pas.
+ */
+const stepBoardShown = { show: null, r: null, c: null };
+function renderStepBoard(c) {
+  const r = state.result;
+  const show = !!(r?.ok && state.frames && !state.running && video.videoWidth && $('showAngles').checked);
+  const last = stepBoardShown;
+  if (show === last.show && r === last.r && c === last.c) return;
+  Object.assign(last, { show, r, c });
+  $('stepBoard').hidden = !show;
+  $('stage').classList.toggle('has-step-board', show);
+  if (!show) return;
+  const foot = c && { G: 'gauche', D: 'droit' }[c.foot];
+  const title = $('stepBoardTitle');
+  title.className = `step-board-title${foot ? ` foot ${c.foot}` : ''}`;
+  title.textContent = c ? `Appui ${c.index}${foot ? ` · pied ${foot}` : ''}` : 'Pas d’appui à cet instant';
+  const values = c ? stepValues(r, c) : {};
+  $('stepBoardGrid').replaceChildren(
+    ...stepFields(r).map(([key, label]) => {
+      const cell = document.createElement('div');
+      cell.className = 'step-cell';
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      const [value, unit] = values[key] || ['—', ''];
+      const v = document.createElement('span');
+      v.className = 'step-value';
+      v.textContent = value;
+      dd.append(v);
+      if (unit) {
+        const u = document.createElement('span');
+        u.className = 'step-unit';
+        u.textContent = unit;
+        dd.append(u);
+      }
+      cell.append(dt, dd);
+      return cell;
     })
   );
 }
@@ -382,6 +463,7 @@ function render() {
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  if (!video.videoWidth || state.running) renderStepBoard(null); // fiche masquée (voir renderStepBoard)
   if (!video.videoWidth) return;
   if (view.follow) followAthlete();
   // Zoom : on dessine décalé de la partie masquée, à l'échelle de la vidéo agrandie.
@@ -413,10 +495,14 @@ function render() {
     const near = state.result.contacts.filter((c) => Math.abs(c.td - now) < 1.5);
     drawContacts(ctx, k, near, now, (x, y) => [(x - Ux) / S, (y - Uy) / S]);
   }
-  // Mesures du pas en cours (encadré en haut à gauche, ou bande sous la vidéo sur petit écran).
-  let stepInfo = false;
-  if (frame?.cam && state.result?.ok && $('showAngles').checked) stepInfo = drawStepInfo(ctx, k, frame, video.currentTime / slow());
-  if (!stepInfo) setStepStrip(null);
+  // Pas affiché : ses mesures dans la fiche sous la vidéo et, pendant l'appui, ses angles sur le squelette.
+  const now = video.currentTime / slow();
+  const step = frame?.cam && state.result?.ok && $('showAngles').checked ? currentStep(state.result, now) : null;
+  if (step?.tech && frame.pts && now <= step.to) {
+    const { S, Ux, Uy } = frame.cam;
+    drawTechnique(ctx, k, frame.pts, { stance: stanceLeg(frame.pts, [(step.px - Ux) / S, (step.py - Uy) / S]) });
+  }
+  renderStepBoard(step);
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
     const b = state.pickBox;

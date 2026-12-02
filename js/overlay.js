@@ -265,7 +265,7 @@ export function drawTechnique(ctx, k, pts, { stance }) {
   const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const ACCENT = COLORS.calib;
 
-  // Repère vertical pointillé depuis `o`, puis arc jusqu'au segment o → p (les valeurs sont dans l'encadré).
+  // Repère vertical pointillé depuis `o`, puis arc jusqu'au segment o → p (les valeurs sont dans la fiche sous la vidéo).
   const mark = (o, p, down) => {
     const L = len(o, p);
     if (!(L > 8)) return;
@@ -319,58 +319,5 @@ export function drawTechnique(ctx, k, pts, { stance }) {
   ctx.moveTo(hip[0], groundY);
   ctx.lineTo(foot[0], groundY);
   ctx.stroke();
-  ctx.restore();
-}
-
-/**
- * Encadré des mesures du pas en cours, en haut à gauche de la partie visible de la vidéo (lisible même si
- * l'athlète est petit à l'image) : un titre, puis des lignes « libellé  valeur ».
- * rows : [[libellé, valeur]] ; les valeurs sont déjà mises en forme.
- */
-export function drawStepBox(ctx, { title = '', rows = [] }) {
-  if (!title && !rows.length) return;
-  const v = visible(ctx);
-  // Petite vidéo (téléphone) : texte resserré pour ne pas la couvrir.
-  const small = v.y1 - v.y0 < 300;
-  const fs = small ? 10.5 : 12.5;
-  const lh = small ? 14 : 18;
-  const pad = small ? 7 : 9;
-  ctx.save();
-  const labelFont = `600 ${fs}px Barlow, system-ui, sans-serif`;
-  const valueFont = `800 ${fs}px Barlow, system-ui, sans-serif`;
-  ctx.font = labelFont;
-  const wLabel = Math.max(0, ...rows.map((r) => ctx.measureText(r[0]).width));
-  ctx.font = valueFont;
-  const wValue = Math.max(0, ...rows.map((r) => ctx.measureText(r[1]).width));
-  const wTitle = title ? ctx.measureText(title).width : 0;
-  const gap = small ? 8 : 12;
-  const w = Math.max(wTitle, wLabel + gap + wValue) + 2 * pad + 6;
-  const h = (rows.length + (title ? 1 : 0)) * lh + 2 * pad - 2;
-  const x = v.x0 + (small ? 6 : 10);
-  const y = v.y0 + (small ? 6 : 10);
-  ctx.fillStyle = 'rgba(31, 27, 22, 0.82)';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, small ? 9 : 11);
-  ctx.fill();
-  ctx.textBaseline = 'middle';
-  let line = 0;
-  const lineY = () => y + pad - 1 + lh * (line++ + 0.5);
-  if (title) {
-    ctx.font = valueFont;
-    ctx.fillStyle = COLORS.calib;
-    ctx.textAlign = 'left';
-    ctx.fillText(title, x + pad + 3, lineY());
-  }
-  for (const [label, value] of rows) {
-    const yy = lineY();
-    ctx.font = labelFont;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, x + pad + 3, yy);
-    ctx.font = valueFont;
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'right';
-    ctx.fillText(value, x + w - pad - 3, yy);
-  }
   ctx.restore();
 }
