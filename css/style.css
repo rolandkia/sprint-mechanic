@@ -2740,6 +2740,25 @@ details[open] > summary .fold-chevron {
   border-top: 0;
 }
 
+/* Alerte « vidéo ralentie » : la seule remarque qui demande une action, avec son bouton. */
+.slow-hint {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 12px 0 4px;
+  padding: 14px 16px;
+  border-radius: var(--r-inner);
+  background: var(--amber-wash);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.slow-hint .btn {
+  min-height: 44px;
+  font-size: 16px;
+}
+
 /* Remarques : de simples lignes, sans encadré. */
 .notes {
   gap: 0;

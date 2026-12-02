@@ -18,6 +18,7 @@ const SHELL = [
   'js/pose.js',
   'js/relink.js',
   'js/simulate.js',
+  'js/slowmo.js',
   'js/technique.js',
   'js/track.js',
   'icons/icon-192.png',

@@ -158,7 +158,7 @@
             <p class="hint" id="fpsHint">Ajoute une vidéo : la cadence est lue dans le fichier.</p>
             <details class="more">
               <summary><svg aria-hidden="true"><use href="#i-chevron"/></svg>Quel ralenti choisir ?</summary>
-              <p>Si ta vidéo <strong>se lit au ralenti</strong> (par exemple un 240 images par seconde exporté en 30), indique le facteur : 240 ÷ 30 = ×8. Si elle se lit en temps réel, laisse « Aucun ».</p>
+              <p>Si ta vidéo <strong>se lit au ralenti</strong> (par exemple un 240 images par seconde exporté en 30), indique le facteur : 240 ÷ 30 = ×8. Si elle se lit en temps réel, laisse « Aucun ». Tu ne connais pas le facteur ? Lance l'analyse : l'app le retrouve d'après la cadence de tes pas et te le propose.</p>
             </details>
           </div>
           </details>
@@ -254,6 +254,7 @@
           </div>
           </details>
           <p id="runError" class="error" role="alert" hidden></p>
+          <div class="slow-hint" id="slowHintVideo" role="status" hidden></div>
           <div class="run-bar" id="runBar">
             <button id="btnRun" class="btn btn-primary btn-block btn-run" type="button" disabled>Lancer l'analyse</button>
             <div id="progress" class="progress" hidden>
@@ -287,6 +288,7 @@
             <div class="measures" id="kpis"></div>
             <p class="meta" id="resultsMeta"></p>
           </section>
+          <div class="slow-hint" id="slowHint" role="status" hidden></div>
           <div class="rail" id="rail" hidden>
             <p class="rail-legend"><span id="railInfo"></span><span class="rail-key"><span class="foot G">gauche</span><span class="foot D">droit</span></span><span id="railEnd"></span></p>
             <div class="rail-track" id="railTrack" role="img"></div>
@@ -442,6 +444,7 @@
           <li>Garde le coureur assez grand à l'image, le moins souvent caché par d'autres.</li>
           <li>Pas besoin d'être seul : désigne-toi au départ. Un <strong>maillot d'une couleur différente</strong> des coureurs voisins aide beaucoup le suivi.</li>
           <li>Le temps affiché est l'écart entre tes deux passages : marque le <strong>départ au coup de pistolet</strong> (pas au premier mouvement) et l'arrivée quand ton buste passe la ligne. Un panneau de chronométrage visible à l'image aide à les caler.</li>
+          <li><strong>Ralenti d'iPhone</strong> : le fichier d'origine est en temps réel (120 ou 240 images par seconde), mais une copie exportée peut être ralentie par endroits seulement. L'app te prévient dans ce cas : dans Photos, touche Modifier et rapproche les deux barres du ralenti, ou filme en mode Vidéo à 60 images par seconde.</li>
           <li>Après l'analyse, regarde la bande <strong>« C'est bien toi partout ? »</strong> en tête des résultats : touche les vignettes où ce n'est pas toi, le passage est retiré des mesures.</li>
           <li>Le squelette part sur un autre coureur ? Touche-toi sur la vidéo pendant l'analyse, ou après coup : mets la vidéo au bon moment, touche <strong>« Corriger le suivi »</strong> puis ton cadre.</li>
           <li>Note au moins deux <strong>temps de passage</strong> : le départ et l'arrivée, ou deux repères connus.</li>

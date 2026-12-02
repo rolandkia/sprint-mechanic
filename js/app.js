@@ -10,6 +10,7 @@ import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames }
 import { listSessions, saveSession, deleteSession, summarize } from './history.js';
 import { relinkTrack } from './relink.js';
 import { racePath } from './track.js';
+import { diagnoseSlow } from './slowmo.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -123,6 +124,7 @@ function loadFile(file) {
     anchors: [],
   });
   resetView();
+  renderSlowHint({ kind: 'ok' });
   state.calib = { points: [], H: null, Hinv: null, time: 0 };
   state.stale = false;
   renderPassages();
@@ -978,9 +980,9 @@ for (const id of ['d1', 'd2', 'laneW']) {
 }
 $('height').addEventListener('change', () => (savePrefs(), remeasure()));
 $('model').addEventListener('change', () => (savePrefs(), markStale()));
-for (const id of ['fps', 'slow']) {
-  $(id).addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
-}
+$('fps').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
+// Le facteur de ralenti ne change que l'échelle du temps : pas besoin de relire la vidéo.
+$('slow').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), remeasure()));
 
 document.querySelectorAll('input[name="calmode"]').forEach((r) =>
   r.addEventListener('change', () => {
@@ -1176,11 +1178,68 @@ function markStale() {
  */
 function remeasure() {
   if (!state.frames || state.running || state.stale || (calMode() === 'plots' && !state.calib.H)) return markStale();
+  const wasOk = !!state.result?.ok;
   const result = computeResult(state.frames);
-  if (!result.ok) return markStale();
+  renderSlowHint(checkSlow(result));
+  if (!result.ok) {
+    showError(result.error);
+    return markStale();
+  }
+  hideError();
   state.result = result;
-  showResults(result, { open: false });
+  state.stale = false;
+  showResults(result, { open: !wasOk });
   flash('Résultats recalculés');
+}
+
+/**
+ * La vidéo est-elle ralentie ? On refait le calcul des appuis à chaque facteur de ralenti et on regarde lequel
+ * donne une cadence de course (js/slowmo.js). Rapide : la vidéo n'est pas relue.
+ */
+function checkSlow(result) {
+  const current = slow();
+  const byFactor = {};
+  for (const k of [1, 2, 4, 8]) {
+    try {
+      byFactor[k] = k === current ? result : computeResult(state.frames, { slowFactor: k });
+    } catch {
+      byFactor[k] = null;
+    }
+  }
+  return diagnoseSlow(byFactor, current);
+}
+
+/** Alerte « vidéo ralentie », sous le panneau des résultats et près du bouton d'analyse. */
+function renderSlowHint(d) {
+  for (const id of ['slowHint', 'slowHintVideo']) {
+    const box = $(id);
+    box.hidden = d.kind === 'ok';
+    box.replaceChildren();
+    if (d.kind === 'ok') continue;
+    const text = document.createElement('p');
+    if (d.kind === 'factor') {
+      text.textContent =
+        d.factor > 1
+          ? `Ta vidéo semble ralentie ×${d.factor} : à cette vitesse, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`
+          : `Cette vidéo semble en temps réel : sans ralenti, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-secondary';
+      b.textContent = d.factor > 1 ? `Appliquer le ralenti ×${d.factor}` : 'Remettre « Aucun »';
+      b.addEventListener('click', () => {
+        $('slow').value = String(d.factor);
+        $('slow').dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      box.append(text, b);
+    } else {
+      const parts = d.parts.map((p) => `${p.factor > 1 ? `ralentie ×${p.factor}` : 'normale'} de ${fmt(p.from, 1)} à ${fmt(p.to, 1)} s`);
+      text.textContent =
+        `La vitesse de cette vidéo change en cours de route : ${parts.join(', ')}. C'est sans doute un ralenti ` +
+        "d'iPhone incrusté à l'export : aucun facteur unique n'est juste, et les temps ne sont pas fiables. " +
+        'Dans Photos, touche Modifier et rapproche les deux barres du ralenti, ou filme en mode Vidéo à 60 i/s.';
+      box.append(text);
+    }
+  }
 }
 
 // ---------- Analyse ----------
@@ -1340,8 +1399,10 @@ function withoutRejected(frames, thumbs) {
 }
 
 /** Calcul des appuis et des mesures sur les images suivies (caméra mobile compensée). */
-function computeResult(frames) {
+function computeResult(frames, { slowFactor = slow() } = {}) {
   const plots = calMode() === 'plots';
+  // Temps réel de chaque image = temps de la vidéo ÷ facteur de ralenti (qui peut changer après l'analyse).
+  frames = frames.map((f) => (f.t === f.mediaTime / slowFactor ? f : { ...f, t: f.mediaTime / slowFactor }));
   let H = null;
   if (plots) {
     // Calibration cliquée sur une image donnée : on la ramène dans le repère de la première image.
@@ -1354,7 +1415,7 @@ function computeResult(frames) {
     athleteHeight: num('height'),
     laneY: num('laneW') / 2,
     zone: plots ? [num('d1'), num('d2')] : null,
-    passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slow(), d: p.d })),
+    passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slowFactor, d: p.d })),
     // Course sur piste (caméra qui pivote d'un point fixe) : position suivie le long du couloir.
     track: plots ? null : trackChoice(),
     width: video.videoWidth,
@@ -1491,6 +1552,7 @@ async function run({ from = null } = {}) {
     state.liveBox = null;
     label.textContent = 'Calcul des appuis…';
     const result = computeResult(state.frames);
+    renderSlowHint(checkSlow(result));
     state.result = result;
     state.stale = false;
     if (!from) state.session = { id: Date.now().toString(36), date: new Date().toISOString() };
