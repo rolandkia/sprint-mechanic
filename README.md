@@ -11,10 +11,10 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 <p align="center">
   <img src="docs/mobile-accueil.png" alt="Écran d'accueil sur téléphone : ajouter la vidéo de sa course" width="250">
   &nbsp;
-  <img src="docs/mobile-resultats.png" alt="Résultats sur téléphone : vitesse, longueur de pas, fréquence, temps de contact" width="250">
+  <img src="docs/mobile-resultats.png" alt="Résultats sur téléphone : un panneau sombre avec le chiffre principal en très grand, puis la frise des appuis" width="250">
 </p>
 <p align="center">
-  <img src="docs/ordinateur-resultats.png" alt="Résultats sur ordinateur : résumé de la course et graphiques" width="760">
+  <img src="docs/ordinateur-resultats.png" alt="Résultats sur ordinateur : le panneau à gauche, les graphiques dépliés à droite" width="760">
 </p>
 <p align="center"><sub>Captures réalisées avec l'exemple intégré (course simulée).</sub></p>
 
@@ -39,12 +39,41 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 
 Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
-l'image, pendant l'analyse comme en relecture image par image. Pendant chaque appui, les angles de la technique sont
-dessinés sur le squelette (tronc, tibia, cuisse libre, pied devant le bassin).
+l'image, pendant l'analyse comme en relecture image par image.
+
+**Sur la vidéo, un encadré suit le pas en cours** : longueur et durée du pas, temps de contact, temps de vol,
+vitesse, puis tronc, tibia, cuisse libre, genou à la pose et pied devant le bassin. Il reste affiché jusqu'à l'appui
+suivant ; pendant l'appui, les angles sont aussi dessinés sur le squelette. Sur téléphone, où l'encadré cacherait
+l'athlète, ces mesures défilent dans une bande sous la vidéo.
+
+## À quoi ça ressemble
+
+L'interface reprend le **panneau d'affichage du stade** : une page claire, sans cartes, et un seul panneau sombre
+qui porte les chiffres clés.
+
+- **Le panneau** : le chiffre principal en très grand (le temps si tu as donné tes passages, sinon la vitesse ou
+  la fréquence), puis trois lignes libellé-valeur. Les unités, les voyants de confiance et l'onglet actif sont en
+  ambre ; le rouge est réservé à l'action principale.
+- **La frise des appuis**, sous le panneau : un trait par appui à son instant, bleu pour le pied gauche, vert pour
+  le droit, hachures là où tu n'es pas visible. Un toucher sur la frise ouvre la vidéo sur cet appui.
+- **Le reste est replié** : vérification du suivi, confiance, temps de passage, technique, graphiques, tableau et
+  séances tiennent chacun sur une ligne avec son résumé, et se déplient au besoin. Sur ordinateur, le panneau
+  reste collé à gauche et les graphiques sont dépliés.
+- **Les étapes** forment un accordéon : celle à faire est dépliée, les autres se résument en une ligne
+  (« 50 i/s », « athlète choisi », « 200 m, couloir 1 · 2 passages »).
+- **Un chiffre qui change** après une correction (vignette retirée, passage ajouté) reste allumé en ambre jusqu'au
+  calcul suivant.
+
+Les trois onglets ne changent pas : Vidéo, Résultats, Conseils. Le détail du système visuel (couleurs, polices,
+composants) est dans [DESIGN.md](DESIGN.md).
 
 ## Comment l'utiliser
 
-1. **Ajoute ta vidéo** depuis ta pellicule. La cadence (images par seconde) est lue dans le fichier.
+1. **Ajoute ta vidéo** depuis ta pellicule. La cadence (images par seconde) est détectée toute seule : lue dans
+   l'en-tête du fichier (MP4, MOV), sinon estimée en lisant quelques images. Tu peux la corriger. Si la vidéo se
+   lit au ralenti (un 240 i/s exporté en 30, par exemple), indique le facteur de ralenti (ici ×8) pour que les
+   temps restent réels. Si tu ne le connais pas, l'app le retrouve après l'analyse et te le propose ; elle
+   prévient aussi quand la vitesse de la vidéo change en cours de route (ralenti d'iPhone incrusté à l'export).
 2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés :
    touche ta vignette sous la vidéo (ou ton cadre sur l'image). Trop petit ? Zoome, ou trace un cadre autour de toi.
 3. **Donne les distances** :
@@ -52,9 +81,10 @@ dessinés sur le squelette (tronc, tibia, cuisse libre, pied devant le bassin).
      passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ». Pour un 100,
      200 ou 400 m, choisis la course et ton couloir : départ, sortie de virage et arrivée se marquent d'un toucher.
    - *Caméra fixe* : 4 plots au sol à deux distances connues, touchés sur la vidéo. C'est le plus précis.
-4. **Lance l'analyse** avec le bouton au pouce. La vue suit l'athlète de près pendant l'analyse et l'écran reste allumé.
-5. **Vérifie d'un coup d'œil qui a été suivi** : en tête des résultats, une bande de vignettes montre la personne
-   suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
+4. **Lance l'analyse** avec le bouton rouge, toujours sous le pouce. La vue suit l'athlète de près pendant l'analyse
+   et l'écran reste allumé. Les résultats s'ouvrent sur le panneau.
+5. **Vérifie d'un coup d'œil qui a été suivi** : sous le panneau, « C'est bien toi partout ? » montre en vignettes
+   la personne suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
    relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses.
 6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
    suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur.
@@ -65,7 +95,8 @@ Sur téléphone, la vidéo reste épinglée en haut de l'écran pendant que tu r
 l'écran d'accueil et fonctionne ensuite sans réseau (après une première analyse en ligne, qui garde le modèle de
 squelette sur l'appareil).
 
-Pas de vidéo sous la main ? Le bouton « Voir un exemple de résultats » montre une analyse sur une course simulée.
+Pas de vidéo sous la main ? Le bouton « Voir un exemple de résultats » montre une analyse sur une course simulée ;
+l'adresse [sprint-video.vercel.app/?demo](https://sprint-video.vercel.app/?demo) l'ouvre directement.
 
 ## Comment ça marche
 
@@ -90,7 +121,9 @@ flowchart LR
 3. **La stabilisation** ramène chaque squelette dans le repère de la première image : le pied d'appui redevient
    immobile, même si le téléphone a suivi la course.
 4. **Les appuis** sont les périodes où la pointe d'un pied ne bouge plus. Ils alternent gauche / droite, ce qui
-   corrige les inversions de jambes fréquentes quand on est filmé de profil.
+   corrige les inversions de jambes fréquentes quand on est filmé de profil. Pour les temps de contact et de vol,
+   la pose et le décollage sont ensuite placés entre deux images : juste avant la pose, le pied descend vers le sol
+   à vitesse à peu près constante ; on prolonge cette descente jusqu'au sol (et la remontée, au décollage).
 5. **Les distances** viennent soit des plots au sol (une homographie convertit les pixels en mètres sur la piste),
    soit des temps de passage, complétés par la taille de l'athlète.
 
@@ -125,7 +158,7 @@ suivi sur la bonne personne à partir de cette image.
 | **Squelette** | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Pose Landmarker), exécuté dans le navigateur via WebAssembly et WebGL |
 | **Graphiques** | [Chart.js](https://www.chartjs.org/) |
 | **Vidéo** | Élément `<video>` et Canvas 2D ; cadence lue dans l'en-tête MP4 / MOV |
-| **Typographie** | Nunito (Google Fonts) |
+| **Typographie** | Big Shoulders Display pour les chiffres et libellés du panneau, Barlow pour le texte (Google Fonts) |
 | **Tests** | Lanceur de tests intégré à Node.js (`node --test`) sur des courses simulées |
 | **Hébergement** | Site statique sur Vercel, déployé à chaque `git push` sur `main` |
 
@@ -170,6 +203,16 @@ le temps avant la mesure. Les nouvelles mesures (genou, talon, bassin, bras) n'o
 sûres : elles se suivent d'une séance à l'autre. Cette voie 3D n'a pas encore été comparée à une référence sur
 de vraies vidéos.
 
+### Vidéo ralentie : le facteur retrouvé d'après la cadence
+
+Un coureur pose le pied toutes les 0,17 à 0,40 s. Dans une vidéo ralentie, ses pas durent 2, 4 ou 8 fois plus
+longtemps. Après l'analyse, `js/slowmo.js` refait donc le calcul des appuis à chaque facteur (×1, ×2, ×4, ×8),
+sans relire la vidéo, et ne retient que les suites régulières d'au moins 4 pas : à un mauvais facteur, le calcul
+ne trouve que du bruit. Si un seul facteur donne une cadence de course et que ce n'est pas celui indiqué, l'app le
+propose d'un toucher. Si deux facteurs conviennent sur des passages différents (normal, ralenti, puis normal :
+c'est le ralenti d'iPhone incrusté à l'export), elle prévient qu'aucun facteur unique n'est juste. Vérifié sur des
+courses simulées, pas encore sur un vrai fichier d'iPhone.
+
 ### Passages cachés et note de confiance
 
 Quand l'athlète disparaît (derrière un sautoir, un autre coureur, ou un passage retiré sur les vignettes), le
@@ -188,7 +231,7 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-Le moteur est testé sur **46 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+Le moteur est testé sur **52 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
 course sur piste vue d'une caméra qui pivote, technique en 2D et en 3D.
@@ -198,7 +241,7 @@ course sur piste vue d'une caméra qui pivote, technique en 2D et en 3D.
 | Appuis détectés | tous, sans fausse détection | tous de côté ; vue de face plus fragile |
 | Longueur de pas | ±1 à 3 cm | ±5 à 10 % |
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | exacte par tronçon si les passages le sont |
-| Temps de contact | ±13 à 22 ms | ±25 ms et plus sous 100 i/s |
+| Temps de contact | ±8 à 14 ms | ±10 à 20 ms de 30 à 60 i/s, sans biais |
 
 Essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom ×9 et quatre coureurs, dont deux avec
 le même maillot de club. Sur le banc d'essai (45 instants annotés à l'œil) :
@@ -219,7 +262,21 @@ Relus sur le panneau de chronométrage filmé à l'arrivée, ils redonnent le te
 ne change presque pas (0,01 Hz).
 
 > Cette vérité vient en grande partie du suivi lui-même, contrôlé à l'œil vignette par vignette : le banc d'essai
-> protège surtout contre les régressions. Une seule vidéo réelle est annotée à ce jour.
+> protège surtout contre les régressions.
+
+Trois autres vidéos ont rejoint le banc, avec des instants annotés à l'œil sur des planches d'images (ceux du
+60 m entièrement à la main). L'athlète y est supposé être le plus proche de la caméra, au couloir 2 pour le 60 m :
+c'est encore à confirmer. Après relecture du suivi :
+
+| Vidéo | C'est bien lui | Sur un autre coureur | Ce qui coince |
+|---|---|---|---|
+| Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 9 sur 10 | 0 | perdu un instant à 3,0 s ; une fois sorti de l'image, le suivi passe sur un autre coureur (2 instants sur 3) |
+| Départ de blocs au crépuscule, portrait 30 i/s, 3 t-shirts noirs | 21 sur 22 | 1 | croisement avec un coureur au même t-shirt (2,9 à 3,0 s) |
+| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 2 sur 20 | 10 | passe sur un autre coureur dès le coup de pistolet, puis sur ceux de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
+
+Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré, plusieurs
+coureurs tiennent dans la fenêtre où le squelette est cherché. D'un passage du banc à l'autre, un score peut
+bouger d'un ou deux instants (200 m : 36 puis 38 sur 39 avec le même code).
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
@@ -275,6 +332,12 @@ Tests du moteur d'analyse :
 npm test
 ```
 
+Captures d'écran du README, refaites à partir de l'exemple simulé (il faut Google Chrome) :
+
+```bash
+sh docs/captures.sh http://localhost:8000
+```
+
 Banc d'essai du suivi sur de vraies vidéos (elles restent dans `samples/`, jamais dans le dépôt) : ouvrir
 <http://localhost:8000/tests/bench/>, puis dans la console du navigateur :
 
@@ -289,7 +352,7 @@ Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s.
 
 ```
 index.html            page unique : vidéo, étapes, résultats, conseils
-css/style.css         style (jetons de couleur, mise en page téléphone puis ordinateur)
+css/style.css         style : jetons de couleur, composants du « panneau du stade », téléphone puis ordinateur
 js/
   app.js              interface : vues, vidéo, zoom, désignation de l'athlète, passages, résultats
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
@@ -299,6 +362,7 @@ js/
   track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)
   technique.js        posture à la pose du pied, angles 3D, genou, talon, bassin, bras, images clés
   history.js          historique des séances, sur l'appareil
+  slowmo.js           vidéo ralentie : facteur retrouvé d'après la cadence des pas
   geometry.js         homographie pixels ↔ mètres
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
   charts.js           graphiques
@@ -309,7 +373,7 @@ manifest.webmanifest  nom, couleurs et icônes de l'app installée
 icons/                icônes
 tests/                tests du moteur (npm test)
 tests/bench/          banc d'essai du suivi sur de vraies vidéos (voir plus bas)
-docs/                 captures d'écran du README
+docs/                 captures d'écran du README et script qui les refait (captures.sh)
 serve.py              serveur local sans cache
 PRODUCT.md            fiche produit (utilisateurs, usages, principes)
 DESIGN.md             système visuel (couleurs, typographie, composants)
