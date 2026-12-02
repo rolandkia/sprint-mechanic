@@ -133,31 +133,37 @@ const bench = {
     }
   },
   /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. */
-  async run(i, { model = 'full', anchors = [] } = {}) {
+  async run(i, { model = 'full', anchors = [], mosaic = true, start } = {}) {
     const c = await load(i);
-    await seek(c.start);
+    // start : autre instant de départ (une seule décision du suivi peut changer toute la suite : un score se juge
+    // sur plusieurs départs). L'athlète y est désigné d'après l'instant annoté le plus proche.
+    const s0 = start ?? c.start;
+    const at = start == null ? c.target : c.truth.filter((g) => !g.hidden).reduce((a, b) => (Math.abs(b.t - s0) < Math.abs(a.t - s0) ? b : a));
+    await seek(s0);
     // (region : la zone zoomée dans l'app pour désigner un athlète trop petit à l'image, [x0, y0, x1, y1].)
     const people = await detectPeople(video, { model, region: c.region });
-    const me = people.reduce((a, b) => (Math.hypot(b.center[0] - c.target.x, b.center[1] - c.target.y) < Math.hypot(a.center[0] - c.target.x, a.center[1] - c.target.y) ? b : a));
+    const me = people.reduce((a, b) => (Math.hypot(b.center[0] - at.x, b.center[1] - at.y) < Math.hypot(a.center[0] - at.x, a.center[1] - at.y) ? b : a));
     const target = {
       x: me.center[0], y: me.center[1], size: me.size, color: me.color,
       others: people.filter((p) => p !== me).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color })),
     };
     const landmarker = await loadPose(model);
+    const finder = mosaic ? await loadPose(model, 'IMAGE') : null;
     const t0 = performance.now();
     const debug = [];
     const frames = await extractPoses(video, {
-      landmarker, fps: c.fps, slow: 1, t0: c.start, t1: c.end ?? video.duration, target, anchors, debug,
+      landmarker, finder, fps: c.fps, slow: 1, t0: s0, t1: c.end ?? video.duration, target, anchors, debug,
       onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
     });
     const seconds = (performance.now() - t0) / 1000;
     const re = relinkTrack(frames, { fps: c.fps });
+    const truth = (c.truth || []).filter((g) => g.t >= s0 - 0.5 / c.fps);
     const report = {
       name: c.name,
       frames: frames.length,
       seconds: +seconds.toFixed(1),
-      brut: score(frames, c.truth || []),
-      relu: score(re.frames, c.truth || []),
+      brut: score(frames, truth),
+      relu: score(re.frames, truth),
       relink: { filled: re.filled, joined: re.joined, removed: re.removed, doubts: re.doubts.map((d) => [frames[d.from].mediaTime, frames[d.to].mediaTime].map((v) => +v.toFixed(2))) },
     };
     bench.last = { c, frames, relinked: re.frames, debug, report };

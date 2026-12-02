@@ -19,6 +19,13 @@ let lastTimestamp = 0; // MediaPipe exige des horodatages strictement croissants
  */
 export async function loadPose(model = 'full', mode = 'VIDEO') {
   const key = `${model}:${mode}`;
+  // En mode VIDEO, MediaPipe garde en mémoire les personnes suivies à l'image précédente : réutilisé, le détecteur
+  // ferait partir une analyse de la dernière image de la précédente (même vidéo ou non), et le suivi changerait
+  // d'un passage à l'autre. Chaque analyse a donc le sien.
+  if (mode === 'VIDEO' && landmarkers[key]) {
+    landmarkers[key].close();
+    delete landmarkers[key];
+  }
   if (landmarkers[key]) return landmarkers[key];
   const { FilesetResolver, PoseLandmarker } = await import(`${CDN}/vision_bundle.mjs`);
   visionPromise ??= FilesetResolver.forVisionTasks(`${CDN}/wasm`);
@@ -102,6 +109,46 @@ function shirtColor(ctx, pts, sx, sy, side, cropSize) {
   return { r: R / sum, g: G / sum, v: sum / (3 * n) };
 }
 
+/**
+ * Personnes trouvées par MediaPipe dans la fenêtre (sx, sy, côté), dessinée dans `ctx` : squelette en pixels vidéo,
+ * maillot, squelette 3D et score (visibilité moyenne des points).
+ */
+function posesIn(res, ctx, sx, sy, side, cropSize) {
+  return (res.landmarks || []).map((l, j) => {
+    const p = toPixels(l, sx, sy, side);
+    p.color = shirtColor(ctx, p.pts, sx, sy, side, cropSize);
+    p.score = l.reduce((a, q) => a + (q.visibility ?? 1), 0) / l.length;
+    // Squelette en 3D estimé par le modèle (mètres, origine au milieu des hanches, y vers le bas) :
+    // sert aux angles indépendants de l'angle de vue.
+    const w = res.worldLandmarks?.[j];
+    if (w) {
+      p.world = new Float32Array(99);
+      w.forEach((q, k) => {
+        p.world[k * 3] = q.x;
+        p.world[k * 3 + 1] = q.y;
+        p.world[k * 3 + 2] = q.z;
+      });
+    }
+    return p;
+  });
+}
+
+/** Personne coupée par le bord d'une fenêtre (et pas par le bord de l'image) : une fenêtre voisine la voit entière. */
+function cutByWindow(p, x, y, side, W, H) {
+  const m = 0.02 * side;
+  return (p.box[0] < x + m && x > 0) || (p.box[1] < y + m && y > 0) ||
+    (p.box[2] > x + side - m && x + side < W) || (p.box[3] > y + side - m && y + side < H);
+}
+
+/** Ajoute à `poses` les personnes de `extra` qui n'y sont pas déjà (la plus sûre d'abord). */
+function mergePoses(poses, extra) {
+  for (const p of [...extra].sort((a, b) => b.score - a.score)) {
+    const dup = poses.some((q) => Math.hypot(p.center[0] - q.center[0], p.center[1] - q.center[1]) < 0.35 * Math.max(p.size, q.size));
+    if (!dup) poses.push(p);
+  }
+  return poses;
+}
+
 // Écart entre deux maillots : hueGap (relink.js), teinte et, pour le blanc, le gris et le noir, clarté.
 // Écarts de teinte mesurés sur une vraie course : même maillot ≤ 0,15 selon l'ombre et la posture,
 // maillot rouge contre maillot vert ≈ 0,3.
@@ -117,6 +164,17 @@ const REACH = 17.5;
 // L'athlète est parti quand il s'est éloigné d'une taille et demie de sa position de départ (un sprinteur la couvre
 // en moins d'une seconde ; un coureur de 50 px qui attend accroupi « tremble » de quelques pixels par image).
 const START_MOVE = 1.5;
+// Reprise en mosaïque. Pendant une perte, la fenêtre de recherche grandit jusqu'à 5,2 tailles. Le détecteur de
+// MediaPipe réduit l'image à 224 px : un coureur de 60 px n'y fait plus qu'une quarantaine de pixels et n'est plus
+// trouvé. La même zone est alors aussi balayée par des fenêtres de TILE tailles, où il reste assez grand.
+const TILE = 3.2;
+const MOSAIC_AFTER = 3; // images perdues avant de balayer la zone
+// La mosaïque ne retient personne à plus de MOSAIC_NEAR tailles de la position prévue, plus MOSAIC_DRIFT tailles par
+// seconde de perte : dans un peloton, elle voit aussi tous les voisins (au 60 m, une reprise à 2,9 tailles après
+// 0,16 s de perte était un autre coureur ; au 300 m, les bonnes tombent à moins de 1,6 taille).
+// (Balayer plus large que la fenêtre pendant les longues pertes a été essayé : plus de reprises fausses au 300 m.)
+const MOSAIC_NEAR = 1.5;
+const MOSAIC_DRIFT = 2;
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
@@ -232,31 +290,15 @@ export async function detectPeople(video, { model = 'full', region } = {}) {
         const x = clamp(sx, 0, W - side);
         const y = clamp(sy, 0, H - side);
         ctx.drawImage(video, x, y, side, side, 0, 0, CROP, CROP);
-        const res = lm.detect(canvas);
-        for (const l of res.landmarks || []) {
-          const p = toPixels(l, x, y, side);
-          // Personne coupée par le bord d'une fenêtre (et pas par le bord de l'image) : une autre fenêtre la verra entière.
-          const m = 0.02 * side;
-          const cut =
-            (p.box[0] < x + m && x > 0) || (p.box[1] < y + m && y > 0) ||
-            (p.box[2] > x + side - m && x + side < W) || (p.box[3] > y + side - m && y + side < H);
-          if (cut) continue;
-          p.color = shirtColor(ctx, p.pts, x, y, side, CROP);
-          p.score = l.reduce((a, q) => a + (q.visibility ?? 1), 0) / l.length;
-          found.push(p);
+        for (const p of posesIn(lm.detect(canvas), ctx, x, y, side, CROP)) {
+          if (!cutByWindow(p, x, y, side, W, H)) found.push(p);
         }
       }
     }
   }
 
   // La même personne vue dans plusieurs fenêtres : on garde la détection la plus sûre.
-  found.sort((a, b) => b.score - a.score);
-  const people = [];
-  for (const p of found) {
-    const dup = people.some((q) => Math.hypot(p.center[0] - q.center[0], p.center[1] - q.center[1]) < 0.35 * Math.max(p.size, q.size));
-    if (!dup) people.push(p);
-  }
-  return people
+  return mergePoses([], found)
     .sort((a, b) => a.center[0] - b.center[0])
     .map(({ box, center, size, color, score }) => ({ box, center, size, color, score }));
 }
@@ -275,9 +317,10 @@ export async function detectPeople(video, { model = 'full', region } = {}) {
  * anchors : corrections « c'est moi, là » ({ mediaTime, x, y, size?, color? } en pixels vidéo), appliquées à
  * l'image correspondante ; la liste peut grandir pendant l'analyse (toucher la vidéo pour corriger le suivi).
  * startCam : position de la caméra à la première image, pour reprendre une analyse en cours de vidéo.
+ * finder : détecteur en mode IMAGE (loadPose(modèle, 'IMAGE')), pour la reprise en mosaïque ; sans lui, pas de mosaïque.
  * target.others / anchor.others : les autres coureurs repérés sur l'image de départ (ou de la correction).
  */
-export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, target, anchors = [], startCam, signal, onFrame, debug }) {
+export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t0, t1, target, anchors = [], startCam, signal, onFrame, debug }) {
   const W = video.videoWidth;
   const H = video.videoHeight;
 
@@ -413,23 +456,36 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     cctx.drawImage(video, sx, sy, side, side, 0, 0, CROP, CROP);
     const ts = Math.max(lastTimestamp + 1, Math.round(base + mediaTime * 1000));
     lastTimestamp = ts;
-    const res = landmarker.detectForVideo(crop, ts);
-    const poses = (res.landmarks || []).map((l, j) => {
-      const p = toPixels(l, sx, sy, side);
-      p.color = shirtColor(cctx, p.pts, sx, sy, side, CROP);
-      // Squelette en 3D estimé par le modèle (mètres, origine au milieu des hanches, y vers le bas) :
-      // sert aux angles indépendants de l'angle de vue.
-      const w = res.worldLandmarks?.[j];
-      if (w) {
-        p.world = new Float32Array(99);
-        w.forEach((q, k) => {
-          p.world[k * 3] = q.x;
-          p.world[k * 3 + 1] = q.y;
-          p.world[k * 3 + 2] = q.z;
-        });
+    const poses = posesIn(landmarker.detectForVideo(crop, ts), cctx, sx, sy, side, CROP);
+    // Reprise en mosaïque (voir TILE) : athlète perdu, fenêtre devenue grande devant lui. La même zone est balayée
+    // par des fenêtres plus petites, sans mémoire d'une image à l'autre (mode IMAGE). Ces détections ne servent
+    // qu'à retrouver l'athlète : voisins, coureur qui le cache, mouvement de caméra et relecture ne voient que
+    // celles de la fenêtre principale (rien ne change quand la mosaïque ne le retrouve pas).
+    let tiles = 0;
+    let extra = [];
+    const near = MOSAIC_NEAR + (MOSAIC_DRIFT * track.missed) / (fps * slow); // en tailles
+    const mosaic = () => {
+      if (!finder || anchor || hide || track.missed < MOSAIC_AFTER) return [];
+      // (Perdu depuis plus de 2 s, caché ou hors champ : une image sur trois suffit. Au 300 m, les reprises de la
+      // mosaïque arrivent toutes avant 1,5 s de perte, et une perte jusqu'à la fin allongeait l'analyse de 60 %.)
+      if (track.missed > 2 * fps * slow && track.missed % 3) return [];
+      const tile = Math.min(W, H, Math.max(160, TILE * sizeRaw));
+      if (side <= 1.25 * tile) return []; // la fenêtre principale le voit assez grand
+      const found = [];
+      for (const ty of spread(sy, sy + side, tile, 0.35)) {
+        for (const tx of spread(sx, sx + side, tile, 0.35)) {
+          const x = clamp(tx, 0, W - tile);
+          const y = clamp(ty, 0, H - tile);
+          cctx.drawImage(video, x, y, tile, tile, 0, 0, CROP, CROP);
+          tiles++;
+          for (const p of posesIn(finder.detect(crop), cctx, x, y, tile, CROP)) {
+            p.tile = true;
+            if (!cutByWindow(p, x, y, tile, W, H)) found.push(p);
+          }
+        }
       }
-      return p;
-    });
+      return mergePoses([...poses], found).slice(poses.length);
+    };
     const why = [];
     const seen = {};
     const missedBefore = track.missed;
@@ -474,22 +530,33 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       // Athlète perdu : une détection qui prolonge la trace d'un voisin au maillot semblable lui revient.
       // (Un voisin au maillot bien différent reste candidat : il sera écarté par sa couleur, et sert à savoir
       // derrière qui l'athlète est caché.)
-      let candidates = poses;
-      if (track.missed > 0) {
-        candidates = poses.filter((p) => {
-          if (track.color && p.color && hueGap(p.color, track.color) > SHIRT_FAR) return true;
-          const r = toRef(p.center);
-          const dA = Math.hypot(r[0] - predRef[0], r[1] - predRef[1]) / track.size;
-          const taken = others.some(
-            (o, j) => o.seen >= 3 && o.missed <= freshLimit && Math.hypot(r[0] - nbPred[j][0], r[1] - nbPred[j][1]) / o.size < Math.min(0.45, dA)
-          );
-          if (taken) why.push('voisin');
-          return !taken;
-        });
-      }
+      const free = (list) =>
+        track.missed > 0
+          ? list.filter((p) => {
+              if (track.color && p.color && hueGap(p.color, track.color) > SHIRT_FAR) return true;
+              const r = toRef(p.center);
+              const dA = Math.hypot(r[0] - predRef[0], r[1] - predRef[1]) / track.size;
+              const taken = others.some(
+                (o, j) => o.seen >= 3 && o.missed <= freshLimit && Math.hypot(r[0] - nbPred[j][0], r[1] - nbPred[j][1]) / o.size < Math.min(0.45, dA)
+              );
+              if (taken) why.push('voisin');
+              return !taken;
+            })
+          : list;
+      const candidates = free(poses);
       // (En secondes réelles : un ralenti exporté à 30 i/s reste filmé à 240 i/s.)
       const reach = 0.45 + Math.min(0.35 * track.missed, (REACH * track.missed) / (fps * slow));
-      pose = pickPose(candidates, pred, { ...track, size: sizeRaw, sizeRef: track.size, reach }, toRef, why, seen);
+      const state = { ...track, size: sizeRaw, sizeRef: track.size, reach };
+      pose = pickPose(candidates, pred, state, toRef, why, seen);
+      if (!pose) {
+        extra = mosaic();
+        if (extra.length) {
+          // Choix parmi tout ce qui est vu (un coureur qui cache l'athlète écarte toujours un sosie plus loin) ;
+          // seule une détection de la mosaïque est retenue, la fenêtre principale ayant déjà été jugée.
+          const more = pickPose([...candidates, ...free(extra)], pred, state, toRef, why, {});
+          if (more?.tile && Math.hypot(more.center[0] - pred[0], more.center[1] - pred[1]) <= near * sizeRaw) pose = more;
+        }
+      }
     }
     // Période d'essai après une reprise : un sprinteur lancé ne marche pas. Si la personne reprise va
     // nettement moins vite que l'athlète jusque-là (spectateur, officiel qui marche), la reprise est annulée
@@ -532,10 +599,11 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     }
     // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
     debug?.push({
-      t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide,
+      t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide, tiles,
       track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
-      cands: poses.map((p) => ({
+      cands: [...poses, ...extra].map((p) => ({
         chosen: p === pose,
+        tile: !!p.tile,
         d: +(Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / sizeRaw).toFixed(2),
         c: p.color && { r: +p.color.r.toFixed(3), g: +p.color.g.toFixed(3), v: Math.round(p.color.v) },
         x: Math.round(p.center[0]),
@@ -673,11 +741,13 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       d.nbx = others.map((o) => [Math.round(toRaw(o.pos)[0]), o.missed]);
       d.ax = pose ? Math.round(pose.center[0]) : null;
     }
-    track.boxes = poses.map((p) => p.box);
+    // (L'athlète retrouvé par la mosaïque compte parmi les personnes vues.)
+    const viewed = pose?.tile ? [...poses, pose] : poses;
+    track.boxes = viewed.map((p) => p.box);
 
     // dets : toutes les personnes vues dans la fenêtre (position et taille dans le repère stabilisé), gardées
     // pour relire le suivi après coup dans les deux sens (js/relink.js).
-    const dets = poses.map((p) => ({ pts: p.pts, world: p.world || null, ref: toRef(p.center), size: p.size * S, color: p.color }));
+    const dets = viewed.map((p) => ({ pts: p.pts, world: p.world || null, ref: toRef(p.center), size: p.size * S, color: p.color }));
     const frame = { i, mediaTime, t: mediaTime / slow, pts: pose ? pose.pts : null, world: pose?.world || null, cam: { S, Ux: U[0], Uy: U[1], ok }, fixed: !!anchor, dets };
     frames.push(frame);
     onFrame?.(frame, frames.length, total, { sx, sy, side });

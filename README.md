@@ -147,8 +147,11 @@ au bord de la piste), la reprise est annulée — l'essai se prolonge par-dessus
 juger le passage d'un bloc. Quand l'athlète disparaît derrière un
 coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
 plutôt que de sauter sur un coureur plus loin au maillot semblable. Après une longue perte, l'athlète est cherché là
-où il était à l'écran (la personne qui filme le garde dans l'image). Chaque correction faite d'un toucher relance le
-suivi sur la bonne personne à partir de cette image.
+où il était à l'écran (la personne qui filme le garde dans l'image). **Un athlète perdu et petit à l'image est
+cherché en mosaïque** : pendant une perte, la fenêtre de recherche s'agrandit, et le détecteur, qui la réduit à
+224 px, n'y voit plus un coureur de 60 px. La même zone est alors aussi balayée par des fenêtres plus petites, où il
+reste assez grand ; ce qu'elles trouvent ne sert qu'à retrouver l'athlète, près de l'endroit où on l'attend. Chaque
+correction faite d'un toucher relance le suivi sur la bonne personne à partir de cette image.
 
 ## Technologies
 
@@ -270,10 +273,10 @@ c'est encore à confirmer ; au 300 m, c'est l'athlète lui-même qui s'est dési
 
 | Vidéo | C'est bien lui | Sur un autre coureur | Ce qui coince |
 |---|---|---|---|
-| Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 9 sur 10 | 0 | perdu un instant à 3,0 s ; une fois sorti de l'image, le suivi passe sur un autre coureur (2 instants sur 3) |
+| Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 8 sur 10 | 2 | sur un autre coureur à 3,0 et 3,2 s, juste avant de sortir de l'image ; une fois sorti, le suivi reste sur un autre coureur (3 instants sur 3) |
 | Départ de blocs au crépuscule, portrait 30 i/s, 3 t-shirts noirs | 21 sur 22 | 1 | croisement avec un coureur au même t-shirt (2,9 à 3,0 s) |
-| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 4 sur 20 (2 avant) | 4 (10 avant) | passe sur le voisin du couloir 3, puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
-| 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 6 à 15 sur 53 (0 avant) | 0 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; perdu en passant devant un groupe (11,5 s) ou quand la caméra se baisse (24 s), puis rarement retrouvé |
+| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 5 sur 20 (2 avant) | 4 (10 avant) | passe sur le voisin du couloir 3, puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
+| 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 48 sur 53 (15 sans la reprise en mosaïque, 0 avant) | 1 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; il passe sous la caméra au milieu de joggeurs (39-40 s) ; un autre instant de départ donne bien moins (voir plus bas) |
 
 Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré. Le squelette
 n'y est souvent pas trouvé (coureurs de 50 à 60 px), et après quelques images perdues la zone de recherche
@@ -297,8 +300,12 @@ trouvée à l'endroit de l'athlète dans 5 à 10 images sur 10 : c'est surtout l
 rouge lu brun-orangé, position prévue trop loin), pas la détection. Sur cette vidéo, seuls le temps et les vitesses
 par tronçon, qui viennent des passages, sont fiables.
 
-D'un passage du banc à l'autre, un score peut bouger d'un ou deux instants (200 m : 36 puis 38 sur 39 avec le
-même code) ; sur le 60 m, où une seule décision change toute la suite, de bien plus (de 2 à 3 sur 20).
+Le banc redonne maintenant le même score à chaque passage. Avant, le même code donnait au 60 m de 0 à 9 instants
+justes selon le passage : en mode vidéo, MediaPipe garde en mémoire les personnes suivies à l'image précédente, et le
+même détecteur servait d'une analyse à l'autre, qui partait donc de la dernière image de la précédente. Chaque
+analyse a maintenant son propre détecteur, dans l'app aussi (une correction du suivi ne dépend plus de ce qui a été
+analysé avant). Les scores du tableau ont été remesurés ainsi (le 4K donne 8 sur 10 ; un passage précédent en
+donnait 9).
 
 Le 300 m a fait apparaître deux défauts, corrigés depuis :
 
@@ -315,12 +322,37 @@ Le 300 m a fait apparaître deux défauts, corrigés depuis :
   de 13 à 115 au crépuscule) : seule la teinte compte. Plus aucun instant du 300 m sur un joggeur en noir.
 
 Avec ces deux corrections : 200 m 38 sur 39, 4K 9 sur 10, portrait 21 sur 22 (deux passages), comme avant. Au
-300 m, en milieu de course, le suivi reste fragile, avec ou sans elles : départ à 3,4 / 3,55 / 3,65 s, 38 / 18 / 8
-instants justes avant, 24 / 20 / 11 après. Ce chaos vient d'une seule décision qui change toute la suite (à 6,65 s,
-l'ancien code acceptait une détection que le nouveau refuse). Il reste un troisième défaut : perdu
-longtemps, l'athlète de 60 px n'est plus détecté dans sa fenêtre pendant des secondes, et le suivi reprend un
-joggeur du premier plan trois fois plus grand, ou l'un des coureurs en bleu, que l'éclairage de nuit rend presque
-blancs. Sur cette vidéo, il faut pour l'instant corriger le suivi à la main aux pertes.
+300 m, en milieu de course, le suivi restait fragile : perdu longtemps, l'athlète de 60 px n'était plus détecté dans
+sa fenêtre pendant des secondes, et le suivi reprenait un joggeur du premier plan trois fois plus grand, ou l'un des
+coureurs en bleu, que l'éclairage de nuit rend presque blancs.
+
+**Troisième correction : la reprise en mosaïque.** Pendant une perte, la fenêtre de recherche grandit jusqu'à 5,2 fois
+la taille de l'athlète. Le détecteur de MediaPipe la réduit à 224 px : un coureur de 60 px n'y fait plus qu'une
+quarantaine de pixels. La même zone est maintenant aussi balayée par des fenêtres de 3,2 tailles (4 en général), sans
+mémoire d'une image à l'autre. Ce qu'elles trouvent ne sert qu'à retrouver l'athlète, à moins de 1,5 taille de
+l'endroit où on l'attend, plus 2 tailles par seconde de perte. Voisins, coureur qui le cache, mouvement de la caméra
+et relecture du suivi ne voient que la fenêtre principale : quand la mosaïque ne retient personne, le suivi est
+exactement le même qu'avant. Au 300 m, selon l'instant de départ :
+
+| Départ | Sans la mosaïque | Avec |
+|---|---|---|
+| 0,3 s (accroupi, en attente) | 15 sur 53, 0 sur un autre coureur | 48 sur 53, 1 |
+| 3,4 s | 24 sur 47, 4 | 14 sur 47, 4 |
+| 3,55 s | 20 sur 47, 0 | 43 sur 47, 0 |
+
+La reprise décisive a lieu à 11,6 s, devant le groupe de personnes debout : la mosaïque trouve l'athlète à 0,1 taille
+de sa position prévue, quand la fenêtre principale ne voit qu'un autre coureur à 2,9 tailles. Au départ de 3,4 s, elle
+le retrouve à 16,8 s, une image avant qu'il passe derrière les tapis de saut ; pendant cette longue perte, il est
+cherché là où il était à l'écran, mais il glisse vers la gauche et ressort hors de portée (sans la mosaïque, perdu un
+peu plus tôt et un peu plus à gauche, il restait à portée). Balayer plus large pendant les longues pertes a été
+essayé : plus de reprises fausses (8 justes et 9 fausses à ce départ). Les quatre autres vidéos ne changent pas : la
+mosaïque y cherche (sur 56 images au 200 m), mais n'y retient personne, ou personne d'assez proche (au 60 m, un
+voisin à 2,9 tailles après 0,16 s de perte). Elle allonge l'analyse du 300 m de 15 à 30 % selon le départ (148 s au
+lieu de 127, 158 au lieu de 121), et à peine celle des autres vidéos : perdu depuis plus de 2 s (caché, hors champ),
+l'athlète n'est cherché en mosaïque qu'une image sur trois.
+
+Il reste à corriger à la main le passage sous la caméra, au milieu des joggeurs (39-40 s), et, selon l'instant de
+départ, la sortie des tapis de saut.
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
@@ -386,12 +418,15 @@ Banc d'essai du suivi sur de vraies vidéos (elles restent dans `samples/`, jama
 <http://localhost:8000/tests/bench/>, puis dans la console du navigateur :
 
 ```js
-await bench.run(0)          // rejoue le suivi du cas 0 et le note contre tests/bench/cases.json
-await bench.people(0, 12.3) // personnes trouvées à 12,3 s, pour annoter la vérité
-await bench.correct(3)      // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
+await bench.run(0)                     // rejoue le suivi du cas 0 et le note contre tests/bench/cases.json
+await bench.run(4, { start: 3.4 })     // autre instant de départ (l'athlète y est désigné d'après la vérité)
+await bench.run(4, { mosaic: false })  // sans la reprise en mosaïque, pour comparer
+await bench.people(0, 12.3)            // personnes trouvées à 12,3 s, pour annoter la vérité
+await bench.correct(3)                 // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
 ```
 
-Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s.
+Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s, et redonne le même score à chaque fois.
+Une seule décision du suivi peut changer toute la suite : une modification se juge sur plusieurs instants de départ.
 
 ## Structure du projet
 
@@ -440,6 +475,8 @@ chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer c
 
 - Valider les mesures contre un chronométrage de référence, et le modèle de piste sur des courses aux repères connus.
 - Tenir compte du zoom dans le modèle de piste (aujourd'hui supposé modéré).
+- Pendant une longue perte, suivre la dérive de l'athlète à l'écran plutôt que le chercher là où il était (au 300 m,
+  un départ sur trois le perd ainsi derrière les tapis de saut).
 - Reconnaître l'athlète à plus que la couleur du maillot : un essai sur le short et les chaussettes s'est révélé
   trop bruité à cette taille d'image ; il faudrait une signature apprise.
 - Analyse plus rapide : lecture continue de la vidéo et calculs hors du fil principal (aujourd'hui 68 ms par image

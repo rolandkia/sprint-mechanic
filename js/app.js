@@ -1596,9 +1596,11 @@ async function run({ from = null } = {}) {
   label.textContent = 'Chargement du modèle de squelette (la première fois : 10 à 30 s)…';
   try {
     const landmarker = await loadPose($('model').value);
+    const finder = await loadPose($('model').value, 'IMAGE');
     const started = performance.now();
     const fresh = await extractPoses(video, {
       landmarker,
+      finder,
       fps: f,
       slow: slow(),
       t0: startFrame ? startFrame.i / f : t0,
