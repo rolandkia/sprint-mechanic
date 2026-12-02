@@ -120,6 +120,42 @@ test('30 i/s : appuis et longueurs corrects, temps moins précis', () => {
   assert.ok(r.confidence.items.timing.score <= 2 && r.confidence.items.timing.why.some((w) => w.includes('33 ms')), JSON.stringify(r.confidence.items.timing));
 });
 
+test('temps de contact et de vol à une fraction d’image près (30 et 60 i/s)', () => {
+  // À l'image près, la pose et le décollage sont décalés d'une demi-image en moyenne, et le contact est
+  // allongé d'autant (+20 ms à 30 i/s). La ligne brisée ajustée à la hauteur du pied retire ce biais.
+  const errors = (fps, subFrame) => {
+    const ct = [];
+    const fl = [];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const sim = simulateRun({ fps, camera: { C: [40, -12, 1.5] }, noisePx: 2, seed });
+      const { world, image } = calibrationPoints(sim.cam, 34, 46);
+      const r = analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [34, 46], subFrame });
+      assert.ok(r.ok, r.error);
+      const match = (c) => sim.truth.findIndex((g) => Math.abs(c.td - g.td) < 0.06);
+      r.contacts.forEach((c, k) => {
+        const gi = match(c);
+        if (gi < 1 || !sim.truth[gi].visible) return;
+        const g = sim.truth[gi];
+        if (Number.isFinite(c.contactTime)) ct.push(c.contactTime - (g.to - g.td));
+        const p = r.contacts[k - 1];
+        if (p && Number.isFinite(c.step?.flightTime) && match(p) === gi - 1) fl.push(c.step.flightTime - (g.td - sim.truth[gi - 1].to));
+      });
+    }
+    const bias = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+    const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    return { n: ct.length, contactBias: bias(ct), contactRms: rms(ct), flightBias: bias(fl), flightRms: rms(fl) };
+  };
+  for (const fps of [30, 60]) {
+    const coarse = errors(fps, false);
+    const fine = errors(fps, true);
+    if (VERBOSE) console.log(fps, { coarse, fine });
+    assert.ok(fine.n >= 30, JSON.stringify(fine));
+    assert.ok(Math.abs(fine.contactBias) < 0.006 && Math.abs(fine.flightBias) < 0.006, JSON.stringify(fine));
+    assert.ok(fine.contactRms < coarse.contactRms && fine.flightRms < coarse.flightRms, JSON.stringify({ coarse, fine }));
+  }
+  assert.ok(errors(30, true).contactRms < 0.015);
+});
+
 test('inversion gauche/droite du squelette en pleine course', () => {
   const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3, seed: 11, swap: [1.0, 1.35] });
   const r = calibrated(sim);

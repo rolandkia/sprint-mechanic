@@ -221,6 +221,66 @@ function refineContacts(foot, segs, X, Y, V, px, py, t, fps, tol, jump) {
   });
 }
 
+/**
+ * Pose et décollage à une fraction d'image près. Le seuil sur la vitesse du pied ne situe l'appui qu'à une
+ * image près (20 ms à 50 i/s, pour un contact d'environ 100 ms), et dépend du bruit du squelette.
+ * Or, juste avant la pose, la pointe du pied descend vers le sol à vitesse à peu près constante, puis ne bouge
+ * plus ; juste après le décollage, elle remonte. On ajuste cette ligne brisée à la hauteur du pied à l'image :
+ * la cassure tombe entre la dernière image en l'air et la première au sol.
+ * (Seule la hauteur compte : à l'horizontale, le pied freine fortement avant la pose, la ligne serait fausse.)
+ * @param y  hauteur de la pointe du pied à l'image (pixels, images stabilisées)
+ * @returns { td, to }  NaN quand l'ajustement n'est pas possible : on garde alors la détection à l'image près
+ */
+function sharpenContact(c, y, t, fps, jump) {
+  const n = y.length;
+  const ok = (i) => i >= 0 && i < n && finite(y[i]) && !jump[i];
+  const stance = range(c.s, c.e).filter(ok);
+  if (stance.length < 2) return { td: NaN, to: NaN };
+  const P = median(stance.map((i) => y[i])); // hauteur du pied au sol
+  const frame = 1 / fps;
+  const na = Math.max(2, Math.round(0.04 * fps)); // images d'approche (ou d'envol) : ~40 ms, au moins 2
+  const mid = (c.s + c.e) >> 1;
+  // À haute cadence, le bruit du squelette dépasse le déplacement du pied d'une image à l'autre : la détection
+  // peut se tromper de quelques images. La cassure est alors cherchée un peu plus loin (12 ms en tout).
+  const extra = Math.max(0, 0.012 - frame);
+
+  // dir = -1 : pose (h = td - t avant la cassure, 0 après) ; dir = +1 : décollage (h = t - to après, 0 avant).
+  const fit = (dir) => {
+    const edge = dir < 0 ? c.s : c.e;
+    const idx = dir < 0 ? range(edge - na, Math.max(edge, Math.min(mid, edge + na))) : range(Math.min(edge, Math.max(mid, edge - na)), edge + na);
+    const pts = idx.filter(ok);
+    const lo = (dir < 0 ? t[edge] - frame : t[edge]) - extra;
+    const hi = (dir < 0 ? t[edge] : t[edge] + frame) + extra;
+    let best = NaN;
+    let bestCost = Infinity;
+    for (let k = 0; k <= 40; k++) {
+      const tc = lo + ((hi - lo) * k) / 40;
+      let shh = 0, shy = 0, moving = 0, still = 0;
+      for (const i of pts) {
+        const h = Math.max(0, dir < 0 ? tc - t[i] : t[i] - tc);
+        if (h > 0) moving++;
+        else still++;
+        shh += h * h;
+        shy += h * (y[i] - P);
+      }
+      if (moving < 2 || still < 2) continue; // au moins deux images de chaque côté de la cassure
+      const v = shy / shh;
+      let cost = 0;
+      for (const i of pts) cost += (y[i] - P - v * Math.max(0, dir < 0 ? tc - t[i] : t[i] - tc)) ** 2;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = tc;
+      }
+    }
+    return best;
+  };
+  const td = c.tdKnown ? fit(-1) : NaN;
+  const to = c.toKnown ? fit(1) : NaN;
+  // (Un appui plus court qu'une demi-image n'a pas de sens : on garde alors la détection.)
+  if (finite(td) && finite(to) && to - td < 0.5 * frame) return { td: NaN, to: NaN };
+  return { td, to };
+}
+
 /** Tolérance de position = 2,5 × bruit du squelette, estimé sur le cœur de tous les appuis. */
 function noiseTolerance(list) {
   const rx = [];
@@ -254,8 +314,8 @@ function mergeContacts(list) {
       last.Y = (last.Y * last.n + c.Y * c.n) / w;
       last.px = (last.px * last.n + c.px * c.n) / w;
       last.py = (last.py * last.n + c.py * c.n) / w;
-      if (c.td < last.td) { last.td = c.td; last.tdKnown = c.tdKnown; last.s = c.s; }
-      if (c.to > last.to) { last.to = c.to; last.toKnown = c.toKnown; last.e = c.e; }
+      if (c.td < last.td) { last.td = c.td; last.tdFine = c.tdFine; last.tdKnown = c.tdKnown; last.s = c.s; }
+      if (c.to > last.to) { last.to = c.to; last.toFine = c.toFine; last.toKnown = c.toKnown; last.e = c.e; }
       last.votes[c.foot] = (last.votes[c.foot] || 0) + c.n;
       last.n = w;
     } else {
@@ -378,7 +438,15 @@ export function analyzeRun(frames, opts = {}) {
     const raw = [];
     for (const side of ['G', 'D']) {
       const f = feet[side];
-      raw.push(...refineContacts(side, f.segs, f.Xs, f.Y, f.Vs, toe[side].x, toe[side].y, t, fps, tol, f.jump));
+      for (const c of refineContacts(side, f.segs, f.Xs, f.Y, f.Vs, toe[side].x, toe[side].y, t, fps, tol, f.jump)) {
+        // Pose et décollage à une fraction d'image près, pour les temps de contact et de vol seulement :
+        // le reste (pas, technique) garde la détection à l'image près, plus sûre quand le pied descend lentement.
+        // (Positions non lissées : le lissage arrondit la cassure.)
+        const sharp = opts.subFrame === false ? {} : sharpenContact(c, toe[side].y, t, fps, f.jump);
+        c.tdFine = finite(sharp.td) ? sharp.td : c.td;
+        c.toFine = finite(sharp.to) ? sharp.to : c.to;
+        raw.push(c);
+      }
     }
     return mergeContacts(raw);
   };
@@ -412,7 +480,7 @@ export function analyzeRun(frames, opts = {}) {
     ...c,
     index: i + 1,
     immobile: c.to - c.td > 0.6,
-    contactTime: c.tdKnown && c.toKnown ? c.to - c.td : NaN,
+    contactTime: c.tdKnown && c.toKnown ? c.toFine - c.tdFine : NaN,
     step: null,
   }));
 
@@ -528,7 +596,7 @@ export function analyzeRun(frames, opts = {}) {
       time,
       freq: 1 / time,
       speed: length / time,
-      flightTime: a.toKnown && b.tdKnown ? b.td - a.to : NaN, // phase de vol avant cet appui
+      flightTime: a.toKnown && b.tdKnown ? b.tdFine - a.toFine : NaN, // phase de vol avant cet appui
       t: ((a.td + a.to) / 2 + (b.td + b.to) / 2) / 2, // instant milieu du pas (pour les graphiques)
       foot: b.foot,
       flags: [],
@@ -1114,7 +1182,7 @@ export function toCSV(result) {
   for (const c of result.contacts) {
     const s = c.step;
     rows.push([
-      c.index, c.foot, f(c.td, 3), f(c.to, 3), f(c.contactTime * 1000, 0), f(c.X, 2),
+      c.index, c.foot, f(c.tdFine ?? c.td, 3), f(c.toFine ?? c.to, 3), f(c.contactTime * 1000, 0), f(c.X, 2),
       s ? f(s.flightTime * 1000, 0) : '', s ? f(s.length, 2) : '', s ? f(s.time, 3) : '',
       s ? f(s.freq, 2) : '', s ? f(s.speed, 2) : '',
       c.tech ? c.tech.phase : '', c.tech ? f(c.tech.footAhead * 100, 0) : '', c.tech ? f(c.tech.footShare * 100, 0) : '',
