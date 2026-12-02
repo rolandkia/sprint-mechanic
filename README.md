@@ -264,15 +264,16 @@ ne change presque pas (0,01 Hz).
 > Cette vérité vient en grande partie du suivi lui-même, contrôlé à l'œil vignette par vignette : le banc d'essai
 > protège surtout contre les régressions.
 
-Trois autres vidéos ont rejoint le banc, avec des instants annotés à l'œil sur des planches d'images (ceux du
+Quatre autres vidéos ont rejoint le banc, avec des instants annotés à l'œil sur des planches d'images (ceux du
 60 m entièrement à la main). L'athlète y est supposé être le plus proche de la caméra, au couloir 2 pour le 60 m :
-c'est encore à confirmer. Après relecture du suivi :
+c'est encore à confirmer ; au 300 m, c'est l'athlète lui-même qui s'est désigné. Après relecture du suivi :
 
 | Vidéo | C'est bien lui | Sur un autre coureur | Ce qui coince |
 |---|---|---|---|
 | Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 9 sur 10 | 0 | perdu un instant à 3,0 s ; une fois sorti de l'image, le suivi passe sur un autre coureur (2 instants sur 3) |
 | Départ de blocs au crépuscule, portrait 30 i/s, 3 t-shirts noirs | 21 sur 22 | 1 | croisement avec un coureur au même t-shirt (2,9 à 3,0 s) |
-| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 2 sur 20 | 10 | passe sur le voisin du couloir 3 dès la position « prêts », puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
+| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 4 sur 20 (2 avant) | 4 (10 avant) | passe sur le voisin du couloir 3, puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
+| 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 6 à 15 sur 53 (0 avant) | 0 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; perdu en passant devant un groupe (11,5 s) ou quand la caméra se baisse (24 s), puis rarement retrouvé |
 
 Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré. Le squelette
 n'y est souvent pas trouvé (coureurs de 50 à 60 px), et après quelques images perdues la zone de recherche
@@ -286,10 +287,40 @@ parce qu'elles cassaient le 200 m :
   « fantômes » sur l'athlète lui-même (16 sur 39 au 200 m).
 
 Seul changement gardé : au-delà de 50 i/s (ralentis à 120 ou 240 i/s), cette zone ne grandit plus plus vite, par
-seconde réelle, qu'à 50 i/s ; jusqu'à 50 i/s, rien ne change. Le 60 m attend donc la vidéo d'origine.
+seconde réelle, qu'à 50 i/s ; jusqu'à 50 i/s, rien ne change.
+
+Il n'existe pas de version du 60 m en meilleure définition. Les corrections « c'est moi, là » ne suffisent pas
+non plus : simulées sur le banc (une touche au premier instant faux ou perdu, puis on rejoue), 8 touches donnent
+10 instants justes sur 20, 2 sur un autre coureur et 8 perdus. Les pas qui en sortent ne tiennent pas (24 pas
+estimés sur 37, fréquence de 6,8 pas/s, pas de 1,14 m). Pourtant, à chaque instant annoté, une personne est
+trouvée à l'endroit de l'athlète dans 5 à 10 images sur 10 : c'est surtout le choix du suivi qui échoue (maillot
+rouge lu brun-orangé, position prévue trop loin), pas la détection. Sur cette vidéo, seuls le temps et les vitesses
+par tronçon, qui viennent des passages, sont fiables.
 
 D'un passage du banc à l'autre, un score peut bouger d'un ou deux instants (200 m : 36 puis 38 sur 39 avec le
 même code) ; sur le 60 m, où une seule décision change toute la suite, de bien plus (de 2 à 3 sur 20).
+
+Le 300 m a fait apparaître deux défauts, corrigés depuis :
+
+- **L'athlète qui attend au départ était écarté.** Accroupi, immobile, il est trop petit pour que le squelette soit
+  stable : le tremblement de la détection (quelques pixels par image) passait pour une vitesse, et l'image où il
+  tremblait moins le faisait écarter comme « immobile », puis juger « trop lent » à la reprise. La vitesse de course
+  et ces deux règles n'entrent maintenant en jeu qu'une fois l'athlète éloigné d'une taille et demie de sa position
+  de départ (ou de l'endroit où il a été désigné). Avant : juste pendant une seconde et demie, puis sur une joggeuse en noir, un
+  spectateur et un passant ; après : tenu pendant l'attente et le départ, jusqu'à 11 s au moins.
+- **Un haut blanc ressemblait à un t-shirt noir.** Le maillot était comparé par sa seule teinte (couleur
+  normalisée), qui est la même pour le blanc, le gris et le noir. Entre deux maillots sans couleur franche, dont l'un
+  au moins est clair, la clarté compte aussi, avec une large tolérance (×2,2 : buste penché ou bras devant, le même
+  haut blanc varie de 83 à 213). Entre deux maillots sombres, la lecture est trop bruitée (le même t-shirt noir lu
+  de 13 à 115 au crépuscule) : seule la teinte compte. Plus aucun instant du 300 m sur un joggeur en noir.
+
+Avec ces deux corrections : 200 m 38 sur 39, 4K 9 sur 10, portrait 21 sur 22 (deux passages), comme avant. Au
+300 m, en milieu de course, le suivi reste fragile, avec ou sans elles : départ à 3,4 / 3,55 / 3,65 s, 38 / 18 / 8
+instants justes avant, 24 / 20 / 11 après. Ce chaos vient d'une seule décision qui change toute la suite (à 6,65 s,
+l'ancien code acceptait une détection que le nouveau refuse). Il reste un troisième défaut : perdu
+longtemps, l'athlète de 60 px n'est plus détecté dans sa fenêtre pendant des secondes, et le suivi reprend un
+joggeur du premier plan trois fois plus grand, ou l'un des coureurs en bleu, que l'éclairage de nuit rend presque
+blancs. Sur cette vidéo, il faut pour l'instant corriger le suivi à la main aux pertes.
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
@@ -357,6 +388,7 @@ Banc d'essai du suivi sur de vraies vidéos (elles restent dans `samples/`, jama
 ```js
 await bench.run(0)          // rejoue le suivi du cas 0 et le note contre tests/bench/cases.json
 await bench.people(0, 12.3) // personnes trouvées à 12,3 s, pour annoter la vérité
+await bench.correct(3)      // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
 ```
 
 Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s.

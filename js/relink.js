@@ -12,7 +12,31 @@
 //
 // Module pur : frames = [{ pts | null, cam: { S, Ux, Uy }, dets: [{ pts, ref: [x, y], size, color }], fixed }].
 
-const hueGap = (a, b) => (!a || !b ? 0 : Math.hypot(a.r - b.r, a.g - b.g));
+// Maillot sans couleur franche (blanc, gris, noir) : écart à la teinte neutre en dessous duquel seule sa clarté
+// le distingue d'un autre (mesuré de nuit : haut blanc et joggeurs en noir lus à moins de 0,08).
+const NEUTRAL = 0.1;
+// Clarté : ombre, posture et bras devant le buste font varier un même maillot jusqu'à ×2,5 d'une image à l'autre
+// (haut blanc au départ de blocs, buste penché : 83 à 213) ; un t-shirt noir est 3 à 10 fois plus sombre qu'un
+// blanc. Au-delà de ×2,2 l'écart grandit vite : ×2,8 donne 0,2 (écarté quand l'athlète est perdu ou qu'un autre
+// lui ressemble mieux), ×3,2 et plus dépasse 0,25 (toujours écarté).
+const SAME_LIGHT = 0.8; // écart de clarté toléré sans pénalité (log du rapport, soit ×2,2)
+const LIGHT_WEIGHT = 0.8;
+// Entre deux maillots sombres (crépuscule, t-shirts noirs : 13 à 46), la lecture est trop bruitée pour que le
+// rapport de clarté veuille dire quelque chose (le même t-shirt noir lu de 13 à 115) : la clarté ne départage
+// que si l'un des deux est franchement clair.
+const LIGHT_MIN = 120;
+
+/**
+ * Écart entre deux maillots : teinte (couleur normalisée, insensible à l'ombre et au soleil), plus la clarté quand
+ * les deux sont blancs, gris ou noirs (même teinte neutre : sans elle, un haut blanc ressemble à un t-shirt noir).
+ */
+export function hueGap(a, b) {
+  if (!a || !b) return 0;
+  const hue = Math.hypot(a.r - b.r, a.g - b.g);
+  const neutral = (c) => Math.hypot(c.r - 1 / 3, c.g - 1 / 3) < NEUTRAL;
+  if (!(a.v > 0 && b.v > 0) || !neutral(a) || !neutral(b) || Math.max(a.v, b.v) < LIGHT_MIN) return hue;
+  return hue + LIGHT_WEIGHT * Math.max(0, Math.abs(Math.log(a.v / b.v)) - SAME_LIGHT);
+}
 
 /** Milieu des hanches de l'athlète dans le repère stabilisé. */
 function refHip(frame) {

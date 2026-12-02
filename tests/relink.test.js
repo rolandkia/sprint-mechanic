@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { relinkTrack } from '../js/relink.js';
+import { relinkTrack, hueGap } from '../js/relink.js';
 
 const FPS = 50;
 const RED = { r: 0.55, g: 0.25, v: 120 };
@@ -156,4 +156,23 @@ test('croisement avec un sosie, suivi reparti sur lui à la sortie : la suite es
   assert.equal(r.doubts[0].from, 132);
   assert.ok(r.frames.slice(132).every((f) => f.doubt));
   assert.ok(r.frames.slice(108, 132).every((f) => !f.pts), 'les images du croisement, sur le sosie, sont écartées');
+});
+
+test('maillots : la teinte sépare les couleurs, la clarté sépare un haut blanc d\'un t-shirt noir', () => {
+  // Lectures réelles (300 m de nuit) : haut blanc de l'athlète, joggeurs en noir.
+  const white = { r: 0.344, g: 0.335, v: 205 };
+  const whiteShade = { r: 0.35, g: 0.333, v: 95 }; // même haut, buste penché ou bras devant (jusqu'à ×2,2)
+  const black = { r: 0.31, g: 0.33, v: 60 };
+  const darkGrey = { r: 0.33, g: 0.34, v: 85 };
+  assert.ok(hueGap(white, whiteShade) < 0.05, 'un même maillot plus sombre reste le même');
+  assert.ok(hueGap(white, black) > 0.25, 'un t-shirt noir est un autre coureur');
+  assert.ok(hueGap(white, { ...black, v: 25 }) > 0.5, 'très sombre : sûrement un autre');
+  assert.ok(hueGap(black, darkGrey) < 0.05, 'deux t-shirts sombres restent semblables');
+  // Crépuscule (t-shirts noirs lus de 13 à 115) : entre deux lectures sombres, la clarté ne départage pas.
+  const dusk = { r: 0.374, g: 0.27, v: 30 };
+  assert.ok(hueGap(dusk, { r: 0.411, g: 0.311, v: 115 }) < 0.06);
+  // Couleurs franches : la clarté ne compte pas (ombre, soleil), seule la teinte.
+  assert.equal(hueGap(RED, { ...RED, v: 40 }), 0);
+  assert.ok(Math.abs(hueGap(RED, GREEN) - Math.hypot(0.25, 0.2)) < 1e-9);
+  assert.equal(hueGap(null, white), 0);
 });

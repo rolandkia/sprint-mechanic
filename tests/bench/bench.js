@@ -97,11 +97,47 @@ const bench = {
     document.getElementById('sheet').replaceChildren(...people.map((p, k) => crop(p.center[0], p.center[1], p.size, `${k} · x${Math.round(p.center[0])}`)));
     return people.map((p, k) => ({ k, x: Math.round(p.center[0]), y: Math.round(p.center[1]), size: Math.round(p.size) }));
   },
+  /**
+   * Correction « c'est moi, là » comme dans l'app : toucher le point `at` ({ x, y }) à l'instant t. Le coureur dont
+   * le cadre contient le point (le plus proche) est désigné, avec sa taille, son maillot et les autres coureurs vus.
+   */
+  async touch(i, t, at, { model = 'full' } = {}) {
+    await load(i);
+    await seek(t);
+    const people = await detectPeople(video, { model });
+    const hits = people.filter((p) => at.x >= p.box[0] && at.x <= p.box[2] && at.y >= p.box[1] && at.y <= p.box[3]);
+    const q = hits.sort((a, b) => Math.hypot(a.center[0] - at.x, a.center[1] - at.y) - Math.hypot(b.center[0] - at.x, b.center[1] - at.y))[0];
+    const others = people.filter((p) => p !== q).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color }));
+    return q
+      ? { mediaTime: t, x: q.center[0], y: q.center[1], size: q.size, color: q.color, box: q.box, others }
+      : { mediaTime: t, x: at.x, y: at.y, size: null, others };
+  },
+  /**
+   * Combien de corrections faut-il ? Rejoue le cas i, touche l'athlète (d'après la vérité) au premier instant
+   * annoté où le suivi est faux, sinon perdu, puis rejoue, jusqu'à `max` touches.
+   */
+  async correct(i, { max = 6, model = 'full' } = {}) {
+    const c = await load(i);
+    const anchors = [];
+    const steps = [];
+    for (;;) {
+      const r = await bench.run(i, { model, anchors });
+      steps.push({ touches: anchors.length, at: anchors.map((a) => a.mediaTime), ok: r.relu.ok, wrong: r.relu.wrongAt, missed: r.relu.missedAt, coverage: r.relu.coverage });
+      log(JSON.stringify(steps, null, 1));
+      const done = new Set(anchors.map((a) => a.mediaTime));
+      const next = [...r.relu.wrongAt, ...r.relu.missedAt].find((t) => !done.has(t));
+      if (next === undefined || anchors.length >= max) return steps;
+      const g = c.truth.find((p) => p.t === next);
+      anchors.push(await bench.touch(i, g.t, g, { model }));
+      anchors.sort((a, b) => a.mediaTime - b.mediaTime);
+    }
+  },
   /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. */
-  async run(i, { model = 'full' } = {}) {
+  async run(i, { model = 'full', anchors = [] } = {}) {
     const c = await load(i);
     await seek(c.start);
-    const people = await detectPeople(video, { model });
+    // (region : la zone zoomée dans l'app pour désigner un athlète trop petit à l'image, [x0, y0, x1, y1].)
+    const people = await detectPeople(video, { model, region: c.region });
     const me = people.reduce((a, b) => (Math.hypot(b.center[0] - c.target.x, b.center[1] - c.target.y) < Math.hypot(a.center[0] - c.target.x, a.center[1] - c.target.y) ? b : a));
     const target = {
       x: me.center[0], y: me.center[1], size: me.size, color: me.color,
@@ -111,7 +147,7 @@ const bench = {
     const t0 = performance.now();
     const debug = [];
     const frames = await extractPoses(video, {
-      landmarker, fps: c.fps, slow: 1, t0: c.start, t1: c.end ?? video.duration, target, debug,
+      landmarker, fps: c.fps, slow: 1, t0: c.start, t1: c.end ?? video.duration, target, anchors, debug,
       onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
     });
     const seconds = (performance.now() - t0) / 1000;

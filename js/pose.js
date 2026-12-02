@@ -2,6 +2,7 @@
 // La vidéo est lue image par image (recherche + capture), pour ne sauter aucune image.
 
 import { toGray, estimateMotion } from './motion.js';
+import { hueGap } from './relink.js';
 
 const VERSION = '0.10.21';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -101,12 +102,7 @@ function shirtColor(ctx, pts, sx, sy, side, cropSize) {
   return { r: R / sum, g: G / sum, v: sum / (3 * n) };
 }
 
-/** Écart de teinte entre deux maillots (couleur normalisée, insensible à l'ombre et au soleil). */
-function hueGap(a, b) {
-  if (!a || !b) return 0;
-  return Math.hypot(a.r - b.r, a.g - b.g);
-}
-
+// Écart entre deux maillots : hueGap (relink.js), teinte et, pour le blanc, le gris et le noir, clarté.
 // Écarts de teinte mesurés sur une vraie course : même maillot ≤ 0,15 selon l'ombre et la posture,
 // maillot rouge contre maillot vert ≈ 0,3.
 const SHIRT_NEAR = 0.15; // en dessous : sans doute le même maillot
@@ -118,6 +114,9 @@ const SHIRT_BACK = 0.18; // écart toléré pour retrouver l'athlète après une
 // par seconde à 240 i/s, et le coureur voisin était repris au bout de quelques centièmes de seconde.
 // (Plus serrée, elle évite des sauts dans un peloton mais perd l'athlète après une longue occultation ou un zoom.)
 const REACH = 17.5;
+// L'athlète est parti quand il s'est éloigné d'une taille et demie de sa position de départ (un sprinteur la couvre
+// en moins d'une seconde ; un coureur de 50 px qui attend accroupi « tremble » de quelques pixels par image).
+const START_MOVE = 1.5;
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
@@ -135,7 +134,9 @@ function pickPose(poses, pred, track, toRef, why = [], out = {}) {
   const speed = hist.length ? hist[hist.length >> 1] : 0;
   // Le filtre ne sert que juste après une détection sûre ; au-delà, on se fie à la position,
   // à la taille et à la couleur pour retrouver l'athlète (sinon le suivi s'enferme dans ses pertes).
-  const moving = hist.length >= 3 && speed > 0.03 * track.sizeRef && track.missed <= 2;
+  // (Pas avant le départ : sur un coureur accroupi qui attend, le tremblement de la détection passe pour une
+  // vitesse, et l'image où il tremble moins le fait écarter comme immobile.)
+  const moving = track.started && hist.length >= 3 && speed > 0.03 * track.sizeRef && track.missed <= 2;
   // Maillot : un écart moyen n'écarte un coureur que si un autre maillot correspond mieux ;
   // un écart franc l'écarte toujours (on préfère perdre l'athlète un instant que suivre quelqu'un d'autre).
   const shirtKnown = track.colorN >= SHIRT_READY;
@@ -312,6 +313,10 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
     hide: null, // athlète caché derrière un autre coureur : { pos, vel, off, lost } de ce coureur (repère stabilisé)
     lastRaw: target ? [target.x, target.y] : null, // dernière position de l'athlète à l'écran
     cruise: 0, // vitesse de course habituelle (tailles par seconde, repère stabilisé)
+    // Départ : tant que l'athlète reste près de sa position de départ (repère stabilisé), il attend ou s'élance à
+    // peine ; vitesse de course et règle « immobile » n'ont pas encore de sens (voir START_MOVE).
+    home: null,
+    started: false,
     probation: null, // reprise après une perte, en période d'essai
   };
   let prevGray = null;
@@ -455,6 +460,9 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
         pos: c,
         vel: [0, 0],
         speedHist: [],
+        // (Désigné peut-être pendant qu'il attend au départ : il n'est réputé parti qu'après s'être éloigné de là.)
+        home: c,
+        started: false,
         size: (pose ? pose.size : sizeRaw) * S,
         missed: 0,
         hide: null,
@@ -513,8 +521,9 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
           pose = null;
         }
         if (verdict) track.probation = null;
-      } else if (missedBefore === 0 && frames.length > 1) {
-        // Vitesse de course habituelle, apprise seulement quand l'athlète est sûrement suivi.
+      } else if (missedBefore === 0 && frames.length > 1 && track.started) {
+        // Vitesse de course habituelle, apprise seulement quand l'athlète est sûrement suivi, et une fois parti
+        // (sinon le tremblement d'un coureur immobile la fausse, et l'essai qui suit une perte le juge trop lent).
         track.cruise = track.cruise ? 0.95 * track.cruise + 0.05 * inst : inst;
       }
     } else if (!pose && track.missed > 10 && track.probation) {
@@ -540,6 +549,8 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
       const fresh = !frames.length || track.missed > 8;
       track.vel = fresh ? [0, 0] : [0.6 * track.vel[0] + 0.4 * v[0], 0.6 * track.vel[1] + 0.4 * v[1]];
       if (!fresh) track.speedHist = [...track.speedHist, Math.hypot(v[0], v[1])].slice(-10);
+      track.home ??= ref;
+      if (!track.started && Math.hypot(ref[0] - track.home[0], ref[1] - track.home[1]) > START_MOVE * track.size) track.started = true;
       track.pos = ref;
       track.size = frames.length ? 0.6 * track.size + 0.4 * pose.size * S : pose.size * S;
       // Couleur de référence : moyenne des premières images, puis mise à jour lente, et seulement avec
