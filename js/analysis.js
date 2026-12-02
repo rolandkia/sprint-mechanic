@@ -476,11 +476,14 @@ export function analyzeRun(frames, opts = {}) {
     project = body.project;
   }
 
+  // Aucun sprinteur ne reste moins de 70 ms au sol (les plus rapides, à 12 m/s : environ 80 ms). Plus court,
+  // même à une demi-image près, la pose ou le décollage est mal placé : pas de temps de contact.
+  const minContact = 0.07 - 0.5 / fps;
   const contacts = detect(project).map((c, i) => ({
     ...c,
     index: i + 1,
     immobile: c.to - c.td > 0.6,
-    contactTime: c.tdKnown && c.toKnown ? c.toFine - c.tdFine : NaN,
+    contactTime: c.tdKnown && c.toKnown && c.toFine - c.tdFine >= minContact ? c.toFine - c.tdFine : NaN,
     step: null,
   }));
 
@@ -705,6 +708,15 @@ export function analyzeRun(frames, opts = {}) {
         st.estimated = true;
       }
       hipX.fill(NaN);
+      // Position de chaque appui : interpolée entre les repères, à l'allure de chaque tronçon. (Celle tirée de
+      // la taille de l'athlète dérive avec la mesure pas à pas : jusqu'à −234 m sur un 200 m en panoramique.)
+      const distAt = (tt) => {
+        let a = passages[0];
+        let b = passages[1];
+        for (let i = 1; i < passages.length - 1 && tt > passages[i].t; i++) [a, b] = [passages[i], passages[i + 1]];
+        return a.d + ((b.d - a.d) * (tt - a.t)) / (b.t - a.t);
+      };
+      for (const c of moving) c.X = distAt(mid(c));
     }
     distancesKnown = true;
   }
@@ -961,15 +973,19 @@ export function analyzeRun(frames, opts = {}) {
   // par les temps de passage ; phase de course d'après la vitesse des hanches ou celle des tronçons.
   const kScale = finite(scaleCorrection) ? scaleCorrection : 1;
   const pxPerM = calibrated ? (i, x) => pxPerMeter(x, laneY) : (i) => body.scale[i] / kScale;
+  const coarseSpeed = !speedCurve.length && !!splits && splits.length >= 2;
   const speedAt = speedCurve.length
     ? (tt) => interpAt(hipV, t, tt)
-    : splits && splits.length >= 2
+    : coarseSpeed
       ? (tt) => (splits.find((sp) => tt >= sp.t0 && tt <= sp.t1) || {}).speed ?? NaN
       : () => NaN;
+  // Ligne d'arrivée : le repère placé à la distance de la course choisie (bouton « Arrivée »).
+  const finishD = opts.track ? racePath(opts.track.race, opts.track.lane).D : NaN;
+  const finishAt = passages.find((q) => Math.abs(q.d - finishD) < 0.5)?.t ?? NaN;
   const camShift = frames.filter((f) => f.cam).map((f) => Math.hypot(f.cam.Ux, f.cam.Uy));
   const legRef = median(frames.filter((f) => f.pts).map((f) => Math.abs(f.pts[LM.L_HIP * 3 + 1] - f.pts[LM.L_ANKLE * 3 + 1])));
   const panning = camShift.length > 0 && Math.max(...camShift) > 3 * legRef;
-  const technique = measureTechnique(frames, moving, { fps, pxPerMeter: pxPerM, speedAt, frontal, panning });
+  const technique = measureTechnique(frames, moving, { fps, pxPerMeter: pxPerM, speedAt, coarseSpeed, finishAt, frontal, panning });
 
   const confidence = rateConfidence({ s: summary, technique, panning, flagged, steps });
   return { ok: true, contacts: moving, allContacts: contacts, steps, hidden, speedCurve, summary, warnings, technique, confidence };

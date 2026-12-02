@@ -486,7 +486,85 @@ export const PHASES = {
   vmax: 'Vitesse maximale',
   fin: 'Fin de course',
   all: 'Toute la course',
+  apres: "Après l'arrivée", // appuis mesurés mais hors course : écartés des résumés
 };
+
+// Buste encore penché de l'accélération : au-delà de 25°, hors même de la marge des repères de vitesse max.
+const ACCEL_TRUNK = 25;
+
+/**
+ * Phase de course de chaque appui mesuré (c.tech.phase), d'après la vitesse : vitesse max = à 5 % du maximum ;
+ * avant, accélération ; après, fin de course.
+ * @param per        appuis mesurés, dans l'ordre (c.td, c.tech)
+ * @param speedAt    (t) → vitesse (m/s) ou NaN
+ * @param coarseSpeed la vitesse n'est connue que par tronçon (temps de passage) : la moyenne du tronçon du
+ *                   départ mélange accélération et vitesse max. L'accélération se repère alors à la posture.
+ * @param finishAt   instant du passage de la ligne d'arrivée (NaN si inconnu) : les appuis d'après sont « apres ».
+ * @returns true si la course a pu être découpée
+ */
+export function assignPhases(per, { speedAt = () => NaN, coarseSpeed = false, finishAt = NaN } = {}) {
+  // Après la ligne, l'athlète ralentit : ces appuis ne disent rien de sa course.
+  const racing = per.filter((c) => !(c.td > finishAt));
+  for (const c of per) if (c.td > finishAt) c.tech.phase = 'apres';
+  const speeds = racing.map((c) => speedAt(c.td));
+
+  // Vitesse par tronçon : les premiers appuis, buste encore penché (médiane sur 3 appuis, pour qu'un tronc mal
+  // lu ne coupe pas la phase), sont en accélération ; le reste du tronçon du départ passe en vitesse max (sa
+  // vitesse moyenne, abaissée par l'accélération, ne sert pas de repère).
+  let nAccel = 0;
+  if (coarseSpeed) {
+    const seen = racing.map((c, i) => i).filter((i) => finite(racing[i].tech.trunk));
+    const lean = (k) => median(seen.slice(Math.max(0, k - 1), k + 2).map((i) => racing[i].tech.trunk));
+    if (seen.length && lean(0) > ACCEL_TRUNK) {
+      nAccel = racing.length;
+      for (let k = 1; k < seen.length; k++) {
+        if (!(lean(k) > ACCEL_TRUNK)) {
+          nAccel = seen[k];
+          break;
+        }
+      }
+    }
+  }
+  const vStart = nAccel > 0 ? speeds[nAccel - 1] : NaN;
+  const forced = speeds.map((v, i) => i >= nAccel && finite(vStart) && v === vStart);
+  const pace = speeds.map((v, i) => (i < nAccel || forced[i] ? NaN : v));
+  const known = pace.filter((v) => finite(v) && v > 0);
+  if (known.length < 4 && !nAccel) return false;
+
+  const sorted = [...known].sort((a, b) => a - b);
+  const vtop = sorted.length ? sorted[Math.floor(0.9 * (sorted.length - 1))] : NaN;
+  const top = pace.map((v, i) => forced[i] || (finite(v) && v >= 0.95 * vtop));
+  const firstTop = top.indexOf(true);
+  const lastTop = top.lastIndexOf(true);
+  racing.forEach((c, i) => {
+    if (i < nAccel) c.tech.phase = 'accel';
+    else if (top[i]) c.tech.phase = 'vmax';
+    else if (firstTop >= 0 && i < firstTop) c.tech.phase = 'accel';
+    else if (i > lastTop) c.tech.phase = 'fin';
+    else c.tech.phase = 'vmax'; // trou de mesure en pleine vitesse max
+  });
+  return true;
+}
+
+// Valeurs hors de portée du corps humain : un point mal placé (image floue, membre caché), pas une mesure.
+const BORNES = {
+  // Le bassin passe au-dessus du pied pendant l'appui : la part faite devant ne dépasse pas 100 %. Pied posé
+  // derrière le bassin (tout début d'accélération) : guère plus d'une demi-longueur d'appui.
+  footShare: [-0.5, 1],
+  // 180° = jambe tendue ; un genou ne se tend pas de plus de 10° au-delà.
+  kneeTd: [60, 190],
+  kneeMin: [60, 190],
+  // 1 = talon à hauteur de hanche : il ne passe pas au-dessus.
+  heelRecovery: [-0.1, 1.1],
+  // Le centre de masse monte et descend de 4 à 6 cm par pas : 20 cm, ce serait un saut.
+  pelvisDrop: [0, 0.2],
+};
+
+/** Remplace par NaN les mesures impossibles d'un appui (c.tech). */
+export function dropImpossible(tech) {
+  for (const [m, [lo, hi]] of Object.entries(BORNES)) if (!(tech[m] >= lo && tech[m] <= hi)) tech[m] = NaN;
+  if (!finite(tech.kneeTd) || !finite(tech.kneeMin)) tech.kneeGive = NaN;
+}
 
 // Les mesures : unité, et façon d'exprimer l'écart gauche / droite (en degrés pour un angle, sinon en part
 // de la moyenne des deux côtés). leg : 'libre' quand la mesure porte sur la jambe qui n'est PAS au sol
@@ -529,6 +607,8 @@ export const REPERES_INDICATIFS = {
  * @param opts.fps cadence
  * @param opts.pxPerMeter (i, x) → pixels par mètre à l'image i (NaN si inconnu)
  * @param opts.speedAt (t) → vitesse (m/s) ou NaN, pour situer chaque appui dans la course
+ * @param opts.coarseSpeed speedAt ne donne que la vitesse moyenne de chaque tronçon (voir assignPhases)
+ * @param opts.finishAt instant du passage de la ligne d'arrivée, s'il est connu
  * @param opts.frontal vue de face sur toute la course : rien n'est mesuré
  * @param opts.panning caméra qui pivote pour suivre l'athlète : sans points 3D, on écarte les appuis vus trop
  *   en biais. (Caméra fixe de côté : un athlète au bord de l'image paraît « de biais » par la perspective, mais
@@ -554,7 +634,17 @@ export const REPERES_INDICATIFS = {
 export function measureTechnique(
   frames,
   contacts,
-  { fps, pxPerMeter = () => NaN, speedAt = () => NaN, frontal = false, panning = false, threeD = true, smooth = true } = {}
+  {
+    fps,
+    pxPerMeter = () => NaN,
+    speedAt = () => NaN,
+    coarseSpeed = false,
+    finishAt = NaN,
+    frontal = false,
+    panning = false,
+    threeD = true,
+    smooth = true,
+  } = {}
 ) {
   const n = frames.length;
   // (smooth : false = points tels quels ; un nombre = demi-fenêtre imposée, en images, pour les essais.)
@@ -849,24 +939,9 @@ export function measureTechnique(
     c.tech.pelvisDrop *= bodyScale;
   }
 
-  // Phase de course de chaque appui, d'après la vitesse : vitesse max = à 5 % du maximum.
-  const speeds = per.map((c) => speedAt(c.td));
-  const known = speeds.filter((v) => finite(v) && v > 0);
-  let phased = false;
-  if (known.length >= 4) {
-    const sorted = [...known].sort((a, b) => a - b);
-    const vtop = sorted[Math.floor(0.9 * (sorted.length - 1))];
-    const firstTop = per.findIndex((c, i) => speeds[i] >= 0.95 * vtop);
-    const lastTop = per.length - 1 - [...per].reverse().findIndex((c, i) => speeds[per.length - 1 - i] >= 0.95 * vtop);
-    per.forEach((c, i) => {
-      const v = speeds[i];
-      if (finite(v) && v >= 0.95 * vtop) c.tech.phase = 'vmax';
-      else if (i < firstTop) c.tech.phase = 'accel';
-      else if (i > lastTop) c.tech.phase = 'fin';
-      else c.tech.phase = 'vmax'; // trou de mesure en pleine vitesse max
-    });
-    phased = true;
-  }
+  for (const c of per) dropImpossible(c.tech);
+
+  const phased = assignPhases(per, { speedAt, coarseSpeed, finishAt });
 
   // Précision (courses simulées, points bruités de 2 à 3 cm ; écart type d'un appui, la médiane d'une course
   // est 2 à 3 fois plus serrée) :
@@ -999,7 +1074,7 @@ export function keyFrames(frames, contacts, { fps } = {}) {
   };
   const cands = contacts.map((c, j) => ({ c, j, frames: build(j) })).filter((q) => q.frames);
   if (!cands.length) return [];
-  const measured = cands.filter((q) => q.c.tech);
+  const measured = cands.filter((q) => q.c.tech && q.c.tech.phase !== 'apres');
   const top = measured.filter((q) => q.c.tech.phase === 'vmax');
   const pool = top.length ? top : measured.length ? measured : cands;
   // Le plus représentatif : posture la plus proche des médianes du groupe ; à égalité, le plus au milieu.

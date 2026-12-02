@@ -250,6 +250,14 @@ test('temps de passage : mesure pas à pas incohérente → repli sur la vitesse
   const e = evaluate(r, sim.truth, [30, 50]);
   assert.ok(Math.abs(e.biaisLongueur_m) < 0.15, `biais ${e.biaisLongueur_m}`);
   assert.ok(r.summary.validSteps >= 8, `pas valides ${r.summary.validSteps}`);
+  // Position des appuis : interpolée entre les repères (ici, la distance réelle du coureur simulé), pas tirée
+  // de la mesure pas à pas qui a dérivé.
+  const inside = r.contacts.filter((c) => c.td > passages[0].t && c.to < passages[1].t);
+  assert.ok(inside.length >= 6, `${inside.length} appuis entre les repères`);
+  for (const c of inside) {
+    const g = sim.truth.reduce((a, b) => (Math.abs(b.td - c.td) < Math.abs(a.td - c.td) ? b : a));
+    assert.ok(Math.abs(c.X - g.X) < 1, `appui à ${c.X.toFixed(2)} m, réel ${g.X.toFixed(2)} m`);
+  }
 });
 
 test('course sur piste, caméra qui pivote : vitesse suivie le long du tracé, ou repli propre', () => {

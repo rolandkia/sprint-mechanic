@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeRun, stabilizeFrames } from '../js/analysis.js';
-import { postureAt, postureIn, sideViewRatio, measureTechnique, smoothFrames, keyFrames, EXTRAS, MESURES } from '../js/technique.js';
+import { postureAt, postureIn, sideViewRatio, measureTechnique, smoothFrames, keyFrames, assignPhases, dropImpossible, EXTRAS, MESURES } from '../js/technique.js';
 import { computeHomography } from '../js/geometry.js';
 import { simulateRun, calibrationPoints } from '../js/simulate.js';
 import { LM } from '../js/analysis.js';
@@ -514,4 +514,52 @@ test('images clés d’une foulée : pose, milieu d’appui, décollage, vol, po
   // Vol : aucun pied au sol.
   assert.ok(kf[3].t > g.to && kf[3].t < gn.td);
   assert.deepEqual(keyFrames(sim.frames, [], { fps: 240 }), []);
+});
+
+test('phases avec la vitesse par tronçon : accélération repérée au buste penché, appuis après l’arrivée écartés', () => {
+  // 30 appuis toutes les 0,22 s. Buste de 60° qui se redresse jusqu'à 10° sur les 10 premiers, puis 8° ;
+  // un tronc mal lu (40°) en pleine course. Tronçons : départ → 4 s à 8,0 m/s, puis 8,4 m/s jusqu'à l'arrivée à 6,5 s.
+  const per = Array.from({ length: 30 }, (_, i) => ({ td: 0.3 + 0.22 * i, tech: { trunk: i < 10 ? 60 - 5.5 * i : i === 15 ? 40 : 8, phase: 'all' } }));
+  const splits = [{ t0: 0, t1: 4, speed: 8.0 }, { t0: 4, t1: 6.5, speed: 8.4 }];
+  const speedAt = (t) => splits.find((s) => t >= s.t0 && t <= s.t1)?.speed ?? NaN;
+  const phases = () => per.map((c) => c.tech.phase);
+
+  // Avant : tout le tronçon du départ était soit « vmax » (8,0 ≥ 95 % de 8,4), soit, plus lent, « accel » d'un bloc ;
+  // et les appuis d'après la ligne, de vitesse inconnue, faisaient la « fin de course ».
+  assert.ok(assignPhases(per, { speedAt, coarseSpeed: true, finishAt: 6.5 }));
+  const want = per.map((c, i) => (c.td > 6.5 ? 'apres' : i < 7 ? 'accel' : 'vmax'));
+  assert.deepEqual(phases(), want);
+
+  // Tronçon du départ nettement plus lent (6,5 m/s, moyenne abaissée par l'accélération) : sa fin, buste
+  // redressé, reste en vitesse max.
+  splits[0].speed = 6.5;
+  assignPhases(per, { speedAt, coarseSpeed: true, finishAt: 6.5 });
+  assert.deepEqual(phases(), want);
+
+  // Sans la ligne d'arrivée : les appuis d'après le dernier repère restent la fin de course.
+  assignPhases(per, { speedAt, coarseSpeed: true });
+  assert.deepEqual(phases(), per.map((c, i) => (c.td > 6.5 ? 'fin' : i < 7 ? 'accel' : 'vmax')));
+
+  // Départ lancé (buste droit dès le début) : rien n'est classé en accélération d'après la posture.
+  for (const c of per) c.tech.trunk = 8;
+  splits[0].speed = 8.0;
+  assignPhases(per, { speedAt, coarseSpeed: true, finishAt: 6.5 });
+  assert.ok(!phases().includes('accel'), phases().join(' '));
+});
+
+test('mesures impossibles écartées : part devant > 100 %, genou trop tendu, talon au-dessus des hanches, bassin qui saute', () => {
+  const bad = { footShare: -2.99, kneeTd: 205, kneeMin: 178, kneeGive: 27, heelRecovery: 1.22, pelvisDrop: 0.41, trunk: 68, elbow: 150 };
+  dropImpossible(bad);
+  for (const m of ['footShare', 'kneeTd', 'kneeGive', 'heelRecovery', 'pelvisDrop']) assert.ok(Number.isNaN(bad[m]), `${m} = ${bad[m]}`);
+  assert.equal(bad.kneeMin, 178);
+  assert.equal(bad.trunk, 68);
+  assert.equal(bad.elbow, 150);
+  const good = { footShare: 0.4, kneeTd: 150, kneeMin: 138, kneeGive: 12, heelRecovery: 0.8, pelvisDrop: 0.05 };
+  const copy = { ...good };
+  dropImpossible(good);
+  assert.deepEqual(good, copy);
+  // Pied posé un peu derrière le bassin (début d'accélération) : part devant négative, mais possible.
+  const early = { footShare: -0.2 };
+  dropImpossible(early);
+  assert.equal(early.footShare, -0.2);
 });
