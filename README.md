@@ -272,11 +272,24 @@ c'est encore à confirmer. Après relecture du suivi :
 |---|---|---|---|
 | Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 9 sur 10 | 0 | perdu un instant à 3,0 s ; une fois sorti de l'image, le suivi passe sur un autre coureur (2 instants sur 3) |
 | Départ de blocs au crépuscule, portrait 30 i/s, 3 t-shirts noirs | 21 sur 22 | 1 | croisement avec un coureur au même t-shirt (2,9 à 3,0 s) |
-| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 2 sur 20 | 10 | passe sur un autre coureur dès le coup de pistolet, puis sur ceux de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
+| 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 2 sur 20 | 10 | passe sur le voisin du couloir 3 dès la position « prêts », puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
 
-Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré, plusieurs
-coureurs tiennent dans la fenêtre où le squelette est cherché. D'un passage du banc à l'autre, un score peut
-bouger d'un ou deux instants (200 m : 36 puis 38 sur 39 avec le même code).
+Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré. Le squelette
+n'y est souvent pas trouvé (coureurs de 50 à 60 px), et après quelques images perdues la zone de recherche
+s'élargit assez pour prendre un voisin à une ou deux tailles. Deux corrections ont été essayées puis écartées,
+parce qu'elles cassaient le 200 m :
+
+- resserrer cette zone (5 tailles par seconde au lieu de 17,5) a donné au 60 m, selon le passage, 5 ou 13 instants
+  sur un autre coureur au lieu de 10, et l'athlète du 200 m n'était plus retrouvé après son occultation et le
+  zoom (28 sur 39) ;
+- suivre comme voisins tous les coureurs, et plus seulement ceux au même maillot, posait des voisins
+  « fantômes » sur l'athlète lui-même (16 sur 39 au 200 m).
+
+Seul changement gardé : au-delà de 50 i/s (ralentis à 120 ou 240 i/s), cette zone ne grandit plus plus vite, par
+seconde réelle, qu'à 50 i/s ; jusqu'à 50 i/s, rien ne change. Le 60 m attend donc la vidéo d'origine.
+
+D'un passage du banc à l'autre, un score peut bouger d'un ou deux instants (200 m : 36 puis 38 sur 39 avec le
+même code) ; sur le 60 m, où une seule décision change toute la suite, de bien plus (de 2 à 3 sur 20).
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 

@@ -113,6 +113,11 @@ const SHIRT_NEAR = 0.15; // en dessous : sans doute le même maillot
 const SHIRT_FAR = 0.25; // au-dessus : sûrement un autre coureur
 const SHIRT_READY = 15; // lectures nécessaires avant de se fier à la couleur du maillot
 const SHIRT_BACK = 0.18; // écart toléré pour retrouver l'athlète après une perte
+// Pendant une perte, la zone où l'athlète peut réapparaître grandit de 0,35 taille par image, mais pas plus vite
+// que 17,5 tailles par seconde (sa valeur à 50 i/s) : comptée seulement par image, elle grandissait de 84 tailles
+// par seconde à 240 i/s, et le coureur voisin était repris au bout de quelques centièmes de seconde.
+// (Plus serrée, elle évite des sauts dans un peloton mais perd l'athlète après une longue occultation ou un zoom.)
+const REACH = 17.5;
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
@@ -138,8 +143,8 @@ function pickPose(poses, pred, track, toRef, why = [], out = {}) {
   for (const p of poses) {
     const d = Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / size;
     // D'une image à l'autre, l'athlète bouge peu par rapport à sa position prévue : un saut d'une demi-taille,
-    // c'est un voisin. Pendant une perte, la zone acceptée s'élargit peu à peu.
-    if (d > 0.45 + 0.35 * track.missed) {
+    // c'est un voisin. Pendant une perte, la zone acceptée s'élargit peu à peu (voir REACH).
+    if (d > track.reach) {
       why.push('loin');
       continue;
     }
@@ -474,7 +479,9 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
           return !taken;
         });
       }
-      pose = pickPose(candidates, pred, { ...track, size: sizeRaw, sizeRef: track.size }, toRef, why, seen);
+      // (En secondes réelles : un ralenti exporté à 30 i/s reste filmé à 240 i/s.)
+      const reach = 0.45 + Math.min(0.35 * track.missed, (REACH * track.missed) / (fps * slow));
+      pose = pickPose(candidates, pred, { ...track, size: sizeRaw, sizeRef: track.size, reach }, toRef, why, seen);
     }
     // Période d'essai après une reprise : un sprinteur lancé ne marche pas. Si la personne reprise va
     // nettement moins vite que l'athlète jusque-là (spectateur, officiel qui marche), la reprise est annulée
@@ -523,6 +530,7 @@ export async function extractPoses(video, { landmarker, fps, slow = 1, t0, t1, t
         d: +(Math.hypot(p.center[0] - pred[0], p.center[1] - pred[1]) / sizeRaw).toFixed(2),
         c: p.color && { r: +p.color.r.toFixed(3), g: +p.color.g.toFixed(3), v: Math.round(p.color.v) },
         x: Math.round(p.center[0]),
+        s: Math.round(p.size),
       })),
     });
     if (pose) {
