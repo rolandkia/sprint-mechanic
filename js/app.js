@@ -4,7 +4,7 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique } from './overlay.js';
+import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawStepBox } from './overlay.js';
 import { renderCharts } from './charts.js';
 import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
 import { listSessions, saveSession, deleteSession, summarize } from './history.js';
@@ -208,6 +208,10 @@ function updateTime() {
   const t = video.currentTime || 0;
   let txt = `${fmt(t, 3)} s`;
   if (slow() > 1) txt += ` · réel ${fmt(t / slow(), 3)} s`;
+  // Repère : où l'on est dans la course (numéro de l'appui en cours).
+  const now = t / slow();
+  const cur = state.result?.ok ? state.result.contacts.filter((c) => c.td <= now + 1e-3).pop() : null;
+  if (cur && now - cur.to < 0.5) txt += ` · appui ${cur.index}`;
   $('timeLabel').textContent = txt;
   $('scrub').value = String(t);
   $('playIcon').setAttribute('d', video.paused ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
@@ -304,6 +308,72 @@ function frameAt(mediaTime) {
   return Math.abs(best.mediaTime - mediaTime) <= 0.6 / (fps() || 30) ? best : null;
 }
 
+/**
+ * Mesures du pas en cours, dans l'encadré en haut à gauche de la vidéo : longueur et durée du pas, contact, vol,
+ * vitesse, puis les angles de la pose du pied. L'encadré reste affiché jusqu'à l'appui suivant ; pendant
+ * l'appui lui-même, les angles sont aussi dessinés sur le squelette (lus sur l'image affichée).
+ */
+function drawStepInfo(ctx, k, frame, now) {
+  const r = state.result;
+  const half = 0.5 / (fps() || 30);
+  // L'appui en cours : le dernier posé avant l'instant affiché (pas plus d'une demi-seconde plus tôt).
+  let c = null;
+  for (const q of r.contacts) {
+    if ((q.tech?.t ?? q.td) - half <= now) c = q;
+    else break;
+  }
+  if (!c || now - c.to > 0.5) return false;
+  const { S, Ux, Uy } = frame.cam;
+  const deg = (v) => (Number.isFinite(v) ? `${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${fmt(Math.abs(v), 0)}°` : null);
+  const approx = r.summary.mode === 'taille' || c.step?.estimated ? '≈ ' : '';
+  const tq = c.tech;
+  if (tq && frame.pts && now <= c.to) {
+    // Pendant l'appui : les angles sont aussi dessinés sur le squelette.
+    drawTechnique(ctx, k, frame.pts, { stance: stanceLeg(frame.pts, [(c.px - Ux) / S, (c.py - Uy) / S]) });
+  }
+  // Valeurs de l'appui, les mêmes que dans le tableau (lues à la pose du pied, dans le plan de la course).
+  const a = tq ? { trunk: tq.trunk, shin: tq.shin, thigh: tq.thigh, foot: tq.footAhead } : null;
+  const st = c.step;
+  const rows = [
+    st && Number.isFinite(st.length) && ['Longueur du pas', `${approx}${fmt(st.length, 2)} m`],
+    st && Number.isFinite(st.time) && !st.hidden && ['Durée du pas', `${fmt(st.time * 1000, 0)} ms`],
+    Number.isFinite(c.contactTime) && ['Contact', `${fmt(c.contactTime * 1000, 0)} ms`],
+    st && Number.isFinite(st.flightTime) && ['Vol avant', `${fmt(st.flightTime * 1000, 0)} ms`],
+    st && Number.isFinite(st.speed) && ['Vitesse', `${approx}${fmt(st.speed, 1)} m/s`],
+    a && deg(a.trunk) && ['Tronc', deg(a.trunk)],
+    a && deg(a.shin) && ['Tibia', deg(a.shin)],
+    a && deg(a.thigh) && ['Cuisse libre', deg(a.thigh)],
+    tq && Number.isFinite(tq.kneeTd) && ['Genou à la pose', `${fmt(tq.kneeTd, 0)}°`],
+    a && Number.isFinite(a.foot) && ['Pied', `${fmt(Math.abs(a.foot) * 100, 0)} cm ${a.foot < 0 ? 'derrière' : 'devant'}`],
+  ].filter(Boolean);
+  const foot = { G: 'gauche', D: 'droit' }[c.foot];
+  const title = `Appui ${c.index}${foot ? ` · pied ${foot}` : ''}`;
+  // Petite vidéo (téléphone) : l'encadré complet cacherait l'athlète. Seul le titre reste sur l'image,
+  // les mesures défilent dans une bande sous la vidéo.
+  const small = overlay.clientHeight < 300;
+  drawStepBox(ctx, { title, rows: small ? [] : rows });
+  setStepStrip(small ? `${c.index}` : null, rows);
+  return true;
+}
+
+/** Bande des mesures du pas en cours, sous la vidéo (petits écrans). key null : bande masquée. */
+let stepStripKey = null;
+function setStepStrip(key, rows = []) {
+  if (key === stepStripKey) return;
+  stepStripKey = key;
+  const strip = $('stepStrip');
+  strip.hidden = key == null;
+  strip.replaceChildren(
+    ...(key == null ? [] : rows).map(([label, value]) => {
+      const item = document.createElement('span');
+      const b = document.createElement('strong');
+      b.textContent = value;
+      item.append(`${label} `, b);
+      return item;
+    })
+  );
+}
+
 function render() {
   const w = overlay.clientWidth;
   const h = overlay.clientHeight;
@@ -340,17 +410,11 @@ function render() {
     const now = video.currentTime / slow();
     const near = state.result.contacts.filter((c) => Math.abs(c.td - now) < 1.5);
     drawContacts(ctx, k, near, now, (x, y) => [(x - Ux) / S, (y - Uy) / S]);
-    // Pendant un appui vu de côté : angles de la technique sur le squelette de l'image affichée.
-    const c = $('showAngles').checked && frame.pts ? state.result.contacts.find((q) => q.tech && now >= q.tech.t - 0.5 / (fps() || 30) && now <= q.to) : null;
-    if (c) {
-      const P = [(c.px - Ux) / S, (c.py - Uy) / S];
-      const stance = stanceLeg(frame.pts, P);
-      const p = postureAt(frame.pts, stance, c.tech.dir);
-      const cm = Number.isFinite(c.tech.pxPerMeter) ? ((p.footAhead * S) / c.tech.pxPerMeter) * 100 : NaN;
-      const foot = { G: 'pied gauche', D: 'pied droit' }[c.foot] || '';
-      drawTechnique(ctx, k, frame.pts, { stance, values: { trunk: p.trunk, shin: p.shin, thigh: p.thigh, cm }, title: `Appui ${c.index}${foot ? ` · ${foot}` : ''}` });
-    }
   }
+  // Mesures du pas en cours (encadré en haut à gauche, ou bande sous la vidéo sur petit écran).
+  let stepInfo = false;
+  if (frame?.cam && state.result?.ok && $('showAngles').checked) stepInfo = drawStepInfo(ctx, k, frame, video.currentTime / slow());
+  if (!stepInfo) setStepStrip(null);
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
     const b = state.pickBox;
@@ -457,7 +521,7 @@ function personCrop(q) {
   const [x0, y0, x1, y1] = q.box;
   const h = Math.max(40, 1.3 * (y1 - y0), (1.15 * (x1 - x0) * TH) / TW);
   const w = (h * TW) / TH;
-  ctx.fillStyle = '#1f1b16';
+  ctx.fillStyle = '#14171a';
   ctx.fillRect(0, 0, TW, TH);
   try {
     ctx.drawImage(video, (x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h, 0, 0, TW, TH);
@@ -1061,7 +1125,32 @@ function updateSteps() {
     calMode() === 'taille' ? state.passages.length >= 2 : !!state.calib.H
   );
   $('stepRun').classList.toggle('done', !!state.result?.ok && !state.stale);
+  // Résumé de chaque étape, lisible sans la déplier.
+  const race = trackChoice();
+  const n = state.passages.length;
+  $('stepVideoSum').textContent = loaded && fps() > 0 ? `${fmt(fps(), 0)} i/s${slow() > 1 ? `, ralenti ×${slow()}` : ''}` : loaded ? 'cadence à indiquer' : '';
+  $('stepZoneSum').textContent = !loaded ? '' : state.target ? 'athlète choisi' : 'à désigner';
+  $('stepCalibSum').textContent = !loaded
+    ? ''
+    : calMode() === 'taille'
+      ? [race ? `${race.race} m, couloir ${race.lane}` : '', n ? `${n} passage${n > 1 ? 's' : ''}` : 'sans passage'].filter(Boolean).join(' · ')
+      : state.calib.H
+        ? '4 plots placés'
+        : 'plots à placer';
+  $('stepRunSum').textContent = state.result?.ok && !state.stale ? 'terminée' : '';
+  focusStep();
   updateRunButton();
+}
+
+// L'étape à faire est dépliée ; une étape terminée se replie d'elle-même (on peut toujours la rouvrir).
+const STEP_IDS = ['stepVideo', 'stepZone', 'stepCalib', 'stepRun'];
+let autoStep = null;
+function focusStep() {
+  const next = (video.videoWidth && STEP_IDS.find((id) => !$(id).classList.contains('done'))) || null;
+  if (next === autoStep) return;
+  if (autoStep && $(autoStep).classList.contains('done')) $(autoStep).open = false;
+  if (next) $(next).open = true;
+  autoStep = next;
 }
 
 /**
@@ -1197,7 +1286,7 @@ function thumbnail(pts, { width = 132, height = 176, marker = true } = {}) {
   const w = (h * TW) / TH;
   const sx = (x0 + x1) / 2 - w / 2;
   const sy = (y0 + y1) / 2 - h / 2;
-  ctx.fillStyle = '#1f1b16';
+  ctx.fillStyle = '#14171a';
   ctx.fillRect(0, 0, TW, TH);
   try {
     ctx.drawImage(video, sx, sy, w, h, 0, 0, TW, TH);
@@ -1497,6 +1586,8 @@ const svgIcon = (id) => {
   return svg;
 };
 
+let shownKpis = null; // valeurs affichées, pour repérer ce qu'une correction change
+
 function showResults(r, { open = true } = {}) {
   const s = r.summary;
   const approx = s.mode === 'taille' ? '≈ ' : '';
@@ -1510,13 +1601,16 @@ function showResults(r, { open = true } = {}) {
         : s.mode === 'passages'
           ? 'calé sur tes temps de passage'
           : "échelle d'après ta taille";
-  $('resultsMeta').textContent = `${state.fileName} · ${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
+  // (Le nom de la course est déjà en tête du panneau.)
+  $('resultsMeta').textContent = `${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
   const total = splits ? splits.reduce((a, sp) => a + sp.time, 0) : NaN;
   const rows = [];
-  const cf = r.confidence?.items || {};
+  // Voyants par ligne : seulement pour une mesure moins sûre que l'ensemble (le détail est dans « Confiance des mesures »).
+  const overall = r.confidence?.global ?? 5;
+  const cf = Object.fromEntries(Object.entries(r.confidence?.items || {}).map(([k, v]) => [k, v.score != null && v.score < overall ? v : null]));
   // Distances non mesurables sur cette vidéo : on met en tête ce qui est solide (la cadence).
   const noDist = !splits && !Number.isFinite(s.speed);
   const freq = (headline) =>
@@ -1535,7 +1629,7 @@ function showResults(r, { open = true } = {}) {
         'Vitesse max',
         approx + fmt(s.vmax, 2),
         'm/s',
-        s.track ? `tenue sur 1 s${s.track.vmaxAt ? `, vers ${fmt(s.track.vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : 'longueur de 2 pas ÷ leur durée',
+        s.track ? `tenue sur 1 s${s.track.vmaxAt ? `, vers ${fmt(s.track.vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : '',
         false,
         cf.vmax
       )
@@ -1543,13 +1637,13 @@ function showResults(r, { open = true } = {}) {
   }
   if (!noDist) {
     rows.push(
-      measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : 'moyenne', false, cf.distance),
+      measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : '', false, cf.distance),
       freq(false)
     );
   }
   rows.push(
-    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', 'moyenne au sol', false, cf.timing),
-    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', 'moyenne en l’air', false, cf.timing)
+    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', '', false, cf.timing),
+    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', '', false, cf.timing)
   );
   if (s.hiddenSteps > 0 || noDist) {
     rows.push(
@@ -1562,7 +1656,24 @@ function showResults(r, { open = true } = {}) {
     );
   }
   if (noDist) rows.push(measure('Vitesse et longueur de pas', '—', '', 'ajoute des temps de passage à l’étape 3'));
-  $('kpis').replaceChildren(...rows);
+  // Le panneau porte le chiffre principal et trois lignes ; le reste passe dessous, sur fond clair.
+  const board = rows.slice(0, 4);
+  const more = rows.slice(4);
+  // Après une correction (vignette retirée, passage ajouté) : les chiffres qui ont changé restent allumés.
+  const seen = {};
+  for (const el of rows) {
+    const key = el.querySelector('.measure-label').textContent;
+    const val = el.querySelector('.measure-value').textContent;
+    if (!open && shownKpis && key in shownKpis && shownKpis[key] !== val) el.classList.add('changed');
+    seen[key] = val;
+  }
+  shownKpis = seen;
+  $('kpis').replaceChildren(...board);
+  $('kpisMore').replaceChildren(...more);
+  $('kpisMore').hidden = !more.length;
+  $('resultsTitle').textContent = (state.fileName || '').replace(/\.[^.]+$/, '') || 'Ta course';
+  $('boardLamps').replaceChildren(...(r.confidence?.global ? [confDots({ score: r.confidence.global, why: ['moyenne des mesures'] })] : []));
+  renderRail(r);
 
   $('warnings').replaceChildren(
     ...r.warnings.map((w) => {
@@ -1583,16 +1694,21 @@ function showResults(r, { open = true } = {}) {
   renderSplits(r);
   // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
   const speedCard = $('chartSpeed').closest('.chart-card');
-  speedCard.querySelector('h2').textContent = (s.estimated && !s.track) || noDist ? 'Fréquence des pas' : 'Vitesse';
+  speedCard.querySelector('h3').textContent = (s.estimated && !s.track) || noDist ? 'Fréquence des pas' : 'Vitesse';
   speedCard.querySelector('figcaption p').textContent = noDist
     ? 'Nombre de pas par seconde, mesuré pas à pas. Pour la vitesse, ajoute des temps de passage à l’étape 3.'
     : s.track
-    ? 'Courbe : ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points : la même vitesse à chaque pas.'
+    ? 'Courbe\u00a0: ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points\u00a0: la même vitesse à chaque pas.'
     : s.estimated
     ? "Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution."
-    : 'Points : vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe : position des hanches, plus détaillée mais plus bruitée.';
+    : 'Points\u00a0: vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe\u00a0: position des hanches, plus détaillée mais plus bruitée.';
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
+  if (!$('chartsFold').dataset.init) {
+    $('chartsFold').dataset.init = '1';
+    $('chartsFold').open = matchMedia('(min-width: 960px)').matches; // sur ordinateur, la place ne manque pas
+  }
+  $('chartsSum').textContent = [(s.estimated && !s.track) || noDist ? 'fréquence' : 'vitesse', $('chartLength').closest('.chart-card').hidden ? '' : 'longueur de pas', 'temps de contact'].filter(Boolean).join(', ');
   renderTable(r);
   renderTechnique(r);
   renderConfidence(r);
@@ -1601,6 +1717,55 @@ function showResults(r, { open = true } = {}) {
   updateSteps();
   if (open) showView('results');
 }
+
+// ---------- Frise des appuis ----------
+
+/** La course sur une règle de temps : un trait par appui (bleu à gauche, vert à droite), trous hachurés. */
+function renderRail(r) {
+  const cs = r.contacts;
+  const rail = $('rail');
+  rail.hidden = cs.length < 2;
+  if (rail.hidden) return;
+  const t0 = cs[0].td;
+  const t1 = cs[cs.length - 1].to;
+  const pos = (t) => `${(100 * (t - t0)) / (t1 - t0)}%`;
+  const track = $('railTrack');
+  const marks = [];
+  for (const h of r.hidden || []) {
+    if (h.n < 3) continue;
+    const gap = document.createElement('span');
+    gap.className = 'rail-gap';
+    gap.style.left = pos(h.t0);
+    gap.style.width = `${(100 * (h.t1 - h.t0)) / (t1 - t0)}%`;
+    marks.push(gap);
+  }
+  for (const c of cs) {
+    const tick = document.createElement('i');
+    tick.className = c.foot === 'G' ? 'G' : c.foot === 'D' ? 'D' : '';
+    tick.style.left = pos((c.td + c.to) / 2);
+    marks.push(tick);
+  }
+  // Traits aussi larges que possible sans se toucher (8 px au plus, 2 px au moins).
+  track.style.setProperty('--tick', `${Math.max(2, Math.min(8, Math.floor((track.clientWidth || 340) / (cs.length * 1.7))))}px`);
+  track.replaceChildren(...marks);
+  const hiddenSteps = r.summary.hiddenSteps || 0;
+  track.setAttribute('aria-label', `Frise de la course : ${cs.length} appuis en ${fmt(t1 - t0, 1)} secondes` + (hiddenSteps ? `, dont des passages où tu n'es pas visible` : ''));
+  $('railInfo').textContent = `${cs.length} appuis` + (hiddenSteps ? ` · ${hiddenSteps} pas estimés` : '');
+  $('railEnd').textContent = `${fmt(t1 - t0, 1)} s`;
+  track.classList.toggle('clickable', !!video.videoWidth);
+}
+
+// Toucher la frise : revoir l'appui le plus proche sur la vidéo.
+$('railTrack').addEventListener('click', (e) => {
+  const cs = state.result?.contacts;
+  if (!cs?.length || !video.videoWidth) return;
+  const box = e.currentTarget.getBoundingClientRect();
+  const t = cs[0].td + ((e.clientX - box.left) / box.width) * (cs[cs.length - 1].to - cs[0].td);
+  const c = cs.reduce((a, b) => (Math.abs((b.td + b.to) / 2 - t) < Math.abs((a.td + a.to) / 2 - t) ? b : a));
+  video.pause();
+  video.currentTime = Math.min(video.duration - 1e-3, (c.tech ? c.tech.t : (c.td + c.to) / 2) * slow());
+  showView('video', { scroll: false });
+});
 
 // ---------- Historique des séances (sur l'appareil) ----------
 
@@ -1623,6 +1788,7 @@ function renderHistory() {
   const list = listSessions();
   $('historyCard').hidden = !list.length;
   const current = list.find((e) => e.id === state.session?.id && state.result?.ok);
+  $('historySum').textContent = `${list.length} séance${list.length > 1 ? 's' : ''}`;
   $('historyList').replaceChildren(
     ...list.map((e) => {
       const li = document.createElement('li');
@@ -1703,6 +1869,7 @@ function renderConfidence(r) {
   };
   $('confCard').hidden = !items.length;
   if (!items.length) return;
+  $('confSum').textContent = `${c.global} sur 5 en moyenne`;
   const head = $('confGlobal');
   head.replaceChildren(confDots({ score: c.global, why: [] }), document.createTextNode(` ${c.global} sur 5 en moyenne`));
   $('confList').replaceChildren(
@@ -1736,6 +1903,8 @@ function renderReview() {
   if (card.hidden) return;
   const off = thumbs.filter((th) => th.off).length;
   const doubt = thumbs.filter((th) => th.doubt && !th.off).length;
+  $('reviewSum').textContent = [`${thumbs.length} vignettes`, doubt ? `${doubt} à vérifier` : '', off ? `${off} retirée${off > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+  if (doubt) card.open = true;
   $('reviewNote').hidden = !off && !doubt;
   $('reviewNote').textContent = [
     doubt
@@ -1875,6 +2044,10 @@ function renderTechnique(r) {
 
 function renderTechList(tq) {
   const phase = tq.available ? tq.phases.find((p) => p.key === techPhase) : null;
+  const lead = phase?.values.footShare;
+  $('techSum').textContent = phase
+    ? `Pied devant le bassin ${TECH[0].value(phase.values)}${lead?.status ? ` · ${STATUS[lead.status][0].toLowerCase()}` : ''}`
+    : 'non mesurée sur cette vidéo';
   $('techList').replaceChildren(
     ...(phase
       ? TECH.map((m) => {
@@ -2032,12 +2205,12 @@ $('btnKinoSave').addEventListener('click', () => {
   c.width = W * figs.length;
   c.height = H + 44;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1f1b16';
+  ctx.fillStyle = '#14171a';
   ctx.fillRect(0, 0, c.width, c.height);
   figs.forEach((fig, i) => {
     ctx.drawImage(fig.querySelector('canvas'), i * W, 0);
     ctx.fillStyle = '#fff';
-    ctx.font = '700 18px Nunito, system-ui, sans-serif';
+    ctx.font = '700 18px Barlow, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(fig.querySelector('figcaption').textContent, i * W + W / 2, H + 28);
   });
@@ -2084,15 +2257,15 @@ function renderSplits(r) {
     return tr;
   });
   $('splits').querySelector('tbody').replaceChildren(...rows);
+  const first = splits[0];
+  const last = splits[splits.length - 1];
+  $('splitsSum').textContent =
+    `${fmt(first.from, 0)} → ${fmt(last.to, 0)} m en ${fmt(splits.reduce((a, sp) => a + sp.time, 0), 2)} s` +
+    (splits.length > 1 ? ` · ${splits.length} tronçons` : '');
 }
 
 function renderTable(r) {
-  const details = $('tableDetails');
-  $('tableSummary').textContent = `Voir les ${r.contacts.length} appuis un par un`;
-  if (!details.dataset.init) {
-    details.dataset.init = '1';
-    details.open = matchMedia('(min-width: 960px)').matches; // replié sur téléphone : le tableau est long
-  }
+  $('tableSummary').textContent = `${r.contacts.length} appuis, à revoir un par un sur la vidéo`;
   const tbody = $('table').querySelector('tbody');
   const FOOT = { G: 'Gauche', D: 'Droit', '?': '?' };
   const CHECK = { confirmé: "nombre vérifié par l'alternance des pieds", corrigé: "nombre ajusté d'après le pied vu à la reprise" };
@@ -2208,6 +2381,8 @@ async function showDemo() {
 }
 $('btnDemo').addEventListener('click', showDemo);
 document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', showDemo));
+// Lien direct vers l'exemple : …/?demo (sert aussi aux captures d'écran du README).
+if (new URLSearchParams(location.search).has('demo')) showDemo();
 
 updateSteps();
 renderHistory();

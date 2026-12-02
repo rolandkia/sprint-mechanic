@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f1ea">
+  <meta name="theme-color" content="#14171a">
   <title>Sprint Vidéo</title>
   <meta name="description" content="Filme ton sprint au téléphone : appuis, longueur et fréquence des pas, vitesse, temps de passage et temps de contact, analysés dans ton navigateur.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231f1b16'/%3E%3Cpath d='M9 24 17 8M15 24l8-16' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffb300'/%3E%3Cpath d='M9 24 17 8M15 24l8-16' stroke='%2314171a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="Sprint Vidéo">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
   <script type="module" src="js/app.js"></script>
@@ -68,7 +68,7 @@
         <section class="card stage" id="stage" aria-label="Vidéo">
           <div id="dropzone" class="dropzone">
             <h2>Ajoute la vidéo de ta course</h2>
-            <p>Depuis ta pellicule ou tes fichiers. Idéal : filmée de côté, 60 images par seconde ou plus.</p>
+            <p>Idéal : filmée de côté, 60 images par seconde ou plus.</p>
             <label class="btn btn-primary btn-block">
               <svg aria-hidden="true"><use href="#i-upload"/></svg>
               Choisir une vidéo
@@ -95,6 +95,7 @@
                 </div>
               </div>
             </div>
+            <div class="step-strip" id="stepStrip" aria-label="Mesures du pas affiché" hidden></div>
             <div id="clickHint" class="click-hint" role="status" hidden></div>
             <div class="transport">
               <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
@@ -126,7 +127,7 @@
           <div class="player-options" role="group" aria-label="Affichage sur la vidéo">
             <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
             <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
-            <label class="chip"><input type="checkbox" id="showAngles" checked><span>Angles</span></label>
+            <label class="chip"><input type="checkbox" id="showAngles" checked><span>Mesures</span></label>
             <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
             <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
             <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
@@ -135,11 +136,10 @@
         </div>
 
         <div class="steps">
-          <section class="card step" id="stepVideo" aria-labelledby="stepVideoTitle">
-            <header class="step-head">
-              <span class="step-mark" aria-hidden="true"><span class="step-num">1</span><svg class="tick"><use href="#i-check"/></svg></span>
-              <h2 id="stepVideoTitle">Ta vidéo</h2>
-            </header>
+          <details class="step" id="stepVideo">
+            <summary class="step-head"><span class="step-mark" aria-hidden="true"><span class="step-num">1</span><svg class="tick"><use href="#i-check"/></svg></span>
+              <h2 id="stepVideoTitle">Ta vidéo</h2><span class="step-sum" id="stepVideoSum"></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
             <div class="field-row">
               <label class="field">
                 <span>Images par seconde</span>
@@ -160,26 +160,26 @@
               <summary><svg aria-hidden="true"><use href="#i-chevron"/></svg>Quel ralenti choisir ?</summary>
               <p>Si ta vidéo <strong>se lit au ralenti</strong> (par exemple un 240 images par seconde exporté en 30), indique le facteur : 240 ÷ 30 = ×8. Si elle se lit en temps réel, laisse « Aucun ».</p>
             </details>
-          </section>
+          </div>
+          </details>
 
-          <section class="card step" id="stepZone" aria-labelledby="stepZoneTitle">
-            <header class="step-head">
-              <span class="step-mark" aria-hidden="true"><span class="step-num">2</span><svg class="tick"><use href="#i-check"/></svg></span>
-              <h2 id="stepZoneTitle">Toi au départ</h2>
-            </header>
-            <p class="hint">Avance la vidéo au début du passage à analyser et touche « C'est moi, ici » : les coureurs trouvés sur l'image sont numérotés, touche ton cadre. Trop petit à l'image ? Zoome d'abord (+ ou en pinçant), ou trace un cadre autour de toi.</p>
+          <details class="step" id="stepZone">
+            <summary class="step-head"><span class="step-mark" aria-hidden="true"><span class="step-num">2</span><svg class="tick"><use href="#i-check"/></svg></span>
+              <h2 id="stepZoneTitle">Toi au départ</h2><span class="step-sum" id="stepZoneSum"></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
+            <p class="hint">Avance la vidéo au début du passage à analyser et touche « C'est moi, ici » : les coureurs trouvés sur l'image sont numérotés : touche ta vignette sous la vidéo, ou ton cadre sur l'image. Trop petit ? Zoome d'abord (+ ou en pinçant), ou trace un cadre autour de toi.</p>
             <div class="btn-row">
               <button id="btnPick" class="btn btn-secondary" type="button">C'est moi, ici</button>
               <button id="btnEnd" class="btn btn-secondary" type="button">Fin ici</button>
             </div>
             <p class="status" id="zoneLabel">Zone : toute la vidéo.</p>
-          </section>
+          </div>
+          </details>
 
-          <section class="card step" id="stepCalib" aria-labelledby="stepCalibTitle">
-            <header class="step-head">
-              <span class="step-mark" aria-hidden="true"><span class="step-num">3</span><svg class="tick"><use href="#i-check"/></svg></span>
-              <h2 id="stepCalibTitle">Les distances</h2>
-            </header>
+          <details class="step" id="stepCalib">
+            <summary class="step-head"><span class="step-mark" aria-hidden="true"><span class="step-num">3</span><svg class="tick"><use href="#i-check"/></svg></span>
+              <h2 id="stepCalibTitle">Les distances</h2><span class="step-sum" id="stepCalibSum"></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
             <div class="segmented" role="radiogroup" aria-label="Façon de mesurer les distances">
               <label><input type="radio" name="calmode" value="taille" checked><span>Caméra libre</span></label>
               <label><input type="radio" name="calmode" value="plots"><span>Caméra fixe</span></label>
@@ -236,13 +236,13 @@
               </div>
               <p class="status" id="calibLabel">Touche les 4 plots sur la vidéo, dans l'ordre du schéma.</p>
             </div>
-          </section>
+          </div>
+          </details>
 
-          <section class="card step" id="stepRun" aria-labelledby="stepRunTitle">
-            <header class="step-head">
-              <span class="step-mark" aria-hidden="true"><span class="step-num">4</span><svg class="tick"><use href="#i-check"/></svg></span>
-              <h2 id="stepRunTitle">L'analyse</h2>
-            </header>
+          <details class="step" id="stepRun">
+            <summary class="step-head"><span class="step-mark" aria-hidden="true"><span class="step-num">4</span><svg class="tick"><use href="#i-check"/></svg></span>
+              <h2 id="stepRunTitle">L'analyse</h2><span class="step-sum" id="stepRunSum"></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="step-body">
             <label class="field">
               <span>Précision du squelette</span>
               <select id="model">
@@ -251,18 +251,19 @@
                 <option value="heavy">Maximale (plus lent)</option>
               </select>
             </label>
-            <p id="runError" class="error" role="alert" hidden></p>
-            <div class="run-bar" id="runBar">
-              <button id="btnRun" class="btn btn-primary btn-block btn-run" type="button" disabled>Lancer l'analyse</button>
-              <div id="progress" class="progress" hidden>
-                <div class="progress-text">
-                  <span id="progressLabel">Préparation…</span>
-                  <button id="btnCancel" class="link-btn" type="button">Annuler</button>
-                </div>
-                <div class="progress-track"><span id="progressBar"></span></div>
+          </div>
+          </details>
+          <p id="runError" class="error" role="alert" hidden></p>
+          <div class="run-bar" id="runBar">
+            <button id="btnRun" class="btn btn-primary btn-block btn-run" type="button" disabled>Lancer l'analyse</button>
+            <div id="progress" class="progress" hidden>
+              <div class="progress-text">
+                <span id="progressLabel">Préparation…</span>
+                <button id="btnCancel" class="link-btn" type="button">Annuler</button>
               </div>
+              <div class="progress-track"><span id="progressBar"></span></div>
             </div>
-          </section>
+          </div>
         </div>
       </div>
     </section>
@@ -277,33 +278,45 @@
       </div>
 
       <div id="results" class="results" hidden>
-        <section class="card summary">
-          <h1 id="resultsTitle">Ta course est analysée</h1>
-          <p class="meta" id="resultsMeta"></p>
-          <div class="measures" id="kpis"></div>
+        <div class="results-side">
+          <section class="board" aria-labelledby="resultsTitle">
+            <div class="board-head">
+              <h1 id="resultsTitle">Ta course</h1>
+              <span class="board-lamps" id="boardLamps"></span>
+            </div>
+            <div class="measures" id="kpis"></div>
+            <p class="meta" id="resultsMeta"></p>
+          </section>
+          <div class="rail" id="rail" hidden>
+            <p class="rail-legend"><span id="railInfo"></span><span class="rail-key"><span class="foot G">gauche</span><span class="foot D">droit</span></span><span id="railEnd"></span></p>
+            <div class="rail-track" id="railTrack" role="img"></div>
+          </div>
+          <div class="measures more" id="kpisMore"></div>
           <div class="summary-actions">
             <button id="btnReplay" class="btn btn-primary btn-block" type="button" hidden><svg aria-hidden="true"><use href="#i-play"/></svg>Revoir mes appuis</button>
-            <button id="btnCsv" class="btn btn-secondary btn-block" type="button"><svg aria-hidden="true"><use href="#i-download"/></svg>Exporter en CSV</button>
           </div>
-        </section>
+          <ul class="notes" id="warnings"></ul>
+        </div>
 
-        <section class="card review-card" id="reviewCard" hidden aria-labelledby="reviewTitle">
-          <h2 id="reviewTitle">C'est bien toi partout ?</h2>
+        <div class="results-main">
+        <details class="fold" id="reviewCard" hidden open>
+          <summary><span class="fold-head"><h2 class="fold-title" id="reviewTitle">C'est bien toi partout ?</h2><span class="fold-sum" id="reviewSum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
           <p class="hint">Voici la personne suivie, du départ à l'arrivée. Touche les vignettes où ce n'est pas toi : le passage est retiré des mesures.</p>
           <div class="thumb-strip" id="thumbStrip" role="group" aria-label="Personne suivie au fil de la course"></div>
           <p class="tech-note" id="reviewNote" hidden></p>
-        </section>
-
-        <section class="card conf-card" id="confCard" hidden aria-labelledby="confTitle">
-          <h2 id="confTitle">Confiance des mesures</h2>
+          </div>
+        </details>
+        <details class="fold" id="confCard" hidden>
+          <summary><span class="fold-head"><h2 class="fold-title" id="confTitle">Confiance des mesures</h2><span class="fold-sum" id="confSum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
           <p class="hint" id="confGlobal"></p>
           <ul class="conf-list" id="confList"></ul>
-        </section>
-
-        <ul class="notes" id="warnings"></ul>
-
-        <section class="card splits-card" id="splitsCard" hidden>
-          <h2>Temps de passage</h2>
+          </div>
+        </details>
+        <details class="fold" id="splitsCard" hidden>
+          <summary><span class="fold-head"><h2 class="fold-title">Temps de passage</h2><span class="fold-sum" id="splitsSum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
           <div class="table-scroll">
             <table id="splits">
               <thead>
@@ -313,16 +326,17 @@
                   <th scope="col">Vitesse (m/s)</th>
                   <th scope="col">Pas</th>
                   <th scope="col">Longueur (m)</th>
-                  <th scope="col" class="col-extra">Fréquence (Hz)</th>
+                  <th scope="col">Fréquence (Hz)</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
-        </section>
-
-        <section class="card tech-card" id="techCard" hidden aria-labelledby="techTitle">
-          <h2 id="techTitle">Technique à la pose du pied</h2>
+          </div>
+        </details>
+        <details class="fold" id="techCard" hidden>
+          <summary><span class="fold-head"><h2 class="fold-title" id="techTitle">Technique à la pose du pied</h2><span class="fold-sum" id="techSum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
           <p class="hint" id="techMeta"></p>
           <div class="segmented" id="techPhases" role="radiogroup" aria-label="Phase de course"></div>
           <ul class="tech-list" id="techList"></ul>
@@ -340,30 +354,33 @@
             <div class="kino" id="kino" hidden></div>
             <button id="btnKinoSave" class="link-btn" type="button" hidden>Enregistrer la planche</button>
           </div>
-        </section>
-
+          </div>
+        </details>
+        <details class="fold" id="chartsFold">
+          <summary><span class="fold-head"><h2 class="fold-title">Graphiques</h2><span class="fold-sum" id="chartsSum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
         <div class="charts">
-          <figure class="card chart-card chart-wide">
+          <figure class="chart-card chart-wide">
             <figcaption>
-              <h2>Vitesse</h2>
-              <p>Points : vitesse mesurée sur chaque pas. Courbe : position des hanches, plus détaillée mais plus bruitée.</p>
+              <h3>Vitesse</h3>
+              <p>Points&nbsp;: vitesse mesurée sur chaque pas. Courbe&nbsp;: position des hanches, plus détaillée mais plus bruitée.</p>
             </figcaption>
             <div class="chart-box tall"><canvas id="chartSpeed" aria-label="Graphique au cours du temps"></canvas></div>
           </figure>
-          <figure class="card chart-card">
-            <figcaption><h2>Longueur de pas</h2><p>Distance entre deux appuis. Compare gauche et droite pour repérer une asymétrie.</p></figcaption>
+          <figure class="chart-card">
+            <figcaption><h3>Longueur de pas</h3><p>Distance entre deux appuis. Compare gauche et droite pour repérer une asymétrie.</p></figcaption>
             <div class="chart-box"><canvas id="chartLength" aria-label="Longueur de chaque pas"></canvas></div>
           </figure>
-          <figure class="card chart-card">
-            <figcaption><h2>Temps de contact</h2><p>Durée de chaque appui au sol. Plus court à pleine vitesse, c'est mieux.</p></figcaption>
+          <figure class="chart-card">
+            <figcaption><h3>Temps de contact</h3><p>Durée de chaque appui au sol. Plus court à pleine vitesse, c'est mieux.</p></figcaption>
             <div class="chart-box"><canvas id="chartContact" aria-label="Temps de contact de chaque appui"></canvas></div>
           </figure>
         </div>
-
-        <section class="card table-card">
-          <h2>Appui par appui</h2>
-          <details class="more table-details" id="tableDetails">
-            <summary><svg aria-hidden="true"><use href="#i-chevron"/></svg><span id="tableSummary">Voir tous les appuis</span></summary>
+          </div>
+        </details>
+        <details class="fold" id="tableDetails">
+          <summary><span class="fold-head"><h2 class="fold-title">Appui par appui</h2><span class="fold-sum" id="tableSummary"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
           <p class="hint">Les colonnes « pas » décrivent le pas qui arrive sur l'appui. Touche une ligne pour revoir l'appui sur la vidéo.</p>
           <div class="table-scroll">
             <table id="table">
@@ -376,7 +393,7 @@
                   <th scope="col">Vol avant (ms)</th>
                   <th scope="col">Pas (m)</th>
                   <th scope="col">Durée (s)</th>
-                  <th scope="col">Fréquence (Hz)</th>
+                  <th scope="col" class="col-extra">Fréquence (Hz)</th>
                   <th scope="col">Vitesse (m/s)</th>
                   <th scope="col" class="col-extra">Pied devant (cm)</th>
                   <th scope="col" class="col-extra">Tibia (°)</th>
@@ -388,14 +405,20 @@
               <tbody></tbody>
             </table>
           </div>
-          </details>
-        </section>
+          </div>
+        </details>
+          <div class="results-export">
+            <button id="btnCsv" class="btn btn-secondary" type="button"><svg aria-hidden="true"><use href="#i-download"/></svg>Exporter en CSV</button>
+          </div>
+        </div>
       </div>
-      <section class="card history-card" id="historyCard" hidden aria-labelledby="historyTitle">
-        <h2 id="historyTitle">Mes séances</h2>
+      <details class="fold history" id="historyCard" hidden>
+          <summary><span class="fold-head"><h2 class="fold-title" id="historyTitle">Mes séances</h2><span class="fold-sum" id="historySum"></span></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="fold-body">
         <p class="hint">Gardées sur cet appareil, sans la vidéo. Les écarts sont donnés par rapport à l'analyse affichée.</p>
         <ul class="history-list" id="historyList"></ul>
-      </section>
+          </div>
+        </details>
     </section>
 
     <!-- Conseils -->
@@ -434,7 +457,7 @@
         </ul>
 
         <h2 id="references">Comparer ta technique</h2>
-        <p class="article-p">Mets la vidéo sur un de tes appuis en vitesse max (le bouton « Angles » affiche tes mesures), puis compare avec des sprinteurs filmés de côté. Regarde où se pose le pied par rapport au bassin, l'inclinaison du tibia et du tronc, et le genou de la jambe libre.</p>
+        <p class="article-p">Mets la vidéo sur un de tes appuis en vitesse max (l'option « Mesures » les affiche sur la vidéo), puis compare avec des sprinteurs filmés de côté. Regarde où se pose le pied par rapport au bassin, l'inclinaison du tibia et du tronc, et le genou de la jambe libre.</p>
         <ul>
           <li><strong>Tronc</strong> : 8 à 20° vers l'avant chez les finalistes du 100 m des Mondiaux 2017. En accélération, environ 45 à 50° au premier appui, redressé vers le 15<sup>e</sup>.</li>
           <li><strong>Tibia à la pose</strong> : cheville 2 à 16° devant le genou chez ces finalistes, 5° en moyenne chez des sprinteurs de 10,3 à 12,1 s. Au premier appui du départ, il est au contraire très penché vers l'avant.</li>

@@ -5,7 +5,7 @@ const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, max
 const FOOT_NAME = { G: 'pied gauche', D: 'pied droit', '?': 'pied ?' };
 
 let charts = [];
-if (globalThis.Chart) Chart.defaults.font.family = 'Nunito, ui-rounded, system-ui, sans-serif';
+if (globalThis.Chart) Chart.defaults.font.family = 'Barlow, system-ui, sans-serif';
 
 function tokens() {
   const css = getComputedStyle(document.documentElement);

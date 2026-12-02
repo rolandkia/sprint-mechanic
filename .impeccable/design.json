@@ -1,352 +1,397 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T15:18:00Z",
+  "generatedAt": "2026-12-02T10:40:00Z",
   "title": "Design System: Sprint Vidéo",
   "extensions": {
     "colorMeta": {
-      "ground-sand": {
+      "ground": {
         "role": "neutral",
-        "displayName": "Sable",
-        "canonical": "#f6f1ea",
+        "displayName": "Gris-vert pâle",
+        "canonical": "#f3f5f0",
         "tonalRamp": [
-          "#30281d",
-          "#52432d",
-          "#775e3b",
-          "#a68049",
-          "#bd9f75",
-          "#cfbea6",
-          "#e2dacf",
-          "#f5f3f0"
+          "#272a22",
+          "#444d38",
+          "#62714b",
+          "#7f9362",
+          "#9dad85",
+          "#bac6a9",
+          "#d8ddd0",
+          "#f3f4f1"
         ]
       },
-      "card-white": {
+      "white": {
         "role": "neutral",
-        "displayName": "Blanc carte",
+        "displayName": "Blanc",
         "canonical": "#ffffff",
         "tonalRamp": [
           "#262626",
-          "#404040",
-          "#595959",
-          "#787878",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
           "#999999",
-          "#bababa",
-          "#d9d9d9",
+          "#b8b8b8",
+          "#d6d6d6",
           "#f2f2f2"
         ]
       },
-      "hairline": {
+      "line": {
         "role": "neutral",
         "displayName": "Filet",
-        "canonical": "#ece3d6",
+        "canonical": "#dde1d8",
         "tonalRamp": [
-          "#2f281e",
-          "#51432f",
-          "#755e3e",
-          "#a2804d",
-          "#ba9f78",
-          "#cdbea7",
-          "#e1dad0",
-          "#f5f3f0"
+          "#272924",
+          "#43493b",
+          "#606b52",
+          "#7c8a6a",
+          "#9aa68c",
+          "#b9c1ae",
+          "#d7dad2",
+          "#f2f3f1"
         ]
       },
-      "hairline-strong": {
+      "line-strong": {
         "role": "neutral",
         "displayName": "Filet appuyé",
-        "canonical": "#dccfbd",
+        "canonical": "#c3c9bd",
         "tonalRamp": [
-          "#2d271f",
-          "#4e4232",
-          "#705d42",
-          "#9b7e54",
-          "#b59d7d",
-          "#cabdaa",
-          "#e0dad2",
-          "#f4f3f0"
+          "#262824",
+          "#42483d",
+          "#5e6855",
+          "#7a876e",
+          "#99a38f",
+          "#b8bfb0",
+          "#d6d9d3",
+          "#f2f3f2"
         ]
       },
-      "field-cream": {
+      "track": {
         "role": "neutral",
-        "displayName": "Crème champ",
-        "canonical": "#fbf8f3",
+        "displayName": "Piste",
+        "canonical": "#e6e9e2",
         "tonalRamp": [
-          "#32291a",
-          "#574629",
-          "#7f6334",
-          "#b2863e",
-          "#c6a46c",
-          "#d4c1a0",
-          "#e5dccd",
-          "#f5f3ef"
+          "#272923",
+          "#434a3b",
+          "#606b51",
+          "#7d8b6a",
+          "#9ba78b",
+          "#b9c1ae",
+          "#d7dbd2",
+          "#f2f3f1"
         ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Encre",
-        "canonical": "#1f1b16",
+        "canonical": "#14171a",
         "tonalRamp": [
-          "#2a2722",
-          "#484138",
-          "#665b4d",
-          "#8c7a64",
-          "#a89b8a",
-          "#c3bbb1",
-          "#ddd9d5",
-          "#f3f2f1"
+          "#242629",
+          "#3b4249",
+          "#525e6b",
+          "#6a7a8a",
+          "#8c99a6",
+          "#aeb8c1",
+          "#d2d6da",
+          "#f1f2f3"
         ]
       },
       "ink-2": {
         "role": "neutral",
         "displayName": "Encre 2",
-        "canonical": "#6f655a",
+        "canonical": "#535c56",
         "tonalRamp": [
-          "#292624",
-          "#45403b",
-          "#615a51",
-          "#84786c",
-          "#a29990",
-          "#c0bab5",
-          "#dbd9d6",
-          "#f3f2f2"
+          "#252726",
+          "#404541",
+          "#59635d",
+          "#748178",
+          "#949e97",
+          "#b4bbb6",
+          "#d5d8d6",
+          "#f2f3f2"
         ]
       },
       "ink-3": {
         "role": "neutral",
         "displayName": "Encre 3",
-        "canonical": "#b3a796",
+        "canonical": "#8b948d",
         "tonalRamp": [
-          "#2a2722",
-          "#474138",
-          "#655b4d",
-          "#8a7b65",
-          "#a89c8a",
-          "#c2bcb2",
-          "#ddd9d5",
-          "#f3f2f1"
+          "#252726",
+          "#404441",
+          "#5b625c",
+          "#757f78",
+          "#959d97",
+          "#b5bab6",
+          "#d5d8d5",
+          "#f2f3f2"
         ]
       },
       "text-muted": {
         "role": "neutral",
         "displayName": "Texte discret",
-        "canonical": "#7a6f63",
+        "canonical": "#646d67",
         "tonalRamp": [
-          "#292624",
-          "#45403b",
-          "#615a51",
-          "#84786c",
-          "#a29990",
-          "#c0bab5",
-          "#dbd9d6",
-          "#f3f2f2"
+          "#252726",
+          "#404542",
+          "#5a625d",
+          "#758079",
+          "#959d98",
+          "#b5bbb7",
+          "#d5d8d6",
+          "#f2f3f2"
+        ]
+      },
+      "board": {
+        "role": "neutral",
+        "displayName": "Anthracite",
+        "canonical": "#14171a",
+        "tonalRamp": [
+          "#242629",
+          "#3b4249",
+          "#525e6b",
+          "#6a7a8a",
+          "#8c99a6",
+          "#aeb8c1",
+          "#d2d6da",
+          "#f1f2f3"
+        ]
+      },
+      "board-line": {
+        "role": "neutral",
+        "displayName": "Filet du panneau",
+        "canonical": "#2b3136",
+        "tonalRamp": [
+          "#242629",
+          "#3c4348",
+          "#545f69",
+          "#6d7c88",
+          "#8d9aa5",
+          "#b0b8c0",
+          "#d2d7da",
+          "#f1f2f3"
+        ]
+      },
+      "board-dim": {
+        "role": "neutral",
+        "displayName": "Gris panneau",
+        "canonical": "#aab2ba",
+        "tonalRamp": [
+          "#242628",
+          "#3d4248",
+          "#555e68",
+          "#6e7a87",
+          "#8e99a4",
+          "#b0b8bf",
+          "#d3d6da",
+          "#f2f2f3"
+        ]
+      },
+      "board-sub": {
+        "role": "neutral",
+        "displayName": "Gris sourd",
+        "canonical": "#8d969e",
+        "tonalRamp": [
+          "#252628",
+          "#3e4347",
+          "#575f66",
+          "#717b84",
+          "#9199a1",
+          "#b2b8bd",
+          "#d4d6d9",
+          "#f2f2f3"
+        ]
+      },
+      "lamp-off": {
+        "role": "neutral",
+        "displayName": "Voyant éteint",
+        "canonical": "#3a4148",
+        "tonalRamp": [
+          "#242629",
+          "#3d4248",
+          "#545e69",
+          "#6d7a88",
+          "#8e99a4",
+          "#b0b8bf",
+          "#d3d6da",
+          "#f1f2f3"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Ambre afficheur",
+        "canonical": "#ffb300",
+        "tonalRamp": [
+          "#3b2f11",
+          "#77580d",
+          "#bd8400",
+          "#f5ac00",
+          "#ffc233",
+          "#ffd470",
+          "#f7e3b6",
+          "#f9f5eb"
+        ]
+      },
+      "amber-wash": {
+        "role": "secondary",
+        "displayName": "Voile ambre",
+        "canonical": "#fff1cc",
+        "tonalRamp": [
+          "#3b3011",
+          "#775a0d",
+          "#bd8900",
+          "#f5b200",
+          "#ffc733",
+          "#ffd870",
+          "#f7e5b6",
+          "#f9f5eb"
         ]
       },
       "action": {
         "role": "primary",
-        "displayName": "Orange piste",
-        "canonical": "#d4420c",
+        "displayName": "Rouge tartan",
+        "canonical": "#d93a1e",
         "tonalRamp": [
-          "#3b1d11",
-          "#692d16",
-          "#9c3b17",
-          "#df4810",
-          "#ea7448",
-          "#e8a58c",
-          "#eecfc4",
-          "#f8f0ed"
+          "#361b16",
+          "#6a261a",
+          "#a62c17",
+          "#d7391e",
+          "#e6634c",
+          "#ee9282",
+          "#efc5bd",
+          "#f8efed"
         ]
       },
       "action-press": {
         "role": "primary",
-        "displayName": "Orange appuyé",
-        "canonical": "#bd3a0a",
+        "displayName": "Rouge appuyé",
+        "canonical": "#bf3017",
         "tonalRamp": [
-          "#3b1c11",
-          "#692c16",
-          "#9c3a16",
-          "#e04810",
-          "#eb7347",
-          "#e8a58c",
-          "#eecfc4",
-          "#f8f0ec"
+          "#371b16",
+          "#6c2519",
+          "#a82a14",
+          "#da371a",
+          "#e96149",
+          "#f09080",
+          "#f0c4bd",
+          "#f8eeed"
         ]
       },
       "action-ink": {
         "role": "primary",
-        "displayName": "Orange texte",
-        "canonical": "#b53c0b",
+        "displayName": "Rouge texte",
+        "canonical": "#b52c14",
         "tonalRamp": [
-          "#3b1d11",
-          "#692e17",
-          "#9b3d17",
-          "#de4c11",
-          "#e97749",
-          "#e8a78d",
-          "#eed0c4",
-          "#f8f0ed"
+          "#371a15",
+          "#6d2418",
+          "#aa2913",
+          "#dc3618",
+          "#eb6047",
+          "#f18f7e",
+          "#f0c4bc",
+          "#f8eeed"
         ]
       },
       "action-wash": {
         "role": "primary",
-        "displayName": "Voile orange",
-        "canonical": "#fdeadf",
+        "displayName": "Voile rouge",
+        "canonical": "#fbe3dd",
         "tonalRamp": [
-          "#3b2111",
-          "#693517",
-          "#9b4817",
-          "#de5d12",
-          "#e98449",
-          "#e8ae8d",
-          "#eed3c4",
-          "#f8f1ed"
-        ]
-      },
-      "disabled-fill": {
-        "role": "neutral",
-        "displayName": "Fond indisponible",
-        "canonical": "#ebe3d8",
-        "tonalRamp": [
-          "#2e271f",
-          "#4f4231",
-          "#715d41",
-          "#9d7e53",
-          "#b69e7c",
-          "#cbbdaa",
-          "#e0dad1",
-          "#f4f3f0"
-        ]
-      },
-      "disabled-text": {
-        "role": "neutral",
-        "displayName": "Texte indisponible",
-        "canonical": "#8f8476",
-        "tonalRamp": [
-          "#292724",
-          "#44403b",
-          "#615a52",
-          "#83796c",
-          "#a29a90",
-          "#bfbbb5",
-          "#dbd9d6",
-          "#f3f2f2"
+          "#371c16",
+          "#6c2918",
+          "#a93214",
+          "#db401a",
+          "#ea6948",
+          "#f0967f",
+          "#f0c7bc",
+          "#f8efed"
         ]
       },
       "good": {
-        "role": "secondary",
+        "role": "tertiary",
         "displayName": "Vert réussi",
-        "canonical": "#11805a",
+        "canonical": "#0f7a55",
         "tonalRamp": [
-          "#14382c",
-          "#1c634b",
-          "#20926b",
-          "#1fd194",
-          "#54deaf",
-          "#93e2c7",
-          "#c7ebde",
-          "#edf7f4"
+          "#16372b",
+          "#196c4f",
+          "#15a875",
+          "#1bda98",
+          "#49e9b2",
+          "#80efc9",
+          "#bdf0de",
+          "#edf8f4"
         ]
       },
       "good-wash": {
-        "role": "secondary",
+        "role": "tertiary",
         "displayName": "Voile vert",
-        "canonical": "#e3f4ec",
+        "canonical": "#dff2ea",
         "tonalRamp": [
-          "#1c3127",
-          "#2c5441",
-          "#397a5b",
-          "#45aa7b",
-          "#71c19b",
-          "#a4d1bb",
-          "#cee3d9",
-          "#eff5f2"
+          "#1d2f28",
+          "#2c5946",
+          "#378665",
+          "#47ae83",
+          "#6ec4a0",
+          "#99d6bc",
+          "#c8e4d8",
+          "#eff5f3"
         ]
       },
       "warn": {
-        "role": "secondary",
-        "displayName": "Ambre note",
-        "canonical": "#a86a00",
+        "role": "tertiary",
+        "displayName": "Brun prudence",
+        "canonical": "#8f5b00",
         "tonalRamp": [
-          "#3e2c0f",
-          "#6e4c12",
-          "#a46d0f",
-          "#ec9604",
-          "#f4b13e",
-          "#eec887",
-          "#f0dfc1",
-          "#f9f4ec"
+          "#3b2c11",
+          "#77510d",
+          "#bd7800",
+          "#f59c00",
+          "#ffb533",
+          "#ffcb70",
+          "#f7dfb6",
+          "#f9f4eb"
         ]
       },
-      "warn-wash": {
-        "role": "secondary",
-        "displayName": "Voile ambre",
-        "canonical": "#fff3d9",
+      "critical": {
+        "role": "tertiary",
+        "displayName": "Rouge alerte",
+        "canonical": "#b3261e",
         "tonalRamp": [
-          "#3e2f0f",
-          "#6e5112",
-          "#a4750f",
-          "#eca304",
-          "#f4ba3e",
-          "#eecd87",
-          "#f0e1c1",
-          "#f9f5ec"
-        ]
-      },
-      "warn-text": {
-        "role": "secondary",
-        "displayName": "Brun note",
-        "canonical": "#4d3a12",
-        "tonalRamp": [
-          "#352b18",
-          "#5c4a23",
-          "#886a2b",
-          "#c09130",
-          "#d1ad61",
-          "#dac69a",
-          "#e7deca",
-          "#f6f4ee"
+          "#351917",
+          "#68211c",
+          "#a2221b",
+          "#d22d23",
+          "#e25850",
+          "#eb8a85",
+          "#edc1bf",
+          "#f7eeed"
         ]
       },
       "critical-wash": {
-        "role": "secondary",
-        "displayName": "Voile erreur",
-        "canonical": "#fdecec",
+        "role": "tertiary",
+        "displayName": "Voile alerte",
+        "canonical": "#fbe6e4",
         "tonalRamp": [
-          "#391313",
-          "#651a1a",
-          "#961d1d",
-          "#d61a1a",
-          "#e25050",
-          "#e49191",
-          "#ecc6c6",
-          "#f7eded"
+          "#361917",
+          "#6a221b",
+          "#a42518",
+          "#d52f20",
+          "#e55a4d",
+          "#ed8c83",
+          "#eec2be",
+          "#f7eeed"
         ]
       },
       "critical-text": {
-        "role": "secondary",
+        "role": "tertiary",
         "displayName": "Rouge sombre",
         "canonical": "#7a1d1d",
         "tonalRamp": [
-          "#351818",
-          "#5c2323",
-          "#872b2b",
-          "#bf3030",
-          "#d16161",
-          "#da9a9a",
-          "#e7caca",
-          "#f6eeee"
-        ]
-      },
-      "stage": {
-        "role": "neutral",
-        "displayName": "Scène vidéo",
-        "canonical": "#1f1b16",
-        "tonalRamp": [
-          "#2a2722",
-          "#484138",
-          "#665b4d",
-          "#8c7a64",
-          "#a89b8a",
-          "#c3bbb1",
-          "#ddd9d5",
-          "#f3f2f1"
+          "#331919",
+          "#632222",
+          "#982424",
+          "#c62f2f",
+          "#d85a5a",
+          "#e48c8c",
+          "#eac2c2",
+          "#f7eeee"
         ]
       },
       "series-left": {
@@ -354,74 +399,59 @@
         "displayName": "Bleu pied gauche",
         "canonical": "#2a78d6",
         "tonalRamp": [
-          "#162536",
-          "#203d5f",
-          "#27558c",
-          "#2971c6",
-          "#5c93d6",
-          "#97b7dd",
-          "#c9d7e9",
+          "#182534",
+          "#1e3f66",
+          "#1e589e",
+          "#2873cd",
+          "#5493de",
+          "#87b3e8",
+          "#c0d4ec",
           "#eef2f7"
         ]
       },
       "series-right": {
         "role": "tertiary",
-        "displayName": "Vert d'eau pied droit",
+        "displayName": "Vert pied droit",
         "canonical": "#1baf7a",
         "tonalRamp": [
-          "#15372b",
-          "#1e6249",
-          "#239069",
-          "#23cd90",
-          "#56dcac",
-          "#94e0c5",
-          "#c8eade",
-          "#eef7f4"
+          "#17362b",
+          "#1b694d",
+          "#19a372",
+          "#21d494",
+          "#4ee4ae",
+          "#83ecc6",
+          "#beeedd",
+          "#edf7f4"
         ]
       },
       "viz-context": {
         "role": "tertiary",
         "displayName": "Gris contexte",
-        "canonical": "#b3a796",
+        "canonical": "#8b948d",
         "tonalRamp": [
-          "#2a2722",
-          "#474138",
-          "#655b4d",
-          "#8a7b65",
-          "#a89c8a",
-          "#c2bcb2",
-          "#ddd9d5",
-          "#f3f2f1"
-        ]
-      },
-      "viz-grid": {
-        "role": "tertiary",
-        "displayName": "Grille",
-        "canonical": "#f0e9df",
-        "tonalRamp": [
-          "#2f281e",
-          "#50432f",
-          "#745e3e",
-          "#a27f4e",
-          "#ba9f78",
-          "#cdbda8",
-          "#e1dad0",
-          "#f5f3f0"
+          "#252726",
+          "#404441",
+          "#5b625c",
+          "#757f78",
+          "#959d97",
+          "#b5bab6",
+          "#d5d8d5",
+          "#f2f3f2"
         ]
       },
       "viz-axis": {
         "role": "tertiary",
         "displayName": "Axe",
-        "canonical": "#dccfbd",
+        "canonical": "#c3c9bd",
         "tonalRamp": [
-          "#2d271f",
-          "#4e4232",
-          "#705d42",
-          "#9b7e54",
-          "#b59d7d",
-          "#cabdaa",
-          "#e0dad2",
-          "#f4f3f0"
+          "#262824",
+          "#42483d",
+          "#5e6855",
+          "#7a876e",
+          "#99a38f",
+          "#b8bfb0",
+          "#d6d9d3",
+          "#f2f3f2"
         ]
       },
       "calib-yellow": {
@@ -429,21 +459,37 @@
         "displayName": "Jaune repère",
         "canonical": "#ffd34d",
         "tonalRamp": [
-          "#3e320f",
-          "#6e5712",
-          "#a47f0f",
-          "#ecb204",
-          "#f4c73e",
-          "#eed487",
-          "#f0e5c1",
-          "#f9f6ec"
+          "#3b3111",
+          "#775d0d",
+          "#bd8e00",
+          "#f5b800",
+          "#ffcd33",
+          "#ffdc70",
+          "#f7e7b6",
+          "#f9f6eb"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "La mesure vedette des résultats (le temps)."
+        "purpose": "Le chiffre vedette du panneau."
+      },
+      "board-number": {
+        "displayName": "Board number",
+        "purpose": "Valeurs des lignes du panneau, unité ambre à 19 px."
+      },
+      "number": {
+        "displayName": "Number",
+        "purpose": "Mesures secondaires sous le panneau."
+      },
+      "board-label": {
+        "displayName": "Board label",
+        "purpose": "Libellés du panneau et ligne d'épreuve, en capitales espacées."
+      },
+      "table-head": {
+        "displayName": "Table head",
+        "purpose": "En-têtes de tableau en capitales ; même famille pour les numéros d'étape."
       },
       "headline": {
         "displayName": "Headline",
@@ -451,214 +497,223 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Titres d'étape et de carte."
-      },
-      "number": {
-        "displayName": "Number",
-        "purpose": "Valeurs des mesures, unité plus petite à côté."
+        "purpose": "Titres d'étape et de partie repliée."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Texte courant, aides en encre 2."
+        "purpose": "Texte courant, aides et remarques."
       },
       "button": {
         "displayName": "Button",
-        "purpose": "Libellés de bouton (18 px sur le principal)."
+        "purpose": "Boutons et onglets ; 18 px sur le bouton principal."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Libellés de champ, puces, liens-boutons."
+        "purpose": "Libellés de champ, options, liens-boutons."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "En-têtes de tableau, libellés de la barre d'onglets."
+        "purpose": "Résumés des lignes repliées, légendes."
       }
     },
     "shadows": [
       {
-        "name": "card",
-        "value": "0 1px 2px rgba(31, 27, 22, 0.05), 0 10px 28px -18px rgba(31, 27, 22, 0.28)",
-        "purpose": "Toutes les cartes et l'état vide."
+        "name": "trait-onglet",
+        "value": "inset 0 -3px 0 var(--amber)",
+        "purpose": "Trait ambre de l'onglet actif (inset 0 3px 0 dans la barre du bas)."
       },
       {
-        "name": "lift",
-        "value": "0 2px 4px rgba(31, 27, 22, 0.08), 0 16px 32px -12px rgba(31, 27, 22, 0.32)",
-        "purpose": "Barre au pouce et carte de progression fixées en bas."
+        "name": "filet-epinglage",
+        "value": "0 1px 0 var(--line-strong)",
+        "purpose": "Filet sous la vidéo épinglée sur téléphone."
       },
       {
-        "name": "action-glow",
-        "value": "0 6px 16px -8px rgba(212, 66, 12, 0.7)",
-        "purpose": "Lueur sous le bouton principal ; retirée quand il est indisponible."
+        "name": "cerne-voyant",
+        "value": "0 0 0 1.5px var(--ink)",
+        "purpose": "Cerne du voyant ambre d'une option active."
       },
       {
-        "name": "segment-selected",
-        "value": "0 1px 3px rgba(31, 27, 22, 0.12)",
-        "purpose": "Pastille blanche du segment choisi."
+        "name": "halo-corrige",
+        "value": "0 0 0 6px var(--amber-wash)",
+        "purpose": "Halo d'un chiffre changé, sur la page claire."
       },
       {
-        "name": "focus-ring",
-        "value": "0 0 0 3px rgba(212, 66, 12, 0.45)",
-        "purpose": "Anneau de focus clavier (implémenté en outline 3 px, décalage 2 px)."
+        "name": "cerne-doute",
+        "value": "0 0 0 3px var(--warn)",
+        "purpose": "Vignette de suivi à vérifier."
       }
     ],
     "motion": [
       {
         "name": "spring",
         "value": "cubic-bezier(0.34, 1.4, 0.5, 1)",
-        "purpose": "Retour d'appui des boutons (400 ms), tuiles d'onglet, coche d'étape."
+        "purpose": "Retour d'appui des boutons (400 ms, appui en 80 ms) et coche d'étape."
       },
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Fondu de vue (opacité seule, 350 ms), montée des mesures (600 ms, échelon 50 ms), chevron de détails."
-      },
-      {
-        "name": "press",
-        "value": "80ms",
-        "purpose": "Durée de l'enfoncement : scale(0.97) boutons, 0.92 boutons ronds, 0.9 tuiles."
+        "purpose": "Fondu entre vues (350 ms), entrée des mesures (600 ms, décalage 50 ms), chiffre allumé (500 ms), chevrons (200 ms)."
       },
       {
         "name": "reduced-motion",
         "value": "0.01ms",
-        "purpose": "Toutes animations et transitions sous prefers-reduced-motion."
+        "purpose": "Durée imposée à toute animation et transition sous prefers-reduced-motion."
       }
     ],
     "breakpoints": [
       {
-        "name": "compact",
-        "value": "max-width: 380px"
+        "name": "narrow",
+        "value": "380px"
       },
       {
         "name": "desktop",
-        "value": "min-width: 960px"
+        "value": "960px"
       }
     ]
   },
   "components": [
     {
+      "name": "Le panneau",
+      "kind": "custom",
+      "refersTo": "board",
+      "description": "Panneau anthracite des chiffres clés : ligne d'épreuve et voyants, chiffre vedette, lignes libellé-valeur.",
+      "html": "<section class=\"ds-board\"><div class=\"ds-board-head\"><h1>100 m · couloir 4</h1><span class=\"ds-lamps\"><i class=\"on\"></i><i class=\"on\"></i><i class=\"on\"></i><i class=\"on\"></i><i></i></span></div><div class=\"ds-board-big\">9,25<span>m/s</span></div><div class=\"ds-board-cap\">Vitesse moyenne <small>sur 14,6 m mesurés</small></div><div class=\"ds-board-row\"><span>Vitesse max</span><b>9,39<i>m/s</i></b></div><div class=\"ds-board-row\"><span>Longueur de pas</span><b>2,10<i>m</i></b></div><div class=\"ds-board-row\"><span>Fréquence</span><b class=\"ds-changed\">4,40<i>Hz</i></b></div></section>",
+      "css": ".ds-board { background: var(--board, #14171a); color: #fff; border-radius: 14px; padding: 16px 18px 14px; max-width: 400px; font-family: var(--font-display, \"Big Shoulders Display\", Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-board-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ds-board h1 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber, #ffb300); } .ds-lamps { display: inline-flex; gap: 3px; } .ds-lamps i { width: 7px; height: 7px; border-radius: 50%; background: #3a4148; } .ds-lamps i.on { background: var(--amber, #ffb300); } .ds-board-big { font-size: 104px; font-weight: 800; line-height: 0.86; padding-top: 10px; } .ds-board-big span { font-size: 30px; font-weight: 700; color: var(--amber, #ffb300); margin-left: 8px; } .ds-board-cap { margin: 16px 0 14px; font-size: 16px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; } .ds-board-cap small { font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #8d969e; margin-left: 6px; } .ds-board-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--board-line, #2b3136); } .ds-board-row span { font-size: 16px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--board-dim, #aab2ba); } .ds-board-row b { font-size: 38px; font-weight: 800; line-height: 1; } .ds-board-row b i { font-style: normal; font-size: 19px; font-weight: 700; color: var(--amber, #ffb300); margin-left: 5px; } .ds-board-row b.ds-changed { color: var(--amber, #ffb300); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }"
+    },
+    {
       "name": "Bouton principal",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "L'action orange, en pilule de 56 px ; la seule surface remplie d'orange.",
-      "html": "<button class=\"ds-btn-primary\">Lancer l'analyse</button> <button class=\"ds-btn-primary\" disabled>Lancer l'analyse</button>",
-      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; min-height:56px; padding:0 20px; border:1.5px solid transparent; border-radius:999px; background:#d4420c; color:#fff; font:800 18px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; box-shadow:0 6px 16px -8px rgba(212,66,12,0.7); transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), background .15s; } .ds-btn-primary:hover:not(:disabled) { background:#bd3a0a; } .ds-btn-primary:active:not(:disabled) { transform:scale(0.97); transition-duration:.08s; } .ds-btn-primary:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-btn-primary:disabled { background:#ebe3d8; color:#8f8476; box-shadow:none; cursor:not-allowed; }"
+      "description": "L'action principale de l'écran, seule surface remplie de rouge tartan.",
+      "html": "<button class=\"ds-btn-primary\">Lancer l'analyse</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 20px; border: 1.5px solid transparent; border-radius: 10px; background: var(--action, #d93a1e); color: #fff; font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 18px; font-weight: 700; cursor: pointer; transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.5, 1), background 0.15s; } .ds-btn-primary:hover { background: var(--action-press, #bf3017); } .ds-btn-primary:active { transform: scale(0.97); transition-duration: 0.08s; } .ds-btn-primary:focus-visible { outline: 3px solid var(--ink, #14171a); outline-offset: 2px; }"
     },
     {
       "name": "Bouton secondaire",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Pilule blanche à filet ; enfoncé, il prend le voile orange.",
-      "html": "<button class=\"ds-btn-secondary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v11M7 10l5 5 5-5M5 19h14\"/></svg> Exporter en CSV</button> <button class=\"ds-btn-secondary\" aria-pressed=\"true\">Passage ici</button>",
-      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:0 20px; border:1.5px solid #dccfbd; border-radius:999px; background:#fff; color:#1f1b16; font:800 16px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), border-color .15s; } .ds-btn-secondary:hover { border-color:#b3a796; } .ds-btn-secondary:active { transform:scale(0.97); transition-duration:.08s; } .ds-btn-secondary:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-btn-secondary[aria-pressed=\"true\"] { background:#fdeadf; border-color:#d4420c; color:#b53c0b; }"
+      "description": "Action secondaire : contour encre, sans fond.",
+      "html": "<button class=\"ds-btn-secondary\">Exporter en CSV</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 1.5px solid var(--ink, #14171a); border-radius: 10px; background: none; color: var(--ink, #14171a); font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 16px; font-weight: 700; cursor: pointer; transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.5, 1), background 0.15s, border-color 0.15s, color 0.15s; } .ds-btn-secondary:hover { border-color: var(--ink-3, #8b948d); } .ds-btn-secondary:active { transform: scale(0.97); transition-duration: 0.08s; } .ds-btn-secondary[aria-pressed=\"true\"] { background: var(--action-wash, #fbe3dd); border-color: var(--action, #d93a1e); color: var(--action-ink, #b52c14); } .ds-btn-secondary:focus-visible { outline: 3px solid var(--ink, #14171a); outline-offset: 2px; }"
     },
     {
-      "name": "Puces et segment",
+      "name": "Option à voyant",
       "kind": "chip",
-      "refersTo": "chip-selected",
-      "description": "Choix en pilule : sélectionné = voile orange et texte orange ; segment = pastille blanche sur piste sable.",
-      "html": "<div class=\"ds-chips\"><label class=\"ds-chip\"><input type=\"checkbox\" checked><span>Squelette</span></label><label class=\"ds-chip\"><input type=\"checkbox\"><span>Repères</span></label></div><div class=\"ds-seg\"><label><input type=\"radio\" name=\"ds-m\" checked><span>Caméra libre</span></label><label><input type=\"radio\" name=\"ds-m\"><span>Caméra fixe</span></label></div>",
-      "css": ".ds-chips { display:flex; gap:8px; margin-bottom:12px; } .ds-chip input, .ds-seg input { position:absolute; opacity:0; } .ds-chip span { display:inline-flex; align-items:center; height:36px; padding:0 14px; border-radius:999px; border:1.5px solid #dccfbd; color:#6f655a; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:background .15s, color .15s; } .ds-chip input:checked + span { background:#fdeadf; border-color:transparent; color:#b53c0b; } .ds-chip input:focus-visible + span { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-seg { display:flex; padding:4px; border-radius:999px; background:#f6f1ea; max-width:360px; } .ds-seg label { flex:1; cursor:pointer; } .ds-seg span { display:flex; align-items:center; justify-content:center; height:40px; border-radius:999px; font:700 15px Nunito, ui-rounded, system-ui, sans-serif; color:#6f655a; transition:background .2s, color .2s; } .ds-seg input:checked + span { background:#fff; color:#b53c0b; box-shadow:0 1px 3px rgba(31,27,22,0.12); }"
+      "refersTo": "chip",
+      "description": "Option d'affichage : un voyant s'allume en ambre quand elle est active.",
+      "html": "<label class=\"ds-chip\"><input type=\"checkbox\" checked><span>Squelette</span></label> <label class=\"ds-chip\"><input type=\"checkbox\"><span>Trajectoire</span></label>",
+      "css": ".ds-chip { position: relative; cursor: pointer; display: inline-block; } .ds-chip input { position: absolute; opacity: 0; pointer-events: none; } .ds-chip span { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 10px; border-radius: 8px; border: 1.5px solid var(--line-strong, #c3c9bd); color: var(--ink-2, #535c56); font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 14px; font-weight: 700; transition: color 0.15s, border-color 0.15s; } .ds-chip span::before { content: \"\"; width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong, #c3c9bd); transition: background 0.15s; } .ds-chip input:checked + span { border-color: var(--ink, #14171a); color: var(--ink, #14171a); } .ds-chip input:checked + span::before { background: var(--amber, #ffb300); box-shadow: 0 0 0 1.5px var(--ink, #14171a); } .ds-chip input:focus-visible + span { outline: 3px solid var(--ink, #14171a); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segments",
+      "kind": "chip",
+      "refersTo": "segment-selected",
+      "description": "Choix exclusif : piste gris clair, option retenue en pavé encre.",
+      "html": "<div class=\"ds-seg\"><label><input type=\"radio\" name=\"ds-seg\" checked><span>Ligne droite</span></label><label><input type=\"radio\" name=\"ds-seg\"><span>Virage</span></label></div>",
+      "css": ".ds-seg { display: flex; padding: 4px; border-radius: 10px; background: #e6e9e2; max-width: 340px; } .ds-seg label { flex: 1; cursor: pointer; } .ds-seg input { position: absolute; opacity: 0; pointer-events: none; } .ds-seg span { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 10px; border-radius: 7px; font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 15px; font-weight: 700; color: var(--ink-2, #535c56); transition: background 0.2s, color 0.2s; } .ds-seg input:checked + span { background: var(--ink, #14171a); color: #fff; } .ds-seg input:focus-visible + span { outline: 3px solid var(--ink, #14171a); outline-offset: 2px; }"
     },
     {
       "name": "Champ",
       "kind": "input",
       "refersTo": "input-field",
-      "description": "Champ crème de 48 px, chiffres tabulaires en 700 ; focus = bord orange, fond blanc.",
-      "html": "<label class=\"ds-field\"><span>Ta taille (m)</span><input type=\"text\" value=\"1,75\"></label>",
-      "css": ".ds-field { display:block; max-width:320px; } .ds-field span { display:block; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; color:#6f655a; margin-bottom:6px; } .ds-field input { width:100%; height:48px; padding:0 14px; border:1.5px solid #dccfbd; border-radius:14px; background:#fbf8f3; color:#1f1b16; font:700 16px Nunito, ui-rounded, system-ui, sans-serif; font-variant-numeric:tabular-nums; transition:border-color .15s, background-color .15s; } .ds-field input:hover { border-color:#b3a796; } .ds-field input:focus { border-color:#d4420c; background:#fff; outline:none; }"
-    },
-    {
-      "name": "Carte d'étape",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "Carte blanche 24 px sur sable, pastille numérotée qui devient une coche verte quand l'étape est faite.",
-      "html": "<div class=\"ds-ground\"><section class=\"ds-card\"><header class=\"ds-step\"><span class=\"ds-mark\">3</span><h2>Les distances</h2></header><p>Avec au moins deux passages, vitesse et longueur de pas sont calées dessus.</p></section><section class=\"ds-card\"><header class=\"ds-step\"><span class=\"ds-mark ds-done\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></span><h2>Ta vidéo</h2></header></section></div>",
-      "css": ".ds-ground { background:#f6f1ea; padding:16px; display:grid; gap:12px; } .ds-card { background:#fff; border:1px solid #ece3d6; border-radius:24px; box-shadow:0 1px 2px rgba(31,27,22,0.05), 0 10px 28px -18px rgba(31,27,22,0.28); padding:20px; font:500 16px/1.5 Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; } .ds-card p { margin:0; color:#6f655a; font-size:15px; } .ds-step { display:flex; align-items:center; gap:12px; margin-bottom:14px; } .ds-step h2 { margin:0; font:800 19px/1.2 Nunito, ui-rounded, system-ui, sans-serif; letter-spacing:-0.01em; } .ds-mark { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#1f1b16; color:#fff; font:800 15px/1 Nunito, ui-rounded, system-ui, sans-serif; transition:background .3s; } .ds-mark svg { width:18px; height:18px; } .ds-mark.ds-done { background:#11805a; }"
+      "description": "Champ numérique avec son libellé.",
+      "html": "<label class=\"ds-field\"><span>Distance (m)</span><input type=\"number\" value=\"100\"></label>",
+      "css": ".ds-field { display: block; max-width: 200px; } .ds-field span { display: block; font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 14px; font-weight: 700; color: var(--ink-2, #535c56); margin-bottom: 6px; } .ds-field input { width: 100%; height: 48px; padding: 0 14px; border: 1.5px solid var(--line-strong, #c3c9bd); border-radius: 10px; background: #fff; color: var(--ink, #14171a); font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; transition: border-color 0.15s; } .ds-field input:hover { border-color: var(--ink-3, #8b948d); } .ds-field input:focus { border-color: var(--action, #d93a1e); outline: none; }"
     },
     {
       "name": "Barre d'onglets",
       "kind": "nav",
-      "refersTo": "tabbar-tile-active",
-      "description": "Trois onglets en bas, icônes dans des tuiles arrondies ; l'actif passe en voile orange.",
-      "html": "<nav class=\"ds-tabbar\"><button class=\"ds-tab\" aria-current=\"page\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"3\"/><path d=\"m16 10.5 5-3v9l-5-3\"/></svg></span>Vidéo</button><button class=\"ds-tab\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20V10M10 20V4M16 20v-7M21 20H3\"/></svg></span>Résultats</button><button class=\"ds-tab\"><span class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z\"/></svg></span>Conseils</button></nav>",
-      "css": ".ds-tabbar { display:grid; grid-template-columns:repeat(3,1fr); height:64px; background:#fff; border-top:1px solid #ece3d6; max-width:390px; } .ds-tab { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:0; background:none; color:#6f655a; font:700 13px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; transition:color .15s; } .ds-tile { display:grid; place-items:center; width:44px; height:30px; border-radius:10px; background:#f6f1ea; transition:background .2s, transform .4s cubic-bezier(0.34,1.4,0.5,1); } .ds-tile svg { width:22px; height:22px; } .ds-tab:hover { color:#1f1b16; } .ds-tab:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:-3px; } .ds-tab[aria-current=\"page\"] { color:#b53c0b; } .ds-tab[aria-current=\"page\"] .ds-tile { background:#fdeadf; } .ds-tab:active .ds-tile { transform:scale(0.9); }"
+      "refersTo": "tab",
+      "description": "Navigation anthracite ; l'onglet actif est blanc, marqué d'un trait ambre.",
+      "html": "<nav class=\"ds-tabs\"><button>Vidéo</button><button aria-current=\"page\">Résultats</button><button>Conseils</button></nav>",
+      "css": ".ds-tabs { display: inline-flex; gap: 8px; padding: 10px 16px; background: var(--board, #14171a); } .ds-tabs button { border: 0; background: none; height: 40px; padding: 0 12px; border-radius: 0; color: var(--board-dim, #aab2ba); font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: inset 0 -3px 0 transparent; } .ds-tabs button:hover { color: #fff; } .ds-tabs button[aria-current=\"page\"] { color: #fff; box-shadow: inset 0 -3px 0 var(--amber, #ffb300); } .ds-tabs button:focus-visible { outline: 3px solid var(--amber, #ffb300); outline-offset: 2px; }"
     },
     {
-      "name": "Barre au pouce",
+      "name": "Ligne repliée",
       "kind": "custom",
-      "refersTo": "button-primary",
-      "description": "Signature : action pleine largeur fixée au-dessus des onglets ; lancer → progression → voir mes résultats → relancer.",
-      "html": "<div class=\"ds-runbar\"><button class=\"ds-run\">Lancer l'analyse</button><div class=\"ds-progress\"><div class=\"ds-ptext\"><span>Analyse : 42 %</span><button class=\"ds-link\">Annuler</button></div><div class=\"ds-track\"><span style=\"width:42%\"></span></div></div></div>",
-      "css": ".ds-runbar { background:linear-gradient(to bottom, rgba(246,241,234,0), #f6f1ea 22px); padding:22px 12px 10px; display:grid; gap:12px; max-width:390px; } .ds-run { min-height:56px; width:100%; border:0; border-radius:999px; background:#d4420c; color:#fff; font:800 18px Nunito, ui-rounded, system-ui, sans-serif; cursor:pointer; box-shadow:0 2px 4px rgba(31,27,22,0.08), 0 16px 32px -12px rgba(31,27,22,0.32); transition:transform .4s cubic-bezier(0.34,1.4,0.5,1), background .15s; } .ds-run:hover { background:#bd3a0a; } .ds-run:active { transform:scale(0.97); transition-duration:.08s; } .ds-run:focus-visible { outline:3px solid rgba(212,66,12,0.45); outline-offset:2px; } .ds-progress { padding:14px 18px 16px; border-radius:22px; background:#fff; border:1px solid #ece3d6; box-shadow:0 2px 4px rgba(31,27,22,0.08), 0 16px 32px -12px rgba(31,27,22,0.32); } .ds-ptext { display:flex; justify-content:space-between; font:700 15px Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; margin-bottom:8px; font-variant-numeric:tabular-nums; } .ds-link { border:0; background:none; padding:0; font:700 14px Nunito, ui-rounded, system-ui, sans-serif; color:#b53c0b; text-decoration:underline; text-underline-offset:3px; cursor:pointer; } .ds-track { height:8px; border-radius:4px; background:#f6f1ea; overflow:hidden; } .ds-track span { display:block; height:100%; background:#d4420c; border-radius:4px; }"
+      "refersTo": "step-mark",
+      "description": "Étape ou partie des résultats : une ligne entre deux filets, avec son résumé, qui se déplie.",
+      "html": "<details class=\"ds-fold\"><summary><span class=\"ds-mark\">2</span><strong>Distances</strong><em>100 m · couloir 4</em><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 6 6 6-6 6\"/></svg></summary><p>Indique la course et le couloir.</p></details>",
+      "css": ".ds-fold { border-top: 1px solid var(--line-strong, #c3c9bd); border-bottom: 1px solid var(--line-strong, #c3c9bd); max-width: 400px; font-family: var(--font, Barlow, system-ui, sans-serif); color: var(--ink, #14171a); } .ds-fold summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 12px 2px; cursor: pointer; } .ds-fold summary::-webkit-details-marker { display: none; } .ds-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: var(--board, #14171a); color: #fff; font-family: var(--font-display, \"Big Shoulders Display\", Barlow, system-ui, sans-serif); font-size: 15px; font-weight: 800; line-height: 1; } .ds-fold strong { font-size: 18px; font-weight: 700; } .ds-fold em { flex: 1; min-width: 0; text-align: right; font-style: normal; font-size: 14px; font-weight: 600; color: var(--ink-2, #535c56); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-fold svg { width: 20px; height: 20px; flex: none; color: var(--ink-2, #535c56); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); } .ds-fold[open] svg { transform: rotate(90deg); } .ds-fold p { margin: 0; padding: 2px 2px 20px; font-size: 15px; font-weight: 500; color: var(--ink-2, #535c56); } .ds-fold summary:focus-visible { outline: 3px solid var(--ink, #14171a); outline-offset: 2px; border-radius: 6px; }"
     },
     {
-      "name": "Mesures et note",
+      "name": "Frise des appuis",
       "kind": "custom",
-      "refersTo": "note",
-      "description": "Gros chiffres tabulaires avec unité grise, et note de prudence ambre à tuile d'alerte blanche.",
-      "html": "<div class=\"ds-measures\"><div class=\"ds-measure ds-head\"><span><b>Temps</b><small>sur 25 m</small></span><span class=\"ds-val\">3,39<i>s</i></span></div><div class=\"ds-measure\"><span><b>Vitesse moyenne</b><small>entre les temps de passage</small></span><span class=\"ds-val\">7,37<i>m/s</i></span></div></div><div class=\"ds-note\"><span class=\"ds-ntile\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4 2.5 20h19L12 4Z\"/><path d=\"M12 10v4M12 17v.01\"/></svg></span><span>Temps de contact approximatifs sous 100 images/s.</span></div>",
-      "css": ".ds-measures { border-top:1px solid #ece3d6; max-width:360px; font-family:Nunito, ui-rounded, system-ui, sans-serif; color:#1f1b16; font-variant-numeric:tabular-nums; } .ds-measure { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #ece3d6; animation:ds-rise .6s cubic-bezier(0.16,1,0.3,1) both; } .ds-measure:nth-child(2) { animation-delay:50ms; } .ds-measure b { display:block; font-weight:700; font-size:16px; } .ds-measure small { display:block; font-size:14px; font-weight:600; color:#6f655a; } .ds-val { font-size:28px; font-weight:800; letter-spacing:-0.02em; white-space:nowrap; } .ds-head .ds-val { font-size:46px; line-height:1; } .ds-val i { font-style:normal; font-size:16px; font-weight:700; color:#6f655a; margin-left:3px; letter-spacing:0; } @keyframes ds-rise { from { opacity:0; transform:translateY(8px); } } .ds-note { display:flex; gap:12px; align-items:flex-start; margin-top:16px; max-width:360px; padding:10px 14px 12px 10px; border-radius:18px; background:#fff3d9; color:#4d3a12; font:600 15px Nunito, ui-rounded, system-ui, sans-serif; } .ds-ntile { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:9px; background:#fff; color:#a86a00; } .ds-ntile svg { width:18px; height:18px; } .ds-note span:last-child { padding-top:4px; }"
+      "refersTo": "series-left",
+      "description": "La course sur une règle de temps : appuis bleus (gauche) et verts (droit), hachures où l'athlète n'est pas vu.",
+      "html": "<div class=\"ds-rail\"><div class=\"ds-rail-legend\"><span>8 appuis</span><span>gauche · droit</span><span>1,6 s</span></div><div class=\"ds-rail-track\"><i class=\"G\" style=\"left:2%\"></i><i class=\"D\" style=\"left:15%\"></i><i class=\"G\" style=\"left:28%\"></i><i class=\"D\" style=\"left:41%\"></i><b style=\"left:48%;width:16%\"></b><i class=\"G\" style=\"left:70%\"></i><i class=\"D\" style=\"left:84%\"></i><i class=\"G\" style=\"left:97%\"></i></div></div>",
+      "css": ".ds-rail { max-width: 400px; font-family: var(--font, Barlow, system-ui, sans-serif); } .ds-rail-legend { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--ink-2, #535c56); } .ds-rail-track { position: relative; height: 26px; margin-top: 4px; border-bottom: 2px solid var(--ink, #14171a); } .ds-rail-track i { position: absolute; bottom: 0; width: 6px; height: 17px; transform: translateX(-50%); border-radius: 2px 2px 0 0; background: var(--viz-context, #8b948d); } .ds-rail-track i.G { background: var(--series-1, #2a78d6); } .ds-rail-track i.D { background: var(--series-2, #1baf7a); } .ds-rail-track b { position: absolute; bottom: 0; height: 17px; background: repeating-linear-gradient(135deg, var(--ink-3, #8b948d) 0 1.5px, transparent 1.5px 6px); }"
+    },
+    {
+      "name": "Verdict",
+      "kind": "chip",
+      "refersTo": "verdict-ok",
+      "description": "Étiquette d'appréciation d'un repère technique : ok, à la limite, à surveiller.",
+      "html": "<span class=\"ds-verdict ok\">ok</span> <span class=\"ds-verdict limite\">à la limite</span> <span class=\"ds-verdict surveiller\">à surveiller</span>",
+      "css": ".ds-verdict { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 6px; font-family: var(--font, Barlow, system-ui, sans-serif); font-size: 13px; font-weight: 700; white-space: nowrap; } .ds-verdict.ok { background: var(--good-wash, #dff2ea); color: var(--good, #0f7a55); } .ds-verdict.limite { background: var(--warn-wash, #fff1cc); color: var(--warn, #8f5b00); } .ds-verdict.surveiller { background: var(--critical-wash, #fbe6e4); color: var(--critical, #b3261e); }"
     }
   ],
   "narrative": {
-    "northStar": "L'appli au pouce",
-    "overview": "Sprint Vidéo est une application de poche : une seule colonne de cartes blanches douces posées sur un fond sable chaud, où un seul orange veut toujours dire « touche ici ». La scène physique est l'athlète au bord de la piste, téléphone dans une main, en plein soleil ou sous les projecteurs ; le système est donc clair uniquement (`color-scheme: light`), à fort contraste, avec de gros chiffres et des cibles tactiles d'au moins 44 px.\n\nLa densité est celle d'une appli grand public : une idée par carte, des étapes numérotées qui se cochent, une barre d'action fixe au-dessus de la barre d'onglets. Le caractère vient de la police arrondie (Nunito en 800 pour tout ce qui compte), des rayons généreux, des icônes posées dans de petites tuiles arrondies et d'un retour d'appui en ressort. Les données parlent en bleu (pied gauche) et vert d'eau (pied droit), jamais en orange.\n\nRejeté explicitement par la direction : l'outil de bureau à deux panneaux avec scène noire, et le tableau de bord sportif noir à néon.",
+    "northStar": "Le panneau du stade",
+    "overview": "Sprint Vidéo affiche les chiffres d'une course comme le panneau de la ligne d'arrivée : un seul panneau anthracite mat, un chiffre en très grand, quelques lignes libellé-valeur, et tout le reste rangé en lignes qui se déplient. La page autour est claire (gris-vert très pâle, `color-scheme: light`), sans cartes ni ombres : ce sont des filets qui séparent les parties. La scène est l'athlète au bord de la piste, téléphone dans une main, en plein soleil ; d'où le fort contraste, les gros chiffres et les cibles tactiles d'au moins 44 px.\n\nDeux voix typographiques se partagent le travail. Big Shoulders Display, étroite et haute, porte ce que le panneau annonce : chiffres, unités, libellés en capitales espacées, en-têtes de tableau, numéros d'étape. Barlow porte tout ce qui se lit et se touche. L'ambre des afficheurs est la lumière du panneau (unités, ligne d'épreuve, voyants, onglet actif, chiffre qu'une correction vient de changer) ; le rouge tartan est la couleur de l'action ; les données parlent en bleu (pied gauche) et vert (pied droit).\n\nCe monde remplace « L'appli au pouce » (fond sable, cartes blanches, Nunito), à la demande de l'athlète : moins chargé, les chiffres tout de suite, et surtout pas un tableau de bord plein de cases.",
     "keyCharacteristics": [
-      "Clair uniquement, fond sable chaud, cartes blanches à 24 px de rayon, filet chaud et ombre douce.",
-      "Un seul orange d'action, réservé à ce qui se touche ; indisponible = couleur retirée.",
-      "Nunito 500/600/700/800, chiffres tabulaires partout, très gros chiffres pour les mesures.",
-      "Barre au pouce persistante (signature) au-dessus d'une barre de 3 onglets à tuiles.",
-      "Mouvement : ressort à l'appui, fondu en opacité seule entre vues, montée échelonnée des mesures."
+      "Page claire sans cartes ni ombres, découpée par des filets de 1 px.",
+      "Une seule surface sombre porteuse de chiffres : le panneau anthracite à coins de 14 px ; barre d'app et barre d'onglets du même anthracite.",
+      "Big Shoulders Display 700/800 pour ce que le panneau annonce, Barlow 500/600/700 pour le reste ; chiffres tabulaires partout.",
+      "Ambre = lumière du panneau ; rouge tartan = action ; bleu et vert = pieds gauche et droit.",
+      "Tout ce qui n'est pas un chiffre clé est une ligne repliée avec son résumé, à déplier au besoin.",
+      "Mouvement discret : ressort à l'appui, fondu d'opacité entre vues, chiffre corrigé qui s'allume."
     ],
     "rules": [
       {
-        "name": "The Touche-ici Rule",
-        "body": "L'orange n'apparaît que sur ce qui se touche : bouton principal, onglet actif, choix sélectionné, lien, champ en focus, progression de l'action lancée. Jamais sur une donnée, un titre ou une décoration.",
+        "name": "The Ambre-allumé Rule",
+        "body": "L'ambre est une lumière : il n'apparaît que sur l'anthracite, ou en petit voyant cerclé d'encre sur la page claire. Jamais en texte ambre sur fond clair.",
         "section": "colors"
       },
       {
-        "name": "The Couleur-retirée Rule",
-        "body": "Une action indisponible perd sa couleur (fond disabled-fill, texte disabled-text, plus d'ombre) ; elle ne devient jamais un orange pâle.",
+        "name": "The Rouge-qui-agit Rule",
+        "body": "Le rouge tartan ne remplit que l'action principale ; ailleurs il n'est qu'un texte de lien ou le bord d'un champ en saisie. Jamais une donnée, un titre ni un décor.",
         "section": "colors"
       },
       {
         "name": "The Deux-pieds Rule",
-        "body": "Pied gauche en bleu, pied droit en vert d'eau, partout (vidéo, graphiques, tableau). Une donnée n'est jamais orange.",
+        "body": "Pied gauche en bleu, pied droit en vert, partout : vidéo, frise, graphiques, tableau. Aucune autre information ne prend ces deux teintes.",
         "section": "colors"
       },
       {
-        "name": "The Gros-chiffres Rule",
-        "body": "Une mesure se lit d'un coup d'œil au soleil : valeur en 800, au moins 28 px, unité plus petite et grise à côté.",
+        "name": "The Voix-du-panneau Rule",
+        "body": "Big Shoulders Display est réservée à ce qu'un panneau afficherait : chiffres, unités, libellés courts en capitales espacées, en-têtes de colonnes, numéros. Dès qu'il y a une phrase, c'est Barlow.",
         "section": "typography"
       },
       {
-        "name": "The Poids-pas-casse Rule",
-        "body": "La hiérarchie se fait par le poids et la taille ; pas de capitales espacées, pas de surtitre au-dessus des titres.",
+        "name": "The Capitales-au-panneau Rule",
+        "body": "Les capitales espacées sont le matériau natif du panneau et des en-têtes de tableau. Sur la page claire, les titres restent en Barlow, en bas de casse, sans surtitre.",
         "section": "typography"
       },
       {
-        "name": "The Ombre-douce Rule",
-        "body": "Les ombres sont floues, courtes, teintées d'encre brune ; jamais d'ombre dure décalée ni d'ombre noire pure.",
+        "name": "The Sans-ombre Rule",
+        "body": "Rien ne flotte. Une surface se distingue par sa couleur ou par un filet, jamais par une ombre floue.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** réserver l'orange d'action à ce qui se touche (bouton principal, onglet actif, choix sélectionné, lien, focus).",
-      "**Do** retirer la couleur d'une action indisponible (fond disabled-fill, texte disabled-text, pas d'ombre).",
-      "**Do** coder les pieds en bleu (gauche) et vert d'eau (droit) partout, avec le gris contexte pour l'inconnu.",
-      "**Do** poser les cartes blanches à 24 px de rayon sur le sable, avec filet de 1 px et l'ombre « Carte ».",
-      "**Do** afficher les mesures en Nunito 800, chiffres tabulaires, unité plus petite en encre 2.",
-      "**Do** garder des cibles tactiles d'au moins 44 px (48 px pour champs et boutons, 56 px pour l'action principale).",
-      "**Do** donner un ressort à l'appui (`cubic-bezier(0.34, 1.4, 0.5, 1)`) et animer les vues en opacité seule.",
-      "**Do** placer les icônes de navigation et de note dans de petites tuiles arrondies."
+      "Do garder une seule surface sombre porteuse de chiffres par vue : le panneau anthracite à coins de 14 px.",
+      "Do séparer les parties par des filets de 1 px et ranger tout ce qui n'est pas un chiffre clé dans une ligne repliée avec son résumé.",
+      "Do composer chiffres, unités et libellés du panneau en Big Shoulders Display 700/800, et tout texte lu en Barlow 500/600/700.",
+      "Do réserver l'ambre à l'anthracite, ou à un voyant cerclé d'encre sur la page claire.",
+      "Do réserver le remplissage rouge tartan à l'action principale.",
+      "Do coder les pieds en bleu (gauche) et vert (droit) partout, gris pour l'inconnu.",
+      "Do garder des cibles tactiles d'au moins 44 px (48 px pour champs et boutons, 56 px pour l'action principale).",
+      "Do marquer l'onglet actif par un trait ambre de 3 px, et le focus par un anneau net de 3 px (encre sur clair, ambre sur anthracite)."
     ],
     "donts": [
-      "**Don't** créer un thème sombre ni une scène noire autour de l'interface : le système est clair uniquement ; seul le cadre vidéo est sombre.",
-      "**Don't** utiliser l'orange pour une donnée, une série de graphique ou une décoration.",
-      "**Don't** mettre une transformation (translate, scale) sur un conteneur de vue : la barre au pouce fixe en dépend.",
-      "**Don't** utiliser d'ombre dure décalée ou d'ombre noire pure.",
-      "**Don't** ajouter de surtitre en capitales espacées au-dessus des titres.",
-      "**Don't** revenir à l'outil de bureau à deux panneaux sur téléphone ni au tableau de bord noir à néon."
+      "Don't remettre des cartes blanches, des tuiles de chiffres ou une grille de cases : la page est une suite de lignes.",
+      "Don't utiliser d'ombre portée floue ; la profondeur vient du contraste et des filets.",
+      "Don't écrire en ambre sur fond clair, ni utiliser l'ambre comme couleur d'action.",
+      "Don't utiliser le rouge tartan pour une donnée, un titre ou un décor.",
+      "Don't écrire une phrase en Big Shoulders Display, ni mettre de surtitre en capitales au-dessus d'un titre de la page claire.",
+      "Don't mettre une transformation (translate, scale) sur un conteneur de vue : le bouton principal fixe en dépend.",
+      "Don't arrondir en pilule : les coins vont de 6 à 14 px, le cercle est réservé aux voyants et aux boutons de lecture."
     ]
   }
 }

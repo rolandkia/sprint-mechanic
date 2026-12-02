@@ -16,7 +16,7 @@ export const COLORS = {
 const BONES_LEFT = [[11, 13], [13, 15], [11, 23], [23, 25], [25, 27], [27, 29], [29, 31], [27, 31]];
 const BONES_RIGHT = [[12, 14], [14, 16], [12, 24], [24, 26], [26, 28], [28, 30], [30, 32], [28, 32]];
 const BONES_MID = [[11, 12], [23, 24]];
-const ACTION = '#d4420c'; // couleur des actions de l'interface : ici, « touche ce cadre »
+const ACTION = '#d93a1e'; // couleur des actions de l'interface : ici, « touche ce cadre »
 
 /** Zone visible du canvas, dans les coordonnées de dessin (tient compte du zoom). */
 function visible(ctx) {
@@ -239,7 +239,7 @@ export function drawPeople(ctx, k, people) {
     ctx.strokeStyle = '#fff';
     ctx.stroke();
     ctx.fillStyle = '#fff';
-    ctx.font = '800 13px Nunito, system-ui, sans-serif';
+    ctx.font = '800 13px Barlow, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), bx, by + 0.5);
@@ -253,7 +253,7 @@ export function drawPeople(ctx, k, people) {
  * horizontale entre l'aplomb du bassin et le milieu du pied d'appui.
  * values : { trunk, shin, thigh } en degrés, cm en centimètres (ou NaN).
  */
-export function drawTechnique(ctx, k, pts, { stance, values, title = '' }) {
+export function drawTechnique(ctx, k, pts, { stance }) {
   if (!pts) return;
   const P = (i) => [pts[i * 3] * k, pts[i * 3 + 1] * k];
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -263,7 +263,6 @@ export function drawTechnique(ctx, k, pts, { stance, values, title = '' }) {
   const hip = mid(P(23), P(24));
   const shoulders = mid(P(11), P(12));
   const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const deg = (v) => (Number.isFinite(v) ? `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}°` : '');
   const ACCENT = COLORS.calib;
 
   // Repère vertical pointillé depuis `o`, puis arc jusqu'au segment o → p (les valeurs sont dans l'encadré).
@@ -321,35 +320,57 @@ export function drawTechnique(ctx, k, pts, { stance, values, title = '' }) {
   ctx.lineTo(foot[0], groundY);
   ctx.stroke();
   ctx.restore();
+}
 
-  // Encadré des valeurs, en haut à gauche de la partie visible (lisible même si l'athlète est petit).
-  const cm = Number.isFinite(values.cm) ? `${values.cm < 0 ? '−' : ''}${Math.abs(Math.round(values.cm))} cm ${values.cm < 0 ? 'derrière' : 'devant'}` : '';
-  const lines = [
-    title,
-    `Tronc ${deg(values.trunk)}`,
-    `Tibia ${deg(values.shin)}`,
-    `Cuisse libre ${deg(values.thigh)}`,
-    cm && `Pied ${cm}`,
-  ].filter(Boolean);
+/**
+ * Encadré des mesures du pas en cours, en haut à gauche de la partie visible de la vidéo (lisible même si
+ * l'athlète est petit à l'image) : un titre, puis des lignes « libellé  valeur ».
+ * rows : [[libellé, valeur]] ; les valeurs sont déjà mises en forme.
+ */
+export function drawStepBox(ctx, { title = '', rows = [] }) {
+  if (!title && !rows.length) return;
   const v = visible(ctx);
+  // Petite vidéo (téléphone) : texte resserré pour ne pas la couvrir.
+  const small = v.y1 - v.y0 < 300;
+  const fs = small ? 10.5 : 12.5;
+  const lh = small ? 14 : 18;
+  const pad = small ? 7 : 9;
   ctx.save();
-  ctx.font = '700 12px Nunito, system-ui, sans-serif';
-  const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 20;
-  const lh = 17;
-  const h = lines.length * lh + 10;
-  const x = v.x0 + 10;
-  const y = v.y0 + 10;
-  ctx.fillStyle = 'rgba(31, 27, 22, 0.8)';
+  const labelFont = `600 ${fs}px Barlow, system-ui, sans-serif`;
+  const valueFont = `800 ${fs}px Barlow, system-ui, sans-serif`;
+  ctx.font = labelFont;
+  const wLabel = Math.max(0, ...rows.map((r) => ctx.measureText(r[0]).width));
+  ctx.font = valueFont;
+  const wValue = Math.max(0, ...rows.map((r) => ctx.measureText(r[1]).width));
+  const wTitle = title ? ctx.measureText(title).width : 0;
+  const gap = small ? 8 : 12;
+  const w = Math.max(wTitle, wLabel + gap + wValue) + 2 * pad + 6;
+  const h = (rows.length + (title ? 1 : 0)) * lh + 2 * pad - 2;
+  const x = v.x0 + (small ? 6 : 10);
+  const y = v.y0 + (small ? 6 : 10);
+  ctx.fillStyle = 'rgba(31, 27, 22, 0.82)';
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 10);
+  ctx.roundRect(x, y, w, h, small ? 9 : 11);
   ctx.fill();
-  ctx.fillStyle = ACCENT;
-  ctx.fillRect(x + 8, y + 9, 3, h - 18);
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  lines.forEach((t, i) => {
-    ctx.fillStyle = i === 0 && title ? 'rgba(255, 255, 255, 0.7)' : '#fff';
-    ctx.fillText(t, x + 16, y + 5 + lh * (i + 0.5));
-  });
+  let line = 0;
+  const lineY = () => y + pad - 1 + lh * (line++ + 0.5);
+  if (title) {
+    ctx.font = valueFont;
+    ctx.fillStyle = COLORS.calib;
+    ctx.textAlign = 'left';
+    ctx.fillText(title, x + pad + 3, lineY());
+  }
+  for (const [label, value] of rows) {
+    const yy = lineY();
+    ctx.font = labelFont;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x + pad + 3, yy);
+    ctx.font = valueFont;
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'right';
+    ctx.fillText(value, x + w - pad - 3, yy);
+  }
   ctx.restore();
 }
