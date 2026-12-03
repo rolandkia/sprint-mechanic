@@ -146,8 +146,10 @@ est mise à l'essai** : si la personne reprise va nettement moins vite que l'ath
 au bord de la piste), la reprise est annulée — l'essai se prolonge par-dessus les pertes d'une ou deux images, pour
 juger le passage d'un bloc. Quand l'athlète disparaît derrière un
 coureur au maillot différent, le suivi accompagne ce coureur et attend que l'athlète réapparaisse à côté de lui,
-plutôt que de sauter sur un coureur plus loin au maillot semblable. Après une longue perte, l'athlète est cherché là
-où il était à l'écran (la personne qui filme le garde dans l'image). **Un athlète perdu et petit à l'image est
+plutôt que de sauter sur un coureur plus loin au maillot semblable. **Un athlète perdu est attendu là où sa course le
+mène** : sur sa lancée, ou resté là où il était à l'écran si la personne qui filme le suit, selon ce qui a le mieux
+prédit les dernières secondes ; et personne n'est repris au-delà de l'erreur que cette prévision vient de faire, avec
+une marge. **Un athlète perdu et petit à l'image est
 cherché en mosaïque** : pendant une perte, la fenêtre de recherche s'agrandit, et le détecteur, qui la réduit à
 224 px, n'y voit plus un coureur de 60 px. La même zone est alors aussi balayée par des fenêtres plus petites, où il
 reste assez grand ; ce qu'elles trouvent ne sert qu'à retrouver l'athlète, près de l'endroit où on l'attend. Chaque
@@ -251,10 +253,14 @@ le même maillot de club. Sur le banc d'essai (45 instants annotés à l'œil) :
 
 | | Suivi pendant l'analyse | Après relecture |
 |---|---|---|
-| Images où l'athlète est suivi | 73,2 % | 73,1 % |
-| Instants où c'est bien lui | 38 sur 39 | 38 sur 39 |
-| Instants sur un autre coureur | 1 (le sosie, au croisement) | 0 |
+| Images où l'athlète est suivi | 70,3 % | 73,2 % |
+| Instants où c'est bien lui | 36 sur 39 | 37 sur 39 |
+| Instants sur un autre coureur | 1 (le sosie, au croisement) | 1 (le même, à 22,2 s) |
 | Instants où il est caché et à raison non suivi | 6 sur 6 | 6 sur 6 |
+
+L'instant du croisement bascule d'un côté ou de l'autre au moindre changement du suivi : avant la prévision pendant
+les pertes (voir plus bas), la relecture le laissait vide (38 sur 39 et 0), mais en partant à 1,2 s au lieu de 0,2 s,
+le suivi restait 4 instants sur le sosie.
 
 Les 27 % restants sont de vraies occultations : un abri près de la piste, puis près de 4 s derrière un coureur
 qui vient vers la caméra devant lui. Leurs pas sont estimés (voir « Passages cachés »). Sur cette vidéo, les
@@ -276,7 +282,7 @@ c'est encore à confirmer ; au 300 m, c'est l'athlète lui-même qui s'est dési
 | Départ de blocs de nuit, de face, 4K à 60 i/s, 3 coureurs | 8 sur 10 | 2 | sur un autre coureur à 3,0 et 3,2 s, juste avant de sortir de l'image ; une fois sorti, le suivi reste sur un autre coureur (3 instants sur 3) |
 | Départ de blocs au crépuscule, portrait 30 i/s, 3 t-shirts noirs | 21 sur 22 | 1 | croisement avec un coureur au même t-shirt (2,9 à 3,0 s) |
 | 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 5 sur 20 (2 avant) | 4 (10 avant) | passe sur le voisin du couloir 3, puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
-| 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 48 sur 53 (15 sans la reprise en mosaïque, 0 avant) | 1 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; il passe sous la caméra au milieu de joggeurs (39-40 s) ; un autre instant de départ donne bien moins (voir plus bas) |
+| 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 50 sur 53 (48 avant la prévision pendant les pertes, 15 sans la reprise en mosaïque, 0 avant) | 0 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; il passe sous la caméra au milieu de joggeurs (39-40 s) ; d'autres instants de départ donnent un peu moins (voir plus bas) |
 
 Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré. Le squelette
 n'y est souvent pas trouvé (coureurs de 50 à 60 px), et après quelques images perdues la zone de recherche
@@ -351,8 +357,41 @@ voisin à 2,9 tailles après 0,16 s de perte). Elle allonge l'analyse du 300 m d
 lieu de 127, 158 au lieu de 121), et à peine celle des autres vidéos : perdu depuis plus de 2 s (caché, hors champ),
 l'athlète n'est cherché en mosaïque qu'une image sur trois.
 
-Il reste à corriger à la main le passage sous la caméra, au milieu des joggeurs (39-40 s), et, selon l'instant de
-départ, la sortie des tapis de saut.
+Il restait à corriger à la main le passage sous la caméra, au milieu des joggeurs (39-40 s), et, selon l'instant de
+départ, la sortie des tapis de saut (corrigée depuis, voir ci-dessous).
+
+**Quatrième correction : prévoir où est l'athlète perdu, et ne reprendre personne trop loin de là.** Jusqu'ici,
+l'athlète perdu était cherché sur sa lancée pendant 8 images, puis là où il était à l'écran. Il est maintenant attendu
+selon deux hypothèses : il garde sa vitesse sur la piste (repère stabilisé), ou la personne qui filme le garde dans
+l'image. Sur ce qui vient d'être suivi, chacune est mise à l'épreuve à la même échéance (qu'aurait-elle prévu, autant
+d'images plus tôt, pour les dernières positions vues ?) et pèse à l'inverse de son erreur. Sur des pertes simulées
+dans les 5 vidéos, l'athlète est à moins d'une taille de la position prévue dans 92 % des cas après 1 s de perte
+(85 % avant) ; sur les vraies pertes de 0,5 à 2 s, l'erreur médiane passe de 1,7 à 0,45 taille.
+
+Seule, cette prévision ne change rien au banc : les pertes durent autant (elles finissent quand l'athlète redevient
+détectable) et la fenêtre de recherche le contenait déjà. Elle sert à borner la reprise : la même mise à l'épreuve dit
+quelle erreur la prévision fait à cette échéance, et personne n'est repris au-delà de 1,5 fois cette erreur plus
+0,8 taille (hors ligne, la vraie position y tombe dans 98 à 100 % des cas jusqu'à 2 s de perte). Avant, la zone
+acceptée grandissait de 10 à 17,5 tailles par seconde. Au 300 m, vers 25,5 s, après 1 à 1,5 s de perte, elle écarte
+à chaque départ un coureur à 2 tailles de la position prévue, que l'ancienne zone laissait reprendre ; l'athlète est
+repris une demi-seconde plus tard, au bon endroit. Elle n'entre en jeu qu'au-delà de 8 images perdues (avant, décaler
+la fenêtre d'un pixel change tout le cours du suivi, sans gain), et tant que l'historique permet de mesurer l'erreur
+(environ 3 s de perte). Sur un suivi erratique (60 m), l'erreur mesurée est grande et la zone ne se resserre pas.
+
+Jugé sur 11 passages (instants annotés justes / sur un autre coureur / manqués, après relecture) :
+
+| Vidéo, instants de départ | Avant | Avec la prévision et la zone |
+|---|---|---|
+| 200 m, 0,2, 0,7 et 1,2 s | 100 / 4 / 10 | 102 / 1 / 11 |
+| 60 m, 0,8, 1,0 et 1,5 s | 13 / 20 / 26 | 14 / 15 / 30 |
+| 300 m, 0,3, 3,4 et 3,55 s | 105 / 5 / 37 | 127 / 1 / 19 |
+| 4K et portrait | 29 / 3 / 0 | 29 / 3 / 0 |
+
+Au 300 m, l'athlète n'est plus perdu derrière les tapis de saut, quel que soit le départ (50, 41 et 36 instants
+justes au lieu de 48, 14 et 43). Au 200 m, au départ de référence, l'instant du croisement change de camp (voir plus
+haut). Resserrer aussi la fenêtre de recherche sur cette zone a été essayé : le détecteur y voit l'athlète plus
+grand, mais le suivi le perdait bien plus souvent (200 m : 85 instants justes au lieu de 102 ; 300 m : 99 au lieu
+de 127).
 
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
@@ -426,7 +465,10 @@ await bench.correct(3)                 // combien de touches « c'est moi, là �
 ```
 
 Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s, et redonne le même score à chaque fois.
-Une seule décision du suivi peut changer toute la suite : une modification se juge sur plusieurs instants de départ.
+Une seule décision du suivi peut changer toute la suite : une modification se juge sur plusieurs instants de départ
+(au 200 m 0,71 et 1,21 s, au 60 m 1,0 et 1,5 s, au 300 m 3,4 et 3,55 s, en plus du départ de référence). Deux départs
+d'une même vidéo finissent souvent sur la même trajectoire (80 % des images au 200 m), mais pas toujours aux moments
+qui comptent.
 
 ## Structure du projet
 
@@ -475,8 +517,9 @@ chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer c
 
 - Valider les mesures contre un chronométrage de référence, et le modèle de piste sur des courses aux repères connus.
 - Tenir compte du zoom dans le modèle de piste (aujourd'hui supposé modéré).
-- Pendant une longue perte, suivre la dérive de l'athlète à l'écran plutôt que le chercher là où il était (au 300 m,
-  un départ sur trois le perd ainsi derrière les tapis de saut).
+- Au-delà de 3 s de perte (longue occultation), l'erreur de la prévision n'est plus mesurable : l'athlète y est
+  encore cherché là où il était à l'écran. Et la zone de reprise ne borne ni les pertes de moins de 8 images, ni
+  un suivi erratique (60 m), où se font encore les reprises sur un voisin.
 - Reconnaître l'athlète à plus que la couleur du maillot : un essai sur le short et les chaussettes s'est révélé
   trop bruité à cette taille d'image ; il faudrait une signature apprise.
 - Analyse plus rapide : lecture continue de la vidéo et calculs hors du fil principal (aujourd'hui 68 ms par image

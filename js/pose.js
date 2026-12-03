@@ -175,6 +175,104 @@ const MOSAIC_AFTER = 3; // images perdues avant de balayer la zone
 // (Balayer plus large que la fenêtre pendant les longues pertes a été essayé : plus de reprises fausses au 300 m.)
 const MOSAIC_NEAR = 1.5;
 const MOSAIC_DRIFT = 2;
+// Prédiction pendant une perte (voir predictLost) : vitesse ajustée sur les LOST_FIT dernières secondes suivies,
+// hypothèses mises à l'épreuve sur les LOST_TRIAL dernières secondes, historique gardé sur LOST_TRAIL secondes.
+const LOST_FIT = 0.4;
+const LOST_TRIAL = 3;
+const LOST_TRAIL = 4;
+const LOST_TESTS = 25; // épreuves au plus, des plus récentes aux plus anciennes
+// Zone de reprise pendant une perte, en tailles : LOST_ZONE[0] × erreur mesurée de la prévision + LOST_ZONE[1].
+// (Hors ligne, sur les 5 vidéos du banc : la vraie position y tombe dans 98 à 100 % des cas jusqu'à 2 s de perte,
+// pour un rayon moyen de 1,3 à 2,3 tailles ; au-delà de 3 s, l'erreur n'est plus mesurable et l'ancienne zone reste.)
+// Elle ne borne que les personnes retenues, pas la fenêtre de recherche : resserrer aussi la fenêtre a été essayé, et
+// a fait perdre l'athlète bien plus souvent (200 m : 85 instants justes sur 114 au lieu de 102 ; 300 m : 99 sur 147).
+const LOST_ZONE = [1.5, 0.8];
+
+/**
+ * Position de l'athlète (repère stabilisé) à l'image i, prolongée depuis l'observation n de `trail` : droite des
+ * moindres carrés sur les observations des `fit` dernières images (moins sensible au tangage des hanches à chaque
+ * foulée qu'une moyenne glissante). null si trop peu d'observations.
+ */
+function extend(trail, n, i, fit) {
+  const from = trail[n].i - fit;
+  let m = 0, mi = 0, m0 = 0, m1 = 0;
+  for (let q = n; q >= 0 && trail[q].i > from; q--) {
+    m++;
+    mi += trail[q].i;
+    m0 += trail[q].ref[0];
+    m1 += trail[q].ref[1];
+  }
+  if (m < 3) return null;
+  mi /= m; m0 /= m; m1 /= m;
+  let sii = 0, s0 = 0, s1 = 0;
+  for (let q = n; q > n - m; q--) {
+    const di = trail[q].i - mi;
+    sii += di * di;
+    s0 += di * (trail[q].ref[0] - m0);
+    s1 += di * (trail[q].ref[1] - m1);
+  }
+  if (!(sii > 0)) return null;
+  return [m0 + (s0 / sii) * (i - mi), m1 + (s1 / sii) * (i - mi)];
+}
+
+const camToRaw = (cam, p) => [(p[0] - cam.U[0]) / cam.S, (p[1] - cam.U[1]) / cam.S];
+
+/**
+ * Où chercher l'athlète perdu, à l'écran, à l'image i ? Deux hypothèses :
+ *  - « sur sa lancée » : il garde sa vitesse sur la piste (repère stabilisé, la caméra étant mesurée sur le décor) ;
+ *  - « gardé dans l'image » : la personne qui filme le suit, il est resté là où il était à l'écran.
+ * La première vaut pour une perte courte ou une caméra fixe ; la seconde pour une longue perte quand la caméra le
+ * suit (virage, mouvement de caméra mal mesuré). Laquelle croire dépend de la vidéo et de la durée de la perte : sur
+ * ce qui vient d'être suivi, chacune est mise à l'épreuve à la même échéance (qu'aurait-elle prévu, autant d'images
+ * plus tôt, pour les dernières positions vues ?) et pèse à l'inverse de son erreur.
+ * trail : positions vues récemment [{ i, ref, raw, size, cam: { S, U } }], la dernière étant la dernière vue.
+ * perSec : images par seconde réelle (fps × facteur de ralenti).
+ * @returns { raw: [x, y], w, err } position à l'écran, poids de l'hypothèse « sur sa lancée », et erreur de cette
+ *          prévision à la même échéance sur ce qui vient d'être suivi (en tailles, la plus grande des épreuves ;
+ *          null quand l'historique ne permet pas de la mesurer)
+ */
+export function predictLost(trail, i, cam, perSec) {
+  const last = trail[trail.length - 1];
+  const fit = Math.max(3, Math.round(LOST_FIT * perSec));
+  const ahead = extend(trail, trail.length - 1, i, fit);
+  if (!ahead) return { raw: last.raw, w: 0, err: null };
+  const a = camToRaw(cam, ahead);
+  const b = last.raw;
+  const H = i - last.i;
+  let eA = 0, eB = 0;
+  const tests = [];
+  const oldest = last.i - LOST_TRIAL * perSec;
+  for (let q = trail.length - 1, o = q; q >= 0 && trail[q].i >= oldest && tests.length < LOST_TESTS; q--) {
+    const t = trail[q];
+    while (o >= 0 && trail[o].i > t.i - H) o--;
+    if (o < 4 || trail[o].i !== t.i - H) continue; // pas vu exactement H images plus tôt
+    const p = extend(trail, o, t.i, fit);
+    if (!p) continue;
+    const pa = camToRaw(t.cam, p);
+    const pb = trail[o].raw;
+    eA += Math.hypot(pa[0] - t.raw[0], pa[1] - t.raw[1]) / t.size;
+    eB += Math.hypot(pb[0] - t.raw[0], pb[1] - t.raw[1]) / t.size;
+    tests.push({ pa, pb, t });
+  }
+  const n = tests.length;
+  let w;
+  if (n >= 3) w = (eB / n + 0.02) / (eA / n + eB / n + 0.04);
+  else {
+    // Pas assez d'historique pour juger : sur sa lancée jusqu'à 0,3 s, puis peu à peu là où il était à l'écran.
+    const s = H / perSec;
+    w = s <= 0.3 ? 1 : s >= 1 ? 0 : (1 - s) / 0.7;
+  }
+  // Erreur de la prévision mélangée, à cette échéance, sur les dernières secondes suivies.
+  let err = null;
+  if (n >= 3) {
+    err = 0;
+    for (const { pa, pb, t } of tests) {
+      const e = Math.hypot(w * pa[0] + (1 - w) * pb[0] - t.raw[0], w * pa[1] + (1 - w) * pb[1] - t.raw[1]) / t.size;
+      err = Math.max(err, e);
+    }
+  }
+  return { raw: [w * a[0] + (1 - w) * b[0], w * a[1] + (1 - w) * b[1]], w, err };
+}
 
 /**
  * Parmi les personnes trouvées, l'athlète suivi : proche de sa position prévue (d'après sa vitesse
@@ -355,6 +453,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     boxes: [],
     hide: null, // athlète caché derrière un autre coureur : { pos, vel, off, lost } de ce coureur (repère stabilisé)
     lastRaw: target ? [target.x, target.y] : null, // dernière position de l'athlète à l'écran
+    trail: [], // dernières positions vues (LOST_TRAIL s), pour prédire où il est pendant une perte (predictLost)
     cruise: 0, // vitesse de course habituelle (tailles par seconde, repère stabilisé)
     // Départ : tant que l'athlète reste près de sa position de départ (repère stabilisé), il attend ou s'élance à
     // peine ; vitesse de course et règle « immobile » n'ont pas encore de sens (voir START_MOVE).
@@ -437,17 +536,28 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     // Caché derrière un autre coureur : l'athlète avance avec lui.
     const ahead = Math.min(track.missed + 1, 8);
     const hide = anchor ? null : track.hide;
-    // Longue perte : la personne qui filme garde l'athlète dans l'image, on le cherche donc là où il était
-    // à l'écran (sa position sur la piste, elle, devient trop incertaine).
+    // Perte courte : trajectoire prolongée (8 images au plus). Au-delà : sur sa lancée ou resté là où il était à
+    // l'écran, selon ce qui a le mieux prédit sur cette vidéo (predictLost) ; sans historique, là où il était à l'écran.
+    // (Dès la première image perdue, la prévision n'était guère meilleure, mais chaque pixel de décalage de la fenêtre
+    // change ce que voit le détecteur : au banc, des suivis entiers changeaient de cours sans raison.)
+    const lostAt = !anchor && !hide && track.missed > 8 && track.trail.length >= 2
+      ? predictLost(track.trail, i, { S, U }, fps * slow)
+      : null;
     const predRef = anchor
       ? toRef([anchor.x, anchor.y])
       : hide
         ? [hide.pos[0] + hide.vel[0] + hide.off[0], hide.pos[1] + hide.vel[1] + hide.off[1]]
-        : track.missed > 8 && track.lastRaw
-          ? toRef(track.lastRaw)
-          : [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
+        : lostAt
+          ? toRef(lostAt.raw)
+          : track.missed > 8 && track.lastRaw
+            ? toRef(track.lastRaw)
+            : [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
     const pred = toRaw(predRef);
     const sizeRaw = anchor?.size || track.size / S;
+    // Zone où l'athlète perdu peut réapparaître (en tailles), d'après l'erreur mesurée de la prévision : au 300 m,
+    // elle écarte un coureur à 2 tailles de la position prévue après 1 à 1,5 s de perte, que l'ancienne zone (qui
+    // grandit de 10 à 17,5 tailles par seconde) laissait reprendre.
+    const zone = lostAt?.err != null ? LOST_ZONE[0] * lostAt.err + LOST_ZONE[1] : Infinity;
     // Fenêtre élargie pendant une perte, sauf quand on sait derrière qui l'athlète est caché.
     const grow = hide || anchor ? 1 : Math.min(track.missed, 6);
     const side = Math.min(W, H, Math.max(160, sizeRaw * (2.2 + 0.5 * grow)));
@@ -463,7 +573,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     // celles de la fenêtre principale (rien ne change quand la mosaïque ne le retrouve pas).
     let tiles = 0;
     let extra = [];
-    const near = MOSAIC_NEAR + (MOSAIC_DRIFT * track.missed) / (fps * slow); // en tailles
+    const near = Math.min(zone, MOSAIC_NEAR + (MOSAIC_DRIFT * track.missed) / (fps * slow)); // en tailles
     const mosaic = () => {
       if (!finder || anchor || hide || track.missed < MOSAIC_AFTER) return [];
       // (Perdu depuis plus de 2 s, caché ou hors champ : une image sur trois suffit. Au 300 m, les reprises de la
@@ -522,6 +632,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
         size: (pose ? pose.size : sizeRaw) * S,
         missed: 0,
         hide: null,
+        trail: [],
         color: anchor.color || pose?.color || null,
         colorN: anchor.color || pose?.color ? 8 : 0,
       });
@@ -545,7 +656,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
           : list;
       const candidates = free(poses);
       // (En secondes réelles : un ralenti exporté à 30 i/s reste filmé à 240 i/s.)
-      const reach = 0.45 + Math.min(0.35 * track.missed, (REACH * track.missed) / (fps * slow));
+      const reach = Math.min(zone, 0.45 + Math.min(0.35 * track.missed, (REACH * track.missed) / (fps * slow)));
       const state = { ...track, size: sizeRaw, sizeRef: track.size, reach };
       pose = pickPose(candidates, pred, state, toRef, why, seen);
       if (!pose) {
@@ -573,7 +684,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
           speeds: [],
           saved: {
             pos: track.pos, vel: track.vel, size: track.size, color: track.color, colorN: track.colorN,
-            speedHist: track.speedHist, lastRaw: track.lastRaw, missed: missedBefore,
+            speedHist: track.speedHist, lastRaw: track.lastRaw, trail: track.trail, missed: missedBefore,
           },
         };
       } else if (track.probation) {
@@ -600,6 +711,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
     debug?.push({
       t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide, tiles,
+      px: Math.round(pred[0]), lw: lostAt && +lostAt.w.toFixed(2), zone: Number.isFinite(zone) ? +zone.toFixed(2) : null,
       track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
       cands: [...poses, ...extra].map((p) => ({
         chosen: p === pose,
@@ -633,6 +745,10 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
       track.missed = 0;
       track.hide = null;
       track.lastRaw = pose.center;
+      // (Nouveau tableau à chaque image : la période d'essai garde l'ancien pour revenir en arrière.)
+      const obs = { i, ref, raw: pose.center, size: pose.size, cam: { S, U } };
+      const keep = i - LOST_TRAIL * fps * slow;
+      track.trail = [...track.trail.filter((o) => o.i >= keep), obs];
     } else {
       track.missed++;
       if (hide) {
