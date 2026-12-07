@@ -48,6 +48,10 @@ const state = {
 const ZMAX = 6;
 const view = { z: 1, cx: 0, cy: 0, follow: false };
 
+// Téléphone : la vidéo s'ouvre en grand pour repérer départ, fin et passages (voir « Vidéo en grand »).
+const phone = matchMedia('(max-width: 959px)');
+const fs = { open: false, portals: [] };
+
 const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmt = (v, d) => (Number.isFinite(v) ? nf(d).format(v) : '—');
 const num = (id) => parseFloat(String($(id).value).replace(',', '.'));
@@ -63,6 +67,7 @@ let currentView = 'video';
 
 function showView(name, { scroll = true } = {}) {
   if (!VIEWS[name]) return;
+  if (name !== 'video') closeFs();
   currentView = name;
   for (const [key, id] of Object.entries(VIEWS)) $(id).hidden = key !== name;
   document.querySelectorAll('[data-view-target]').forEach((b) => {
@@ -182,6 +187,7 @@ video.addEventListener('loadedmetadata', async () => {
 
 video.addEventListener('error', () => {
   if (!state.url) return;
+  closeFs();
   $('dropzone').hidden = false;
   $('player').hidden = true;
   $('stage').classList.remove('has-video');
@@ -315,8 +321,10 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ') {
     e.preventDefault();
     togglePlay();
-  } else if (e.key === 'Escape') setMode(null);
-  else if (e.key === '+' || e.key === '=') zoomBy(1.6);
+  } else if (e.key === 'Escape') {
+    if (state.mode) setMode(null);
+    else closeFs();
+  } else if (e.key === '+' || e.key === '=') zoomBy(1.6);
   else if (e.key === '-') zoomBy(1 / 1.6);
   else return;
   e.preventDefault();
@@ -549,6 +557,8 @@ const CALIB_STEPS = [
 ];
 
 function setMode(mode) {
+  // Sur téléphone, on se désigne et on place les plots sur la vidéo en grand.
+  if (mode && !fs.open && phone.matches) openFs(mode === 'calib' ? 'dist' : state.fixing ? 'show' : 'zone');
   state.mode = mode;
   if (mode) video.pause();
   $('btnCalib').setAttribute('aria-pressed', String(mode === 'calib'));
@@ -722,6 +732,7 @@ function applyTarget(target) {
   setMode(null);
   updateZone();
   updateFollowButton();
+  if (fs.open) toast(`C'est toi : l'analyse part de ${fmt(state.start, 2)} s`);
 }
 
 // ---------- Gestes sur la vidéo : toucher, tracer, glisser, pincer ----------
@@ -864,6 +875,8 @@ function endPointer(e) {
     }
     updateCalibration();
     updateClickHint();
+  } else if (g.kind === 'tap' && !state.running && !state.mode && !fs.open && phone.matches) {
+    openFs(); // téléphone : un toucher sur la petite vidéo l'ouvre en grand
   }
 }
 overlay.addEventListener('pointerup', endPointer);
@@ -1076,6 +1089,7 @@ $('btnEnd').addEventListener('click', () => {
   state.end = video.currentTime;
   updateZone();
   markStale();
+  if (fs.open) toast(`Fin de l'analyse à ${fmt(state.end, 2)} s`);
 });
 
 for (const id of ['d1', 'd2', 'laneW']) {
@@ -1098,6 +1112,7 @@ document.querySelectorAll('input[name="calmode"]').forEach((r) =>
     $('calTaille').hidden = plots;
     $('showCalibChip').hidden = !plots; // repères au sol : seulement avec la caméra fixe et ses plots
     if (!plots && state.mode === 'calib') setMode(null);
+    if (fs.open) fillMarkBar();
     remeasure();
     render();
   })
@@ -1131,6 +1146,7 @@ function renderPassages() {
       return li;
     })
   );
+  renderScrubMarks();
 }
 
 function addPassage(d) {
@@ -1142,6 +1158,7 @@ function addPassage(d) {
   state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
   renderPassages();
   remeasure();
+  if (fs.open) toast(`Passage à ${fmt(d, d % 1 ? 1 : 0)} m : ${fmt(video.currentTime / slow(), 2)} s`);
 }
 $('btnPassage').addEventListener('click', () => addPassage(num('passDist')));
 
@@ -1175,6 +1192,125 @@ function renderPresets() {
 }
 for (const id of ['race', 'lane']) $(id).addEventListener('change', () => (renderPresets(), remeasure()));
 renderPresets();
+
+/** Zone analysée (teinte du rail) et temps de passage (traits) sur la barre de temps. */
+function renderScrubMarks() {
+  const d = video.duration;
+  const ok = Number.isFinite(d) && d > 0;
+  const zs = ok ? clamp(state.start / d, 0, 1) : 0;
+  const ze = ok ? clamp((state.end ?? d) / d, 0, 1) : 1;
+  const whole = zs <= 0 && ze >= 1 - 1e-3; // toute la vidéo : rien à distinguer, le rail reste clair
+  const scrub = $('scrub');
+  scrub.style.setProperty('--zs', String(whole ? 0 : zs));
+  scrub.style.setProperty('--ze', String(whole ? 0 : ze));
+  $('scrubMarks').replaceChildren(
+    ...(ok ? state.passages : []).map((p) => {
+      const tick = document.createElement('i');
+      tick.style.left = `${clamp((100 * p.mediaTime) / d, 0, 100)}%`;
+      return tick;
+    })
+  );
+}
+
+// ---------- Vidéo en grand (téléphone) ----------
+// Sur un petit écran, la vidéo épinglée au-dessus des étapes ne laissait presque plus de place pour les régler,
+// et une vidéo en portrait n'y faisait que quelques centimètres de large. La page garde donc les réglages, et la
+// vidéo s'ouvre en grand pour tout ce qui se repère à un instant précis : départ et fin, temps de passage, plots,
+// correction du suivi. Les commandes de ces étapes y sont déplacées le temps de l'ouverture (mêmes boutons,
+// mêmes réglages), puis reprennent leur place dans la page.
+
+/** Déplace un élément dans la barre de la vidéo en grand, en marquant sa place pour l'y remettre. */
+function portal(node, target) {
+  const mark = document.createComment(node.id);
+  node.before(mark);
+  target.append(node);
+  fs.portals.push([node, mark]);
+}
+
+function unportal() {
+  for (const [node, mark] of fs.portals.splice(0)) mark.replaceWith(node);
+}
+
+function fillMarkBar() {
+  unportal();
+  portal($('zoneBtns'), $('markZone'));
+  if (calMode() === 'plots') {
+    portal($('calibBtns'), $('markDist'));
+    portal($('calibLabel'), $('markDist'));
+  } else {
+    portal($('passPresets'), $('markDist'));
+    portal($('passageAdd'), $('markDist'));
+  }
+  portal($('playerOptions'), $('markShow'));
+  portal($('btnFix'), $('markShow'));
+}
+
+/** Onglet ouvert d'office : ce qui reste à repérer, ou l'affichage une fois l'analyse faite. */
+function defaultMarkTab() {
+  if (state.result?.ok && !state.stale) return 'show';
+  if (!state.target) return 'zone';
+  if (!$('stepCalib').classList.contains('done')) return 'dist';
+  return 'zone';
+}
+
+function selectMarkTab(tab) {
+  document.querySelector(`input[name="markTab"][value="${tab}"]`).checked = true;
+  for (const panel of document.querySelectorAll('.mark-panel')) panel.hidden = panel.dataset.panel !== tab;
+}
+
+function openFs(tab) {
+  if (!phone.matches || !video.videoWidth || state.exporting) return;
+  if (!fs.open) {
+    fs.open = true;
+    fillMarkBar();
+    $('markBar').hidden = false;
+    $('stage').classList.add('fs');
+    document.documentElement.classList.add('fs-open');
+    // Le geste « retour » referme la vidéo en grand au lieu de quitter l'app.
+    history.pushState({ fs: true }, '');
+  }
+  selectMarkTab(tab || defaultMarkTab());
+}
+
+function closeFs({ fromHistory = false } = {}) {
+  if (!fs.open) return;
+  fs.open = false;
+  if (state.mode) setMode(null);
+  hideToast();
+  unportal();
+  $('markBar').hidden = true;
+  $('stage').classList.remove('fs');
+  document.documentElement.classList.remove('fs-open');
+  if (!fromHistory && history.state?.fs) history.back();
+}
+
+$('btnFull').addEventListener('click', () => openFs());
+$('btnFsClose').addEventListener('click', () => closeFs());
+document.querySelectorAll('.fs-open').forEach((b) => b.addEventListener('click', () => openFs(b.dataset.fsTab)));
+document.querySelectorAll('input[name="markTab"]').forEach((r) =>
+  r.addEventListener('change', () => {
+    if (state.mode) setMode(null); // changer d'onglet abandonne la désignation ou les plots en cours
+    selectMarkTab(r.value);
+  })
+);
+window.addEventListener('popstate', () => closeFs({ fromHistory: true }));
+phone.addEventListener('change', () => phone.matches || closeFs());
+
+/** Confirmation brève posée sur la vidéo en grand (la page, où s'affichent les messages, est cachée dessous). */
+let toastTimer = 0;
+function toast(text, { error = false } = {}) {
+  const el = $('fsToast');
+  clearTimeout(toastTimer);
+  el.textContent = text;
+  el.classList.toggle('error', error);
+  el.hidden = false;
+  toastTimer = setTimeout(hideToast, error ? 4500 : 2500);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $('fsToast').hidden = true;
+}
 
 function updateCalibration() {
   const pts = state.calib.points;
@@ -1217,6 +1353,7 @@ function updateZone() {
   $('zoneLabel').textContent =
     `Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s` + (n ? ` (${n} images)` : '') + ` · ${who}.`;
   $('zoneLabel').classList.toggle('ok', !!state.target);
+  renderScrubMarks();
   // Contexte de la course dans la barre d'app : vidéo, cadence, durée analysée.
   // (Contexte d'abord, nom du fichier en dernier : sur téléphone, c'est lui qui est tronqué.)
   const shortName = (state.fileName || '').replace(/\.[^.]+$/, '');
@@ -1248,6 +1385,10 @@ function updateSteps() {
         ? '4 plots placés'
         : 'plots à placer';
   $('stepRunSum').textContent = state.result?.ok && !state.stale ? 'terminée' : '';
+  // Onglets de la vidéo en grand : une coche quand c'est repéré.
+  $('markTabZone').classList.toggle('done', !!state.target);
+  $('markTabDist').classList.toggle('done', $('stepCalib').classList.contains('done'));
+  $('markTabDistText').textContent = calMode() === 'plots' ? 'Plots' : 'Passages';
   focusStep();
   updateRunButton();
 }
@@ -1355,6 +1496,7 @@ function renderSlowHint(d) {
 function showError(msg) {
   $('runError').textContent = msg;
   $('runError').hidden = false;
+  if (fs.open) toast(msg, { error: true });
 }
 
 function hideError() {
@@ -1533,6 +1675,7 @@ function computeResult(frames, { slowFactor = slow() } = {}) {
 /** Message bref par-dessus la vidéo. */
 let flashTimer = 0;
 function flash(text) {
+  if (fs.open) return toast(text);
   const hint = $('clickHint');
   clearTimeout(flashTimer);
   if (state.mode) return;
@@ -1544,6 +1687,7 @@ function flash(text) {
 }
 
 function setRunning(on) {
+  if (on) closeFs(); // l'avancement et « Annuler » sont dans la page
   state.running = on;
   $('progress').hidden = !on;
   $('btnRun').hidden = on;
@@ -2510,7 +2654,8 @@ function renderTable(r) {
         const t = c.tech ? c.tech.t * slow() + 0.4 / (fps() || 30) : ((c.td + c.to) / 2) * slow();
         video.currentTime = Math.min(video.duration - 1e-3, t);
         showView('video', { scroll: false });
-        document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (phone.matches) openFs('show');
+        else document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       tr.addEventListener('click', go);
       tr.addEventListener('keydown', (e) => {
@@ -2527,6 +2672,7 @@ $('btnReplay').addEventListener('click', () => {
   video.pause();
   video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
   showView('video');
+  openFs('show');
 });
 
 $('btnCsv').addEventListener('click', () => {

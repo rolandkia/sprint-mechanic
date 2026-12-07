@@ -3302,3 +3302,458 @@ th {
     animation: none;
   }
 }
+
+/* ---------- Barre de temps : zone analysée et temps de passage ---------- */
+
+.scrub-wrap {
+  position: relative;
+}
+
+/* Les traits passent sous le curseur : seuls leurs bouts dépassent du rail, le pouce reste dessus. */
+.scrub-wrap #scrub {
+  position: relative;
+  z-index: 1;
+}
+
+#scrub::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--line) calc(12px + (100% - 24px) * var(--zs, 0)),
+    var(--ink-3) 0 calc(12px + (100% - 24px) * var(--ze, 1)),
+    var(--line) 0
+  );
+}
+
+#scrub::-moz-range-track {
+  background: linear-gradient(
+    to right,
+    var(--line) calc(10px + (100% - 20px) * var(--zs, 0)),
+    var(--ink-3) 0 calc(10px + (100% - 20px) * var(--ze, 1)),
+    var(--line) 0
+  );
+}
+
+.scrub-marks {
+  position: absolute;
+  inset: 0 12px;
+  pointer-events: none;
+}
+
+.scrub-marks i {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 18px;
+  margin: -9px 0 0 -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+/* ---------- Vidéo en grand (téléphone) ---------- */
+
+.fs-btn,
+.fs-close,
+.fs-open,
+.fs-toast,
+.phone-only {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  /* La vidéo n'est plus épinglée : les étapes ont tout l'écran pour défiler. Elle s'ouvre en grand pour repérer. */
+  .stage.has-video {
+    position: static;
+    box-shadow: none;
+    padding: 4px 0 2px;
+  }
+
+  .stage.has-video .video-wrap,
+  .stage.has-video.has-step-board .video-wrap {
+    width: min(100%, calc(44svh * var(--ar, 1.7778)));
+  }
+
+  /* Petite vidéo : un seul bouton, pour l'ouvrir en grand (le zoom et « Suivre » y sont). */
+  .stage:not(.fs) .zoom-bar {
+    display: none;
+  }
+
+  .fs-btn {
+    display: flex;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .fs-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .fs-btn:focus-visible,
+  .fs-close:focus-visible {
+    outline: 3px solid rgba(255, 255, 255, 0.85);
+    outline-offset: -3px;
+  }
+
+  /* Dans la page, les boutons qui marquent l'instant affiché laissent place à « Repérer sur la vidéo ». */
+  .steps .mark-ctl,
+  .desk-only {
+    display: none;
+  }
+
+  .phone-only {
+    display: block;
+  }
+
+  .fs-open {
+    display: inline-flex;
+    margin-top: 2px;
+  }
+
+  #calTaille .fs-open {
+    margin-top: 0;
+  }
+
+  /* ----- Ouverte : la vidéo prend toute la place que lui laissent les commandes, en bas au pouce. ----- */
+  html.fs-open,
+  html.fs-open body {
+    overflow: hidden;
+  }
+
+  .stage.fs {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: 0;
+    background: var(--ground);
+    box-shadow: none;
+  }
+
+  .stage.fs .player:not([hidden]) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stage.fs .video-box {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 140px;
+    display: grid;
+    place-items: center;
+    padding-top: env(safe-area-inset-top);
+    background: var(--board);
+    container-type: size;
+  }
+
+  .stage.fs .video-wrap,
+  .stage.fs.has-step-board .video-wrap {
+    /* Repli sans unités de conteneur (iOS 15) : la hauteur de l'écran moins celle des commandes. */
+    width: min(100%, calc((100vh - 230px) * var(--ar, 1.7778)));
+    width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .stage.fs .fs-btn {
+    display: none;
+  }
+
+  .fs-close {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top));
+    left: 8px;
+    z-index: 3;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(20, 23, 26, 0.78);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .stage.fs .fs-close {
+    display: grid;
+  }
+
+  .fs-close svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Confirmation d'un repère (« Passage à 100 m… ») : en bas de l'image, quelques secondes. */
+  .stage.fs .fs-toast:not([hidden]) {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    z-index: 3;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: rgba(20, 23, 26, 0.88);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+    animation: toast-in 0.25s var(--ease-out);
+  }
+
+  .fs-toast.error {
+    background: var(--critical);
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Commandes sous la vidéo : fiche du pas, consigne, coureurs trouvés, lecture, puis ce qu'on repère. */
+  .stage.fs .player-tray {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    max-height: 62dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 12px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .stage.fs .step-board {
+    order: 1;
+    margin: 8px 0 0;
+  }
+
+  .stage.fs .click-hint {
+    order: 2;
+    margin: 8px 0 0;
+  }
+
+  .stage.fs .people-strip {
+    order: 3;
+    margin: 8px 0 0;
+  }
+
+  .stage.fs .transport {
+    order: 4;
+    margin: 0;
+    padding: 6px 0 0;
+  }
+
+  .stage.fs .transport-row {
+    margin-top: 2px;
+  }
+
+  .stage.fs .round-btn-lg {
+    width: 48px;
+    height: 48px;
+  }
+
+  .stage.fs .mark-bar {
+    order: 5;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    margin-top: 6px;
+  }
+
+  .mark-tabs {
+    margin: 0 0 8px;
+  }
+
+  .mark-tabs span {
+    gap: 4px;
+    height: 36px;
+    padding: 0 6px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .mark-tick {
+    display: none;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    stroke-width: 2.6;
+    color: var(--good);
+  }
+
+  .mark-tabs .done .mark-tick {
+    display: block;
+  }
+
+  .mark-tabs input:checked + .done .mark-tick {
+    color: #fff;
+  }
+
+  /* Ce qu'on repère : une ligne d'actions au pouce, qui défile de côté si elle déborde. */
+  .mark-panel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0 -12px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mark-panel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mark-panel .btn-row {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .mark-panel .btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
+  .mark-panel .pass-presets {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+
+  .mark-panel .pass-presets .pill-btn {
+    white-space: nowrap;
+  }
+
+  .mark-panel .passage-add {
+    flex: 1 0 auto;
+    align-items: center;
+  }
+
+  /* Distance du repère : un champ court suivi de « m », le libellé reste lu par les lecteurs d'écran. */
+  .mark-panel .passage-add .field {
+    position: relative;
+    flex: 0 0 96px;
+  }
+
+  .mark-panel .passage-add .field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mark-panel .passage-add input {
+    height: 44px;
+    padding-right: 30px;
+  }
+
+  .mark-panel .passage-add .field::after {
+    content: "m";
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-weight: 700;
+    color: var(--ink-2);
+    pointer-events: none;
+  }
+
+  .mark-panel .passage-add .btn {
+    flex: 1 0 auto;
+  }
+
+  /* Plots : les boutons, puis l'état de la calibration en dessous. */
+  #markDist:has(#calibBtns) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .mark-panel .status {
+    flex-basis: 100%;
+    margin: 0 0 2px;
+    font-size: 14px;
+  }
+
+  .mark-panel .player-options {
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+
+  .mark-panel .chip span,
+  .mark-panel .pill-btn {
+    white-space: nowrap;
+  }
+}
+
+/* Téléphone tourné : la vidéo à gauche, les commandes en colonne à droite. */
+@media (max-width: 959px) and (orientation: landscape) and (max-height: 540px) {
+  .stage.fs .player:not([hidden]) {
+    flex-direction: row;
+  }
+
+  .stage.fs .video-box {
+    padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left);
+  }
+
+  .stage.fs .player-tray {
+    width: clamp(260px, 38vw, 320px);
+    max-height: none;
+    padding: 4px 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .stage.fs .transport-row {
+    grid-template-columns: auto 1fr;
+    row-gap: 4px;
+  }
+
+  .stage.fs .transport-row .time {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .stage.fs .transport-buttons {
+    grid-row: 2;
+  }
+
+  .stage.fs .chip-select {
+    grid-row: 2;
+  }
+
+  /* Colonne étroite : boutons de lecture et onglets un peu plus compacts. */
+  .stage.fs .transport-buttons {
+    gap: 6px;
+  }
+
+  .stage.fs .round-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .stage.fs .round-btn-lg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mark-tabs span {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+}
+
+.mark-tabs b {
+  font: inherit;
+}

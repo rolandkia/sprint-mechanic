@@ -39,6 +39,7 @@
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
       <symbol id="i-follow" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     </defs>
   </svg>
 
@@ -80,11 +81,15 @@
           </div>
 
           <div id="player" class="player" hidden>
+            <!-- Sur téléphone, la vidéo s'ouvre en grand : ce cadre prend alors toute la place laissée par les commandes. -->
+            <div class="video-box" id="videoBox">
+            <button id="btnFsClose" class="fs-close" type="button" aria-label="Fermer la vidéo en grand"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
             <div class="video-wrap" id="videoWrap">
               <video id="video" playsinline muted preload="auto"></video>
               <canvas id="overlay"></canvas>
               <!-- Commandes posées sur la vidéo : une couche à marge intérieure les tient à 8 px du bord. -->
               <div class="video-ui">
+                <button id="btnFull" class="zoom-pill fs-btn" type="button" aria-label="Vidéo en grand"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
                 <div class="zoom-bar" role="group" aria-label="Zoom sur la vidéo">
                   <div class="zoom-pill">
                     <button id="btnZoomOut" type="button" aria-label="Dézoomer" title="Dézoomer (−)" disabled><svg><use href="#i-minus"/></svg></button>
@@ -97,13 +102,20 @@
                 </div>
               </div>
             </div>
+            <p class="fs-toast" id="fsToast" role="status" hidden></p>
+            </div>
+            <div class="player-tray">
             <section class="step-board" id="stepBoard" aria-label="Mesures du pas affiché" hidden>
               <p class="step-board-title" id="stepBoardTitle"></p>
               <dl class="step-board-grid" id="stepBoardGrid"></dl>
             </section>
             <div id="clickHint" class="click-hint" role="status" hidden></div>
             <div class="transport">
-              <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
+              <div class="scrub-wrap">
+                <!-- Zone analysée (teinte du rail) et temps de passage (traits) sur la barre de temps. -->
+                <div class="scrub-marks" id="scrubMarks" aria-hidden="true"></div>
+                <input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="Position dans la vidéo">
+              </div>
               <div class="transport-row">
                 <span id="timeLabel" class="time">0,000 s</span>
                 <div class="transport-buttons">
@@ -126,10 +138,22 @@
               </div>
             </div>
             <div class="people-strip" id="peopleStrip" role="group" aria-label="Coureurs trouvés sur l'image" hidden></div>
+            <!-- Vidéo en grand (téléphone) : ce qu'on repère à l'instant affiché. Les commandes des étapes y sont déplacées. -->
+            <div class="mark-bar" id="markBar" hidden>
+              <div class="segmented mark-tabs" role="radiogroup" aria-label="Ce que tu repères sur la vidéo">
+                <label><input type="radio" name="markTab" value="zone" checked><span id="markTabZone">Départ<svg class="mark-tick" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                <label><input type="radio" name="markTab" value="dist"><span id="markTabDist"><b id="markTabDistText">Passages</b><svg class="mark-tick" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                <label><input type="radio" name="markTab" value="show"><span>Affichage</span></label>
+              </div>
+              <div class="mark-panel" id="markZone" data-panel="zone"></div>
+              <div class="mark-panel" id="markDist" data-panel="dist" hidden></div>
+              <div class="mark-panel" id="markShow" data-panel="show" hidden></div>
+            </div>
+            </div>
           </div>
         </section>
         <div class="card stage-options" id="stageOptions" hidden>
-          <div class="player-options" role="group" aria-label="Affichage sur la vidéo">
+          <div class="player-options" id="playerOptions" role="group" aria-label="Affichage sur la vidéo">
             <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
             <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
             <label class="chip"><input type="checkbox" id="showAngles" checked><span>Mesures</span></label>
@@ -175,11 +199,13 @@
             <summary class="step-head"><span class="step-mark" aria-hidden="true"><span class="step-num">2</span><svg class="tick"><use href="#i-check"/></svg></span>
               <h2 id="stepZoneTitle">Toi au départ</h2><span class="step-sum" id="stepZoneSum"></span><svg class="fold-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
             <div class="step-body">
-            <p class="hint">Avance la vidéo au début du passage à analyser et touche « C'est moi, ici » : les coureurs trouvés sur l'image sont numérotés : touche ta vignette sous la vidéo, ou ton cadre sur l'image. Trop petit ? Zoome d'abord (+ ou en pinçant), ou trace un cadre autour de toi.</p>
-            <div class="btn-row">
+            <p class="hint desk-only">Avance la vidéo au début du passage à analyser et touche « C'est moi, ici » : les coureurs trouvés sur l'image sont numérotés : touche ta vignette sous la vidéo, ou ton cadre sur l'image. Trop petit ? Zoome d'abord (+ ou en pinçant), ou trace un cadre autour de toi.</p>
+            <p class="hint phone-only">Ouvre la vidéo en grand, mets-la au début du passage à analyser et touche « C'est moi, ici », puis ta vignette. « Fin ici » arrête l'analyse plus tôt.</p>
+            <div class="btn-row mark-ctl" id="zoneBtns">
               <button id="btnPick" class="btn btn-secondary" type="button">C'est moi, ici</button>
               <button id="btnEnd" class="btn btn-secondary" type="button">Fin ici</button>
             </div>
+            <button class="btn btn-secondary btn-block fs-open" type="button" data-fs-tab="zone"><svg aria-hidden="true"><use href="#i-expand"/></svg>Repérer sur la vidéo</button>
             <p class="status" id="zoneLabel">Zone : toute la vidéo.</p>
           </div>
           </details>
@@ -209,12 +235,14 @@
               </div>
               <p class="hint" id="raceHint" hidden>Filmée d'un point fixe, en pivotant pour te suivre ? Avec la course et le couloir, ta vitesse est suivie tout au long de la course. Donne le départ et l'arrivée, et si possible la sortie du virage.</p>
               <h3 class="subhead">Temps de passage</h3>
-              <p class="hint">Mets la vidéo à l'instant où tu passes un repère connu (départ, plot, ligne des 100 m, arrivée), indique sa distance et touche « Passage ici ». Avec au moins deux passages, vitesse et longueur de pas sont calées dessus, quel que soit l'angle.</p>
-              <div class="pass-presets" id="passPresets" role="group" aria-label="Repères de la course" hidden></div>
-              <div class="passage-add">
+              <p class="hint desk-only">Mets la vidéo à l'instant où tu passes un repère connu (départ, plot, ligne des 100 m, arrivée), indique sa distance et touche « Passage ici ». Avec au moins deux passages, vitesse et longueur de pas sont calées dessus, quel que soit l'angle.</p>
+              <p class="hint phone-only">Au moins deux repères connus (départ, plot, ligne des 100 m, arrivée) : dans la vidéo en grand, mets-la à l'instant où tu passes le repère, puis marque-le. Vitesse et longueur de pas sont calées dessus.</p>
+              <div class="pass-presets mark-ctl" id="passPresets" role="group" aria-label="Repères de la course" hidden></div>
+              <div class="passage-add mark-ctl" id="passageAdd">
                 <label class="field"><span>Distance du repère (m)</span><input id="passDist" type="number" value="0" step="1" inputmode="numeric"></label>
                 <button id="btnPassage" class="btn btn-secondary" type="button">Passage ici</button>
               </div>
+              <button class="btn btn-secondary btn-block fs-open" type="button" data-fs-tab="dist"><svg aria-hidden="true"><use href="#i-expand"/></svg>Marquer les passages sur la vidéo</button>
               <ul class="passages" id="passages"></ul>
             </div>
 
@@ -238,10 +266,11 @@
                   <text x="140" y="62" class="cap">ligne proche de la caméra</text>
                 </svg>
               </figure>
-              <div class="btn-row">
+              <div class="btn-row mark-ctl" id="calibBtns">
                 <button id="btnCalib" class="btn btn-secondary" type="button">Placer les 4 points</button>
                 <button id="btnCalibClear" class="btn btn-quiet" type="button">Effacer</button>
               </div>
+              <button class="btn btn-secondary btn-block fs-open" type="button" data-fs-tab="dist"><svg aria-hidden="true"><use href="#i-expand"/></svg>Placer les plots sur la vidéo</button>
               <p class="status" id="calibLabel">Touche les 4 plots sur la vidéo, dans l'ordre du schéma.</p>
             </div>
           </div>
