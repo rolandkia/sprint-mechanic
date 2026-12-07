@@ -138,15 +138,25 @@ const bench = {
     // start : autre instant de départ (une seule décision du suivi peut changer toute la suite : un score se juge
     // sur plusieurs départs). L'athlète y est désigné d'après l'instant annoté le plus proche.
     const s0 = start ?? c.start;
-    const at = start == null ? c.target : c.truth.filter((g) => !g.hidden).reduce((a, b) => (Math.abs(b.t - s0) < Math.abs(a.t - s0) ? b : a));
+    const near = c.truth.filter((g) => !g.hidden).reduce((a, b) => (Math.abs(b.t - s0) < Math.abs(a.t - s0) ? b : a));
+    const at = start == null ? c.target : near;
     await seek(s0);
     // (region : la zone zoomée dans l'app pour désigner un athlète trop petit à l'image, [x0, y0, x1, y1].)
     const people = await detectPeople(video, { model, region: c.region });
-    const me = people.reduce((a, b) => (Math.hypot(b.center[0] - at.x, b.center[1] - at.y) < Math.hypot(a.center[0] - at.x, a.center[1] - at.y) ? b : a));
-    const target = {
-      x: me.center[0], y: me.center[1], size: me.size, color: me.color,
-      others: people.filter((p) => p !== me).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color })),
-    };
+    // Comme dans l'app (personAt) : le point touché tombe dans le cadre du coureur, à une marge près ; plusieurs
+    // cadres : celui dont le centre est le plus proche, en tailles.
+    const hits = people.filter((q) => {
+      const m = Math.max(10, 0.06 * q.size);
+      return at.x >= q.box[0] - m && at.x <= q.box[2] + m && at.y >= q.box[1] - m && at.y <= q.box[3] + m;
+    });
+    const dist = (p) => Math.hypot(p.center[0] - at.x, p.center[1] - at.y) / p.size;
+    const me = hits.sort((a, b) => dist(a) - dist(b))[0] || null;
+    const others = (q) => people.filter((p) => p !== q).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color }));
+    // Athlète que la détection n'a pas trouvé : désigné comme dans l'app par un cadre tracé autour de lui (position et
+    // taille, sans maillot), et non par le coureur trouvé le plus proche, qui peut être un voisin.
+    const target = me
+      ? { x: me.center[0], y: me.center[1], size: me.size, color: me.color, others: others(me) }
+      : { x: at.x, y: at.y, size: at.size || near.size, others: others(null) };
     const landmarker = await loadPose(model);
     const finder = mosaic ? await loadPose(model, 'IMAGE') : null;
     const t0 = performance.now();
@@ -160,6 +170,8 @@ const bench = {
     const truth = (c.truth || []).filter((g) => g.t >= s0 - 0.5 / c.fps);
     const report = {
       name: c.name,
+      // Athlète désigné au départ : coureur détecté (avec sa taille), ou cadre tracé faute de détection.
+      target: { x: Math.round(target.x), y: Math.round(target.y), size: Math.round(target.size), drawn: !me },
       frames: frames.length,
       seconds: +seconds.toFixed(1),
       brut: score(frames, truth),
