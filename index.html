@@ -36,6 +36,8 @@
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
       <symbol id="i-follow" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
     </defs>
   </svg>
@@ -131,7 +133,10 @@
             <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
             <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
             <label class="chip"><input type="checkbox" id="showAngles" checked><span>Mesures</span></label>
-            <label class="chip"><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
+            <label class="chip" id="showCalibChip" hidden><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
+          </div>
+          <div class="player-actions" role="group" aria-label="Actions sur la vidéo">
+            <button id="btnExport" class="pill-btn" type="button" hidden title="Enregistrer la vidéo avec le squelette, les appuis et les mesures dessinés dessus"><svg aria-hidden="true"><use href="#i-film"/></svg>Exporter la vidéo</button>
             <button id="btnFix" class="pill-btn" type="button" aria-pressed="false" hidden title="Le squelette est sur quelqu'un d'autre ? Mets la vidéo à cet instant et touche le bon coureur">Corriger le suivi</button>
             <button id="btnChangeVideo" class="link-btn" type="button">Changer de vidéo</button>
           </div>
@@ -299,6 +304,7 @@
           <div class="measures more" id="kpisMore"></div>
           <div class="summary-actions">
             <button id="btnReplay" class="btn btn-primary btn-block" type="button" hidden><svg aria-hidden="true"><use href="#i-play"/></svg>Revoir mes appuis</button>
+            <button id="btnExportResults" class="btn btn-secondary btn-block" type="button" hidden><svg aria-hidden="true"><use href="#i-film"/></svg>Exporter la vidéo annotée</button>
           </div>
           <ul class="notes" id="warnings"></ul>
         </div>
@@ -497,6 +503,62 @@
       </article>
     </section>
   </main>
+
+  <!-- Export de la vidéo annotée -->
+  <dialog class="sheet" id="exportDialog" aria-labelledby="exportTitle">
+    <div class="sheet-head">
+      <h2 id="exportTitle">Vidéo annotée</h2>
+      <button id="btnExportClose" class="sheet-close" type="button" aria-label="Fermer"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="export-preview" id="exportPreview">
+      <canvas id="exportCanvas" aria-label="Aperçu de la vidéo exportée" role="img"></canvas>
+      <video id="exportResult" playsinline muted loop controls hidden></video>
+    </div>
+    <div class="export-body" id="exportSetup">
+      <div class="export-field" id="exportExtractField">
+        <span class="export-label" id="exportExtractLabel">Extrait</span>
+        <div class="segmented" id="exportExtract" role="radiogroup" aria-labelledby="exportExtractLabel"></div>
+      </div>
+      <div class="export-field">
+        <span class="export-label" id="exportFrameLabel">Cadrage</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="exportFrameLabel">
+          <label><input type="radio" name="exportFrame" value="full" checked><span>Image entière</span></label>
+          <label><input type="radio" name="exportFrame" value="follow"><span>Suivre l'athlète</span></label>
+        </div>
+      </div>
+      <div class="export-field">
+        <span class="export-label" id="exportSpeedLabel">Ralenti</span>
+        <div class="segmented" id="exportSpeed" role="radiogroup" aria-labelledby="exportSpeedLabel"></div>
+        <div class="player-options export-freeze">
+          <label class="chip"><input type="checkbox" id="exportFreeze"><span>Pause à chaque pose du pied</span></label>
+        </div>
+      </div>
+      <div class="export-field">
+        <span class="export-label" id="exportShowLabel">Sur la vidéo</span>
+        <div class="player-options" role="group" aria-labelledby="exportShowLabel">
+          <label class="chip"><input type="checkbox" id="exportSkeleton" checked><span>Squelette</span></label>
+          <label class="chip"><input type="checkbox" id="exportContacts" checked><span>Appuis</span></label>
+          <label class="chip"><input type="checkbox" id="exportAngles" checked><span>Mesures</span></label>
+          <label class="chip" id="exportCalibChip"><input type="checkbox" id="exportCalib" checked><span>Repères</span></label>
+        </div>
+      </div>
+      <p class="export-info" id="exportInfo"></p>
+      <p class="error" id="exportError" role="alert" hidden></p>
+      <button id="btnExportStart" class="btn btn-primary btn-block" type="button"><svg aria-hidden="true"><use href="#i-film"/></svg>Créer la vidéo</button>
+    </div>
+    <div class="progress export-progress" id="exportProgress" hidden>
+      <div class="progress-text">
+        <span id="exportProgressLabel">Préparation…</span>
+        <button id="btnExportCancel" class="link-btn" type="button">Annuler</button>
+      </div>
+      <div class="progress-track"><span id="exportProgressBar"></span></div>
+    </div>
+    <div class="export-body" id="exportDone" hidden>
+      <p class="export-info" id="exportDoneInfo"></p>
+      <button id="btnExportSave" class="btn btn-primary btn-block" type="button"><svg aria-hidden="true"><use href="#i-download"/></svg>Enregistrer la vidéo</button>
+      <button id="btnExportAgain" class="btn btn-quiet btn-block" type="button">Changer les réglages</button>
+    </div>
+  </dialog>
 
   <nav class="tabbar" aria-label="Sections">
     <button class="tabbar-item" type="button" data-view-target="video" aria-current="page"><span class="tabbar-tile"><svg aria-hidden="true"><use href="#i-video"/></svg></span><span>Vidéo</span></button>

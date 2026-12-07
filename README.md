@@ -46,6 +46,15 @@ temps de vol, vitesse, puis tronc, tibia, cuisse libre, genou à la pose et pied
 pas jusqu'à l'appui suivant ; pendant l'appui, les angles sont aussi dessinés sur le squelette. Rien ne cache
 l'athlète, et en glissant le curseur de temps l'image suit (sur téléphone, la ligne de mesures défile).
 
+**La vidéo annotée s'enregistre** (« Exporter la vidéo », sous la vidéo ou dans les résultats) : la zone analysée,
+redessinée image par image avec le squelette, les appuis numérotés, les angles pendant l'appui et la fiche du pas
+avec un chrono. Elle se règle d'un toucher : toute la zone, la phase de vitesse max ou cinq appuis autour de celui
+affiché ; image entière ou cadrage qui suit l'athlète (lissé, sans secousse à chaque foulée) ; ralenti ×2, ×4 ou ×8,
+avec, au choix, une pause de 0,6 s à chaque pose du pied (angles dessinés) ; et ce qui est dessiné dessus. La fiche se range là où le téléphone a de la
+place : en colonne à droite d'une vidéo en largeur, en bande sous une vidéo en hauteur. Le fichier est un MP4
+(H.264) créé dans le navigateur (WebCodecs : Safari 16.4, Chrome 94 et plus récents) ; sur téléphone, « Enregistrer
+ou partager » ouvre le partage (Photos, Messages, WhatsApp…). Rien n'est envoyé.
+
 ## À quoi ça ressemble
 
 L'interface reprend le **panneau d'affichage du stade** : une page claire, sans cartes, et un seul panneau sombre
@@ -109,7 +118,7 @@ flowchart LR
     S --> A[Appuis<br>pied immobile au sol]
     A --> R[Pas, fréquence,<br>contact, vol]
     D[Temps de passage<br>ou plots au sol] --> R
-    R --> U[Résultats,<br>graphiques, CSV]
+    R --> U[Résultats,<br>graphiques, CSV,<br>vidéo annotée]
 ```
 
 1. **Le squelette** de l'athlète (33 points : hanches, genoux, chevilles, pointes de pied…) est détecté image
@@ -487,6 +496,8 @@ js/
   slowmo.js           vidéo ralentie : facteur retrouvé d'après la cadence des pas
   geometry.js         homographie pixels ↔ mètres
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
+  export.js           vidéo annotée : images retenues, cadrage qui suit, fiche du pas, encodage WebCodecs
+  mux.js              fichier MP4 (H.264) écrit en mémoire, sans dépendance
   charts.js           graphiques
   mp4.js              cadence exacte lue dans l'en-tête MP4 / MOV
   simulate.js         course simulée (tests et exemple)

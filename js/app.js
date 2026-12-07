@@ -11,6 +11,7 @@ import { listSessions, saveSession, deleteSession, summarize } from './history.j
 import { relinkTrack } from './relink.js';
 import { racePath } from './track.js';
 import { diagnoseSlow } from './slowmo.js';
+import { canEncode, speedChoices, planFrames, holdFrames, followCrop, layout, composeFrame, encoderConfig, encodeVideo } from './export.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -38,6 +39,7 @@ const state = {
   frames: null,
   result: null,
   running: false,
+  exporting: false, // export de la vidéo annotée en cours
   livePts: null,
   abort: null,
 };
@@ -236,6 +238,7 @@ video.addEventListener('play', () => {
 });
 video.addEventListener('pause', updateTime);
 video.addEventListener('seeked', () => {
+  if (state.exporting) return; // export en cours : il mène la vidéo lui-même
   if (!state.running) render();
   if (state.mode === 'pick') redetectSoon();
   updateTime();
@@ -248,7 +251,7 @@ video.addEventListener('seeked', () => {
 });
 video.addEventListener('timeupdate', () => {
   // Pendant une recherche, l'image affichée est encore l'ancienne : le dessin attend `seeked`.
-  if (!state.running && !video.seeking) {
+  if (!state.running && !state.exporting && !video.seeking) {
     render();
     updateTime();
   }
@@ -306,7 +309,7 @@ $('scrub').addEventListener('input', (e) => {
 $('rate').addEventListener('change', () => (video.playbackRate = Number($('rate').value)));
 
 document.addEventListener('keydown', (e) => {
-  if (!video.videoWidth || e.target.closest('input, select, textarea, button')) return;
+  if (!video.videoWidth || state.exporting || $('exportDialog').open || e.target.closest('input, select, textarea, button')) return;
   if (e.key === 'ArrowLeft') stepFrame(-1);
   else if (e.key === 'ArrowRight') stepFrame(1);
   else if (e.key === ' ') {
@@ -457,7 +460,43 @@ function renderStepBoard(c) {
   );
 }
 
+/** Plots et grille au sol de la calibration (caméra fixe). */
+function drawCalib(c, k) {
+  drawCalibration(c, k, {
+    points: state.calib.points,
+    Hinv: state.calib.Hinv,
+    d1: num('d1'),
+    d2: num('d2'),
+    width: num('laneW'),
+  });
+}
+
+/**
+ * Dessins de l'analyse à l'instant `mediaTime` (s, temps de la vidéo), à l'écran comme dans la vidéo exportée :
+ * squelette, appuis proches et, pendant un appui, ses angles. Rend le pas affiché (celui de la fiche), ou null.
+ */
+function drawAnalysis(c, k, mediaTime, show) {
+  const frame = state.frames ? frameAt(mediaTime) : null;
+  if (frame && show.skeleton) drawSkeleton(c, k, frame.pts);
+  const r = state.result?.ok ? state.result : null;
+  const now = mediaTime / slow();
+  if (frame?.cam && r && show.contacts) {
+    const { S, Ux, Uy } = frame.cam;
+    // Appuis proches de l'instant affiché : avec une caméra qui bouge, les plus anciens sortent de l'image.
+    const near = r.contacts.filter((q) => Math.abs(q.td - now) < 1.5);
+    drawContacts(c, k, near, now, (x, y) => [(x - Ux) / S, (y - Uy) / S]);
+  }
+  // Pas affiché : ses mesures dans la fiche sous la vidéo et, pendant l'appui, ses angles sur le squelette.
+  const step = frame?.cam && r && show.angles ? currentStep(r, now) : null;
+  if (step?.tech && frame.pts && now <= step.to) {
+    const { S, Ux, Uy } = frame.cam;
+    drawTechnique(c, k, frame.pts, { stance: stanceLeg(frame.pts, [(step.px - Ux) / S, (step.py - Uy) / S]) });
+  }
+  return step;
+}
+
 function render() {
+  if (state.exporting) return; // la vidéo défile image par image pour l'export : rien à redessiner à l'écran
   const w = overlay.clientWidth;
   const h = overlay.clientHeight;
   const dpr = window.devicePixelRatio || 1;
@@ -469,15 +508,7 @@ function render() {
   // Zoom : on dessine décalé de la partie masquée, à l'échelle de la vidéo agrandie.
   const { kz: k, ox, oy } = viewMetrics();
   ctx.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr);
-  if (calMode() === 'plots' && ($('showCalib').checked || state.mode === 'calib')) {
-    drawCalibration(ctx, k, {
-      points: state.calib.points,
-      Hinv: state.calib.Hinv,
-      d1: num('d1'),
-      d2: num('d2'),
-      width: num('laneW'),
-    });
-  }
+  if (calMode() === 'plots' && ($('showCalib').checked || state.mode === 'calib')) drawCalib(ctx, k);
   if (state.running) {
     if (state.liveBox) {
       const { sx, sy, side } = state.liveBox;
@@ -486,22 +517,11 @@ function render() {
     drawSkeleton(ctx, k, state.livePts);
     return;
   }
-  const frame = state.frames ? frameAt(video.currentTime) : null;
-  if (frame && $('showSkeleton').checked) drawSkeleton(ctx, k, frame.pts);
-  if (frame?.cam && state.result?.ok && $('showContacts').checked) {
-    const { S, Ux, Uy } = frame.cam;
-    // Appuis proches de l'instant affiché : avec une caméra qui bouge, les plus anciens sortent de l'image.
-    const now = video.currentTime / slow();
-    const near = state.result.contacts.filter((c) => Math.abs(c.td - now) < 1.5);
-    drawContacts(ctx, k, near, now, (x, y) => [(x - Ux) / S, (y - Uy) / S]);
-  }
-  // Pas affiché : ses mesures dans la fiche sous la vidéo et, pendant l'appui, ses angles sur le squelette.
-  const now = video.currentTime / slow();
-  const step = frame?.cam && state.result?.ok && $('showAngles').checked ? currentStep(state.result, now) : null;
-  if (step?.tech && frame.pts && now <= step.to) {
-    const { S, Ux, Uy } = frame.cam;
-    drawTechnique(ctx, k, frame.pts, { stance: stanceLeg(frame.pts, [(step.px - Ux) / S, (step.py - Uy) / S]) });
-  }
+  const step = drawAnalysis(ctx, k, video.currentTime, {
+    skeleton: $('showSkeleton').checked,
+    contacts: $('showContacts').checked,
+    angles: $('showAngles').checked,
+  });
   renderStepBoard(step);
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
@@ -1015,6 +1035,7 @@ function updateFollowButton() {
   if (!can) setFollow(false);
   // Corriger le suivi : une fois l'analyse faite.
   $('btnFix').hidden = !state.frames || state.running;
+  updateExportButtons();
 }
 
 $('btnFix').addEventListener('click', () => {
@@ -1075,6 +1096,7 @@ document.querySelectorAll('input[name="calmode"]').forEach((r) =>
     const plots = calMode() === 'plots';
     $('calPlots').hidden = !plots;
     $('calTaille').hidden = plots;
+    $('showCalibChip').hidden = !plots; // repères au sol : seulement avec la caméra fixe et ses plots
     if (!plots && state.mode === 'calib') setMode(null);
     remeasure();
     render();
@@ -1547,7 +1569,7 @@ async function keepAwake(on) {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (state.running && document.visibilityState === 'visible') keepAwake(true);
+  if ((state.running || state.exporting) && document.visibilityState === 'visible') keepAwake(true);
 });
 
 /**
@@ -1840,6 +1862,7 @@ function showResults(r, { open = true } = {}) {
 
   // Revoir les appuis sur la vidéo (seulement quand une vraie vidéo est chargée).
   $('btnReplay').hidden = !video.videoWidth || !r.contacts.length;
+  updateExportButtons();
 
   renderSplits(r);
   // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
@@ -2515,6 +2538,371 @@ $('btnCsv').addEventListener('click', () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
+
+// ---------- Vidéo annotée ----------
+// La zone analysée, redessinée image par image avec le squelette, les appuis, les angles et la fiche du pas,
+// enregistrée en MP4 (rien n'est envoyé). Sur téléphone, « Enregistrer » ouvre le partage : Photos, Messages…
+
+const exporter = { setup: null, extracts: null, blob: null, url: null, abort: null, back: 0 };
+const PAUSE = 0.6; // durée d'un arrêt sur image à la pose du pied (s, dans la vidéo exportée)
+const exportReady = () => !!(state.result?.ok && state.frames?.length && video.videoWidth);
+const exportChoice = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+
+function updateExportButtons() {
+  const show = exportReady() && !state.running;
+  $('btnExport').hidden = !show;
+  $('btnExportResults').hidden = !show;
+}
+
+/** Centre du corps (hanches en x, milieu de la tête aux pieds en y) et taille d'une pose. */
+function bodyBox(pts) {
+  const p = poseInfo(pts);
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < 33; i++) {
+    y0 = Math.min(y0, pts[i * 3 + 1]);
+    y1 = Math.max(y1, pts[i * 3 + 1]);
+  }
+  return { x: p.x, y: (y0 + y1) / 2, size: p.size };
+}
+
+/** Ce qui est dessiné dans la vidéo exportée. */
+const exportShow = () => ({
+  skeleton: $('exportSkeleton').checked,
+  contacts: $('exportContacts').checked,
+  angles: $('exportAngles').checked,
+  calib: calMode() === 'plots' && $('exportCalib').checked,
+});
+
+/**
+ * Extraits proposés (numéros d'images de la vidéo source) : toute la zone analysée, la phase de vitesse maximale
+ * (quand les phases sont connues) et deux appuis de part et d'autre de l'appui affiché.
+ */
+function exportExtracts() {
+  const f = fps();
+  const s = slow();
+  const r = state.result;
+  const frames = state.frames;
+  const zone = [frames[0].i, frames[frames.length - 1].i];
+  const at = (t) => clamp(Math.round(t * s * f - 0.5), zone[0], zone[1]); // temps réel → image
+  const cs = r.contacts;
+  // Appuis a à b (rangs dans r.contacts), avec un peu de course avant et après ; les pauses ne portent que sur eux.
+  const span = (a, b, label) => ({ label, first: at(cs[a].td - 0.2), last: at(cs[b].to + 0.2), contacts: cs.slice(a, b + 1) });
+  const out = { all: { label: 'Tout', first: zone[0], last: zone[1], contacts: cs } };
+  const top = cs.flatMap((c, k) => (c.tech?.phase === 'vmax' ? [k] : []));
+  if (top.length >= 2) out.vmax = span(top[0], top[top.length - 1], 'Vitesse max');
+  if (cs.length >= 6) {
+    const now = video.currentTime / s;
+    const cur = currentStep(r, now) ?? cs.reduce((a, b) => (Math.abs(b.td - now) < Math.abs(a.td - now) ? b : a));
+    const a = clamp(cs.indexOf(cur) - 2, 0, cs.length - 5);
+    out.here = span(a, a + 4, `Appuis ${cs[a].index} à ${cs[a + 4].index}`);
+  }
+  for (const k of ['vmax', 'here']) if (out[k] && out[k].last - out[k].first < 2) delete out[k];
+  return out;
+}
+
+/** Images, cadrage et dimensions du fichier pour les réglages choisis. */
+function exportSetup() {
+  const f = fps();
+  const realFps = f * slow();
+  const ex = exporter.extracts[exportChoice('exportExtract')] || exporter.extracts.all;
+  const plan = planFrames({ first: ex.first, last: ex.last, realFps, slowdown: Number(exportChoice('exportSpeed')) || 1 });
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  let crops = null;
+  if (exportChoice('exportFrame') === 'follow') {
+    const poses = plan.indices.map((i) => {
+      const fr = frameAt((i + 0.5) / f);
+      return fr?.pts ? bodyBox(fr.pts) : null;
+    });
+    // Centre lissé sur un quart de seconde de course de part et d'autre : la foulée ne secoue pas l'image.
+    crops = followCrop(poses, { vw, vh, r: Math.max(1, Math.round((0.25 * realFps) / plan.step)) });
+  }
+  crops ??= plan.indices.map(() => ({ x: 0, y: 0, w: vw, h: vh }));
+  const widths = crops.map((c) => c.w).sort((a, b) => a - b);
+  const show = exportShow();
+  const lay = layout({ vw, vh, cropW: widths[widths.length >> 1], fields: stepFields(state.result).length, band: show.angles });
+  // Poses du pied vues à l'image (pas celles estimées pendant un passage caché), en images de la vidéo source.
+  const poses = ex.contacts.filter((c) => Number.isFinite(c.px)).map((c) => (c.tech?.t ?? c.td) * slow() * f - 0.5);
+  const holds = holdFrames(plan.indices, poses, $('exportFreeze').checked ? Math.round(PAUSE * plan.fps) : 0);
+  const extra = holds.reduce((a, b) => a + b, 0);
+  return {
+    plan,
+    crops,
+    lay,
+    show,
+    holds,
+    pauses: holds.filter(Boolean).length,
+    firstPose: holdFrames(plan.indices, poses, 1).indexOf(1),
+    duration: (plan.indices.length + extra) / plan.fps,
+  };
+}
+
+/** Fiche du pas pour l'image à `mediaTime` : comme sous la vidéo, avec le temps écoulé depuis le départ. */
+function bandInfo(mediaTime) {
+  const r = state.result;
+  const now = mediaTime / slow();
+  const c = currentStep(r, now);
+  const foot = c && { G: 'gauche', D: 'droit' }[c.foot];
+  const values = c ? stepValues(r, c) : {};
+  // Chrono : depuis le passage au départ (0 m) s'il est donné, sinon depuis le début de la zone analysée.
+  const start = state.passages.find((p) => p.d === 0)?.mediaTime ?? state.frames[0].mediaTime;
+  return {
+    step: c ? `Appui ${c.index}` : null,
+    sub: foot ? `pied ${foot}` : '',
+    foot: c?.foot ?? null,
+    cells: stepFields(r).map(([key, label]) => [label, ...(values[key] || ['—', ''])]),
+    clock: [fmt((mediaTime - start) / slow(), 2), 's'],
+  };
+}
+
+function drawExportFrame(c, setup, j, mediaTime, frozen = false) {
+  const { show, lay } = setup;
+  composeFrame(c, {
+    video,
+    frozen,
+    crop: setup.crops[j],
+    lay,
+    overlays: (cc, k) => {
+      if (show.calib) drawCalib(cc, k);
+      drawAnalysis(cc, k, mediaTime, show);
+    },
+    info: lay.band ? bandInfo(mediaTime) : null,
+  });
+}
+
+/** Aperçu : l'image affichée (ou, hors de l'extrait, sa première pose du pied), telle qu'elle sera dans le fichier. */
+async function exportPreview() {
+  const setup = (exporter.setup = exportSetup());
+  const { plan, lay } = setup;
+  const canvas = $('exportCanvas');
+  canvas.width = lay.width;
+  canvas.height = lay.height;
+  const f = fps();
+  const at = Math.floor(video.currentTime * f + 1e-6);
+  let j = plan.indices.findIndex((i) => i >= at);
+  if (at < plan.indices[0] || j < 0) j = Math.max(0, setup.firstPose);
+  const mediaTime = (plan.indices[j] + 0.5) / f;
+  if (Math.abs(video.currentTime - mediaTime) > 0.5 / f) {
+    await new Promise((resolve) => {
+      video.addEventListener('seeked', resolve, { once: true });
+      video.currentTime = mediaTime;
+    });
+  }
+  if (exporter.setup !== setup) return; // réglage changé entre-temps : l'aperçu suivant est déjà en route
+  drawExportFrame(canvas.getContext('2d'), setup, j, mediaTime, setup.holds[j] > 0);
+  const secs = setup.duration;
+  const speed = Number(exportChoice('exportSpeed'));
+  const how = [speed > 1 ? `ralenti ×${speed}` : '', setup.pauses ? `${setup.pauses} pause${setup.pauses > 1 ? 's' : ''}` : ''].filter(Boolean);
+  $('exportInfo').textContent =
+    `${fmt(secs, secs < 10 ? 1 : 0)} s de vidéo${how.length ? ` (${how.join(', ')})` : ''} · ${fmt(plan.fps, plan.fps % 1 ? 1 : 0)} images/s · ${lay.width} × ${lay.height}`;
+}
+
+function exportStage(name) {
+  $('exportSetup').hidden = name !== 'setup';
+  $('exportProgress').hidden = name !== 'progress';
+  $('exportDone').hidden = name !== 'done';
+  $('exportCanvas').hidden = name === 'done';
+  $('exportResult').hidden = name !== 'done';
+  $('btnExportClose').setAttribute('aria-label', name === 'progress' ? "Annuler et fermer" : 'Fermer');
+}
+
+function dropExportResult() {
+  if (exporter.url) URL.revokeObjectURL(exporter.url);
+  Object.assign(exporter, { blob: null, url: null });
+  $('exportResult').removeAttribute('src');
+  $('exportResult').load();
+}
+
+async function openExport() {
+  if (!exportReady() || state.running) return;
+  video.pause();
+  exporter.back = video.currentTime;
+  dropExportResult();
+  // Réglages de départ : ceux de l'écran (options d'affichage, mode « Suivre ») et le ralenti le plus fort qui
+  // reste fluide. L'athlète petit à l'image (filmé de loin) : on le suit.
+  const realFps = fps() * slow();
+  const { choices, preferred } = speedChoices(realFps);
+  $('exportSpeed').replaceChildren(
+    ...choices.map((r) => {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="exportSpeed" value="${r}"${r === preferred ? ' checked' : ''}><span>${r === 1 ? 'Aucun' : `×${r}`}</span>`;
+      return label;
+    })
+  );
+  // Extraits : calculés une fois, autour de l'appui affiché à l'ouverture.
+  exporter.extracts = exportExtracts();
+  const extracts = Object.entries(exporter.extracts);
+  $('exportExtract').replaceChildren(
+    ...extracts.map(([key, ex]) => {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="exportExtract" value="${key}"${key === 'all' ? ' checked' : ''}><span></span>`;
+      label.querySelector('span').textContent = ex.label;
+      return label;
+    })
+  );
+  $('exportExtractField').hidden = extracts.length < 2;
+  $('exportFreeze').checked = loadExportPrefs().freeze === true;
+  const sizes = state.frames.filter((f) => f.pts).map((f) => poseInfo(f.pts).size).sort((a, b) => a - b);
+  const small = sizes.length && sizes[sizes.length >> 1] < 0.3 * video.videoHeight;
+  document.querySelector(`input[name="exportFrame"][value="${view.follow || small ? 'follow' : 'full'}"]`).checked = true;
+  $('exportSkeleton').checked = $('showSkeleton').checked;
+  $('exportContacts').checked = $('showContacts').checked;
+  $('exportAngles').checked = $('showAngles').checked;
+  $('exportCalib').checked = $('showCalib').checked;
+  $('exportCalibChip').hidden = calMode() !== 'plots';
+  $('exportError').hidden = true;
+  $('btnExportSave').querySelector('use').setAttribute('href', isTouch() ? '#i-upload' : '#i-download');
+  $('btnExportSave').lastChild.textContent = isTouch() ? 'Enregistrer ou partager' : 'Télécharger la vidéo';
+  exportStage('setup');
+  $('exportDialog').showModal();
+  // Les chiffres de la fiche sont dans la police du panneau : elle doit être chargée avant de dessiner.
+  await Promise.all(['800 20px "Big Shoulders Display"', '700 20px "Big Shoulders Display"'].map((f) => document.fonts.load(f).catch(() => {})));
+  await exportPreview();
+}
+
+async function startExport() {
+  const setup = exporter.setup || exportSetup();
+  const { plan, lay, holds } = setup;
+  const error = $('exportError');
+  error.hidden = true;
+  const config = canEncode() ? await encoderConfig(lay.width, lay.height, plan.fps) : null;
+  if (!config) {
+    error.textContent = 'Ton navigateur ne sait pas créer de vidéo MP4 : essaie avec Safari ou Chrome, à jour.';
+    error.hidden = false;
+    return;
+  }
+  const canvas = $('exportCanvas');
+  canvas.width = lay.width;
+  canvas.height = lay.height;
+  exportStage('progress');
+  $('exportProgressBar').style.width = '0%';
+  $('exportProgressLabel').textContent = 'Préparation…';
+  state.exporting = true;
+  keepAwake(true);
+  exporter.abort = new AbortController();
+  const started = performance.now();
+  try {
+    const blob = await encodeVideo({
+      video,
+      canvas,
+      config,
+      plan,
+      holds,
+      fps: fps(),
+      signal: exporter.abort.signal,
+      draw: (c, j, mediaTime, frozen) => drawExportFrame(c, setup, j, mediaTime, frozen),
+      onProgress: (done, total) => {
+        $('exportProgressBar').style.width = `${((100 * done) / total).toFixed(1)}%`;
+        const left = (((performance.now() - started) / done) * (total - done)) / 1000;
+        $('exportProgressLabel').textContent = `Image ${done} / ${total}` + (done > 10 && left >= 1 ? ` · environ ${Math.ceil(left)} s restantes` : '');
+      },
+    });
+    exporter.blob = blob;
+    exporter.url = URL.createObjectURL(blob);
+    const result = $('exportResult');
+    result.src = exporter.url;
+    exportStage('done');
+    result.play().catch(() => {});
+    const mo = blob.size / 1e6;
+    $('exportDoneInfo').textContent = `Ta vidéo est prête : ${fmt(setup.duration, setup.duration < 10 ? 1 : 0)} s, ${fmt(mo, mo < 10 ? 1 : 0)} Mo.`;
+  } catch (err) {
+    exportStage('setup');
+    if (err.name !== 'AbortError') {
+      console.error(err);
+      error.textContent = `La vidéo n'a pas pu être créée (${err.message || err}).`;
+      error.hidden = false;
+    }
+  } finally {
+    exporter.abort = null;
+    state.exporting = false;
+    keepAwake(false);
+    // Fenêtre fermée pendant la création : l'image à l'écran n'a pas été redessinée en revenant en arrière.
+    if (!$('exportDialog').open) {
+      render();
+      updateTime();
+    }
+  }
+}
+
+function exportFileName() {
+  return `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-annotee.mp4`;
+}
+
+async function saveExport() {
+  if (!exporter.blob) return;
+  const file = new File([exporter.blob], exportFileName(), { type: 'video/mp4' });
+  // Téléphone : la feuille de partage propose « Enregistrer la vidéo » (Photos), Messages, WhatsApp…
+  if (isTouch() && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return; // partage refermé sans choisir
+    }
+  }
+  const a = document.createElement('a');
+  a.href = exporter.url;
+  a.download = file.name;
+  a.click();
+}
+
+function closeExport() {
+  exporter.abort?.abort();
+  if ($('exportDialog').open) $('exportDialog').close();
+}
+
+$('exportDialog').addEventListener('close', () => {
+  exporter.abort?.abort();
+  exporter.setup = null;
+  dropExportResult();
+  // La vidéo revient là où elle était.
+  if (video.videoWidth) {
+    video.currentTime = exporter.back;
+    render();
+    updateTime();
+  }
+});
+// Touche Échap : ferme (et annule un export en cours).
+$('exportDialog').addEventListener('cancel', () => exporter.abort?.abort());
+// Toucher le fond grisé ferme aussi, sauf pendant la création.
+$('exportDialog').addEventListener('click', (e) => {
+  const r = $('exportDialog').getBoundingClientRect();
+  const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  if (e.target === $('exportDialog') && outside && !state.exporting) closeExport();
+});
+$('btnExport').addEventListener('click', openExport);
+$('btnExportResults').addEventListener('click', openExport);
+$('btnExportClose').addEventListener('click', closeExport);
+$('btnExportStart').addEventListener('click', startExport);
+$('btnExportCancel').addEventListener('click', () => exporter.abort?.abort());
+$('btnExportSave').addEventListener('click', saveExport);
+$('btnExportAgain').addEventListener('click', () => {
+  dropExportResult();
+  exportStage('setup');
+  exportPreview();
+});
+$('exportSetup').addEventListener('change', (e) => {
+  if (e.target.id === 'exportFreeze') saveExportPrefs({ freeze: e.target.checked });
+  exportPreview();
+});
+
+/** Réglage d'export gardé d'une fois sur l'autre : l'arrêt sur image à la pose du pied. */
+function loadExportPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem('sprint-video-export') || '{}');
+  } catch {
+    return {};
+  }
+}
+function saveExportPrefs(prefs) {
+  try {
+    localStorage.setItem('sprint-video-export', JSON.stringify({ ...loadExportPrefs(), ...prefs }));
+  } catch {
+    /* ignoré */
+  }
+}
 
 // Exemple : résultats d'une course simulée (240 i/s, caméra fixe au bord de la piste, 30-40 m),
 // pour voir le rendu sans vidéo.

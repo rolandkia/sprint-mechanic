@@ -18,13 +18,15 @@ const BONES_RIGHT = [[12, 14], [14, 16], [12, 24], [24, 26], [26, 28], [28, 30],
 const BONES_MID = [[11, 12], [23, 24]];
 const ACTION = '#d93a1e'; // couleur des actions de l'interface : ici, « touche ce cadre »
 
-/** Zone visible du canvas, dans les coordonnées de dessin (tient compte du zoom). */
+/**
+ * Zone visible du canvas, dans les coordonnées de dessin (tient compte du zoom). L'échelle du contexte est la
+ * densité de pixels de l'écran, ou celle du fichier pour une vidéo exportée.
+ */
 function visible(ctx) {
-  const dpr = window.devicePixelRatio || 1;
   const t = ctx.getTransform();
-  const x0 = -t.e / dpr;
-  const y0 = -t.f / dpr;
-  return { x0, y0, x1: x0 + ctx.canvas.width / dpr, y1: y0 + ctx.canvas.height / dpr };
+  const x0 = -t.e / t.a;
+  const y0 = -t.f / t.d;
+  return { x0, y0, x1: x0 + ctx.canvas.width / t.a, y1: y0 + ctx.canvas.height / t.d };
 }
 
 function label(ctx, text, x, y, { color = '#fff', bg = 'rgba(11,11,11,0.72)', align = 'center' } = {}) {
