@@ -324,6 +324,22 @@ body.has-video #viewVideo {
   cursor: crosshair;
 }
 
+/* Pinceau : son contour est dessiné sous la souris. */
+.video-wrap.painting canvas {
+  cursor: none;
+}
+
+.wall-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.wall-status[hidden] {
+  display: none;
+}
+
 /* Couche des commandes posées sur la vidéo : sa marge intérieure les tient à l'écart du bord. */
 .video-ui {
   position: absolute;

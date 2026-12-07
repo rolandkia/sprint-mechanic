@@ -14,6 +14,7 @@ const SHELL = [
   'js/geometry.js',
   'js/history.js',
   'js/motion.js',
+  'js/obstacles.js',
   'js/mp4.js',
   'js/mux.js',
   'js/overlay.js',

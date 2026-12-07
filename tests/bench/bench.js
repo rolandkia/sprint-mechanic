@@ -3,6 +3,7 @@
 
 import { loadPose, extractPoses, detectPeople } from '../../js/pose.js';
 import { relinkTrack } from '../../js/relink.js';
+import { strokeDabs } from '../../js/obstacles.js';
 
 const video = document.getElementById('video');
 const log = (s) => (document.getElementById('log').textContent = s);
@@ -44,12 +45,48 @@ const height = (pts) => {
 };
 const frameAt = (frames, t) => frames.reduce((a, b) => (Math.abs(b.mediaTime - t) < Math.abs(a.mediaTime - t) ? b : a));
 
-/** Note un suivi contre la vérité : à chaque instant annoté, bon coureur, mauvais coureur, manqué ou à tort. */
-function score(frames, truth) {
-  const out = { coverage: +(frames.filter((f) => f.pts).length / frames.length).toFixed(3), ok: 0, wrong: 0, missed: 0, hiddenOk: 0, hiddenTracked: 0, wrongAt: [], missedAt: [] };
+// Mur simulé : un rectangle opaque posé sur le décor, peint sur chaque image que lit le suivi. Il cache l'athlète
+// comme un vrai mur (les vidéos du banc n'en ont pas) : sert à juger les obstacles peints (js/obstacles.js).
+// wall : { t, rect: [x0, y0, x1, y1] en pixels de l'image t, cams: [{ mediaTime, cam }] d'un suivi sans mur }.
+let fake = null;
+let comp = null;
+let compAt = -1;
+/** Rectangle du mur sur l'image `m`, déplacé avec le décor d'après la caméra mesurée par le suivi sans mur. */
+function wallRect(wall, m) {
+  const a = frameAt(wall.cams, wall.t).cam;
+  const b = frameAt(wall.cams, m).cam;
+  const [x0, y0, x1, y1] = wall.rect;
+  const map = (x, y) => [(a.S * x + a.Ux - b.Ux) / b.S, (a.S * y + a.Uy - b.Uy) / b.S];
+  return [...map(x0, y0), ...map(x1, y1)];
+}
+const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+CanvasRenderingContext2D.prototype.drawImage = function (src, ...args) {
+  if (src !== video || !fake) return drawImage.call(this, src, ...args);
+  if (compAt !== video.currentTime) {
+    compAt = video.currentTime;
+    comp ??= document.createElement('canvas');
+    comp.width = video.videoWidth;
+    comp.height = video.videoHeight;
+    const g = comp.getContext('2d');
+    drawImage.call(g, video, 0, 0);
+    const [x0, y0, x1, y1] = wallRect(fake, video.currentTime);
+    g.fillStyle = '#6f6a63';
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  return drawImage.call(this, comp, ...args);
+};
+
+/**
+ * Note un suivi contre la vérité : à chaque instant annoté, bon coureur, mauvais coureur, manqué ou à tort.
+ * wall : mur simulé ; un instant où les hanches de l'athlète sont derrière compte comme caché.
+ */
+function score(frames, truth, wall = null) {
+  const out = { coverage: +(frames.filter((f) => f.pts).length / frames.length).toFixed(3), ok: 0, wrong: 0, missed: 0, hiddenOk: 0, hiddenTracked: 0, wrongAt: [], missedAt: [], trackedAt: [] };
   for (const g of truth) {
     const f = frameAt(frames, g.t);
-    if (g.hidden) {
+    const r = wall && !g.hidden && wallRect(wall, g.t);
+    if (g.hidden || (r && g.x > r[0] && g.x < r[2] && g.y > r[1] && g.y < r[3])) {
+      if (f.pts && !g.hidden) out.trackedAt.push(g.t);
       if (f.pts) out.hiddenTracked++;
       else out.hiddenOk++;
     } else if (!f.pts) {
@@ -132,8 +169,38 @@ const bench = {
       anchors.sort((a, b) => a.mediaTime - b.mediaTime);
     }
   },
+  /**
+   * Mur simulé devant l'athlète, d'après un suivi sans mur (bench.last, même cas) : il couvre, sur toute sa hauteur,
+   * le chemin de ses hanches de l'instant t à t + ahead (s), plus `pad` taille de chaque côté.
+   * @returns { t, rect, cams } à passer à bench.run(i, { wall })
+   */
+  wallFor(t, { ahead = 0.8, pad = 0.6 } = {}) {
+    const { frames } = bench.last;
+    const seen = frames.filter((f) => f.pts && f.mediaTime >= t - 1e-6 && f.mediaTime <= t + ahead + 1e-6);
+    if (seen.length < 2) throw new Error(`Athlète trop peu suivi entre ${t} et ${t + ahead} s`);
+    const a = seen[0];
+    const cams = frames.map((f) => ({ mediaTime: f.mediaTime, cam: f.cam }));
+    // Hanches et hauteur de l'athlète, ramenées dans l'image t.
+    const toA = (f, x, y) => [(f.cam.S * x + f.cam.Ux - a.cam.Ux) / a.cam.S, (f.cam.S * y + f.cam.Uy - a.cam.Uy) / a.cam.S];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, size = 0;
+    for (const f of seen) {
+      const [x, y] = toA(f, ...hip(f.pts));
+      const h = (height(f.pts) * f.cam.S) / a.cam.S;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y - 0.75 * h); y1 = Math.max(y1, y + 0.65 * h);
+      size = Math.max(size, h);
+    }
+    return { t: a.mediaTime, rect: [x0 - pad * size, y0, x1 + pad * size, y1].map(Math.round), cams };
+  },
+  /** Le mur simulé tel qu'on le peindrait au pinceau sur l'image tp (s) : obstacles à passer à bench.run. */
+  paint(wall, tp = wall.t, { r = 12 } = {}) {
+    const [x0, y0, x1, y1] = wallRect(wall, tp);
+    const path = [];
+    for (let y = y0 + r, k = 0; y <= y1 - r + 1e-9 || k === 0; y += 1.5 * r, k++) path.push(...(k % 2 ? [[x1 - r, y], [x0 + r, y]] : [[x0 + r, y], [x1 - r, y]]));
+    return [{ mediaTime: frameAt(wall.cams, tp).mediaTime, dabs: strokeDabs(path, r) }];
+  },
   /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. */
-  async run(i, { model = 'full', anchors = [], mosaic = true, start } = {}) {
+  async run(i, { model = 'full', anchors = [], mosaic = true, start, obstacles = [], wall = null } = {}) {
     const c = await load(i);
     // start : autre instant de départ (une seule décision du suivi peut changer toute la suite : un score se juge
     // sur plusieurs départs). L'athlète y est désigné d'après l'instant annoté le plus proche.
@@ -161,10 +228,17 @@ const bench = {
     const finder = mosaic ? await loadPose(model, 'IMAGE') : null;
     const t0 = performance.now();
     const debug = [];
-    const frames = await extractPoses(video, {
-      landmarker, finder, fps: c.fps, slow: 1, t0: s0, t1: c.end ?? video.duration, target, anchors, debug,
-      onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
-    });
+    fake = wall;
+    compAt = -1;
+    let frames;
+    try {
+      frames = await extractPoses(video, {
+        landmarker, finder, fps: c.fps, slow: 1, t0: s0, t1: c.end ?? video.duration, target, anchors, obstacles, debug,
+        onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
+      });
+    } finally {
+      fake = null;
+    }
     const seconds = (performance.now() - t0) / 1000;
     const re = relinkTrack(frames, { fps: c.fps });
     const truth = (c.truth || []).filter((g) => g.t >= s0 - 0.5 / c.fps);
@@ -174,8 +248,8 @@ const bench = {
       target: { x: Math.round(target.x), y: Math.round(target.y), size: Math.round(target.size), drawn: !me },
       frames: frames.length,
       seconds: +seconds.toFixed(1),
-      brut: score(frames, truth),
-      relu: score(re.frames, truth),
+      brut: score(frames, truth, wall),
+      relu: score(re.frames, truth, wall),
       relink: { filled: re.filled, joined: re.joined, removed: re.removed, doubts: re.doubts.map((d) => [frames[d.from].mediaTime, frames[d.to].mediaTime].map((v) => +v.toFixed(2))) },
     };
     bench.last = { c, frames, relinked: re.frames, debug, report };

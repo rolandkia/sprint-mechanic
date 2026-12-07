@@ -4,7 +4,8 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique } from './overlay.js';
+import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
+import { strokeDabs } from './obstacles.js';
 import { renderCharts } from './charts.js';
 import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
 import { listSessions, saveSession, deleteSession, summarize } from './history.js';
@@ -32,9 +33,12 @@ const state = {
   rawFrames: null, // suivi tel qu'analysé ; state.frames = le même sans les passages refusés sur les vignettes
   thumbs: [], // vignettes de l'athlète suivi : { mediaTime, canvas, off }
   anchors: [], // corrections du suivi « c'est moi, là » : { mediaTime, x, y, size?, color? }
+  obstacles: [], // obstacles peints (mur, tapis…), un par trait de pinceau : { mediaTime, dabs: [{ x, y, r }] }
+  paint: null, // trait de pinceau en cours : { mediaTime, path, r, dabs }
+  brushAt: null, // pinceau sous la souris (pixels vidéo)
   passages: [], // temps de passage : { mediaTime, d }
   calib: { points: [], H: null, Hinv: null, time: 0 },
-  mode: null, // 'calib' | 'pick' | null
+  mode: null, // 'calib' | 'pick' | 'wall' | null
   drag: -1,
   frames: null,
   result: null,
@@ -129,7 +133,10 @@ function loadFile(file) {
     people: null,
     fixing: false,
     anchors: [],
+    obstacles: [],
+    paint: null,
   });
+  renderObstacleStatus();
   resetView();
   renderSlowHint({ kind: 'ok' });
   state.calib = { points: [], H: null, Hinv: null, time: 0 };
@@ -531,6 +538,12 @@ function render() {
     angles: $('showAngles').checked,
   });
   renderStepBoard(step);
+  const zones = obstaclesNow();
+  if (state.paint) zones.push(state.paint.dabs);
+  if (zones.length || state.mode === 'wall') {
+    const b = state.mode === 'wall' && !state.paint && state.brushAt;
+    drawObstacles(ctx, k, zones, { brush: b ? { x: b[0], y: b[1], r: brushRadius() } : null });
+  }
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
     const b = state.pickBox;
@@ -564,8 +577,13 @@ function setMode(mode) {
   $('btnCalib').setAttribute('aria-pressed', String(mode === 'calib'));
   $('btnPick').setAttribute('aria-pressed', String(mode === 'pick' && !state.fixing));
   $('btnFix').setAttribute('aria-pressed', String(mode === 'pick' && state.fixing));
+  $('btnWall').setAttribute('aria-pressed', String(mode === 'wall'));
+  $('btnWall').textContent = mode === 'wall' ? 'Terminé' : 'Peindre un obstacle';
   videoWrap.classList.toggle('clickable', !!mode);
+  videoWrap.classList.toggle('painting', mode === 'wall');
   state.pickBox = null;
+  state.paint = null;
+  state.brushAt = null;
   if (mode === 'pick') findPeople();
   else {
     detectToken++; // une recherche encore en cours ne s'affichera pas
@@ -587,6 +605,8 @@ function updateClickHint() {
     if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection…';
     else if (n) hint.textContent = `${n === 1 ? '1 coureur trouvé' : `${n} coureurs trouvés`} : touche ${state.fixing ? 'le bon' : 'le tien'}, ici ou sur sa vignette`;
     else hint.textContent = 'Aucun coureur trouvé : touche-toi, ou trace un cadre autour de toi';
+  } else if (state.mode === 'wall') {
+    hint.textContent = 'Peins le mur, le tapis ou le panneau derrière lequel tu passes (zoome pour plus de précision)';
   }
   hint.hidden = !state.mode;
   renderPeopleStrip();
@@ -785,6 +805,7 @@ overlay.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     // Deux doigts : on pince pour zoomer ; le geste à un doigt commencé est abandonné.
     state.pickBox = null;
+    state.paint = null;
     state.drag = -1;
     gesture = startPinch();
     render();
@@ -804,6 +825,12 @@ overlay.addEventListener('pointerdown', (e) => {
   } else if (state.mode === 'pick') {
     state.pickBox = [p[0], p[1], p[0], p[1]];
     gesture = { kind: 'pick' };
+  } else if (state.mode === 'wall') {
+    // Pinceau : le trait suit le doigt, peint sur l'image affichée.
+    const r = brushRadius();
+    state.paint = { mediaTime: video.currentTime, path: [p], r, dabs: strokeDabs([p], r) };
+    gesture = { kind: 'paint' };
+    render();
   } else {
     // Toucher (plot de calibration) ou, s'il glisse, déplacement de l'image zoomée.
     gesture = { kind: 'tap', ...start };
@@ -811,6 +838,11 @@ overlay.addEventListener('pointerdown', (e) => {
 });
 
 overlay.addEventListener('pointermove', (e) => {
+  if (state.mode === 'wall' && e.pointerType === 'mouse' && !pointers.size) {
+    // Contour du pinceau sous la souris, avant de peindre.
+    state.brushAt = videoPoint(e);
+    render();
+  }
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, [e.clientX, e.clientY]);
   if (!gesture) return;
@@ -827,6 +859,13 @@ overlay.addEventListener('pointermove', (e) => {
     const p = videoPoint(e);
     state.pickBox[2] = p[0];
     state.pickBox[3] = p[1];
+    render();
+    return;
+  }
+  if (gesture.kind === 'paint') {
+    if (!state.paint) return;
+    state.paint.path.push(videoPoint(e));
+    state.paint.dabs = strokeDabs(state.paint.path, state.paint.r);
     render();
     return;
   }
@@ -856,6 +895,7 @@ function endPointer(e) {
   if (e.type === 'pointercancel' || !g) {
     // Défilement de la page pris en charge par le navigateur : rien n'est désigné.
     state.pickBox = null;
+    state.paint = null;
     state.drag = -1;
     render();
     return;
@@ -867,6 +907,14 @@ function endPointer(e) {
     flash('Suivi corrigé : il repart du coureur touché');
   } else if (g.kind === 'pan') afterZoom();
   else if (g.kind === 'pick') pickAthlete();
+  else if (g.kind === 'paint' && state.paint) {
+    const { mediaTime, dabs } = state.paint;
+    state.paint = null;
+    state.obstacles = [...state.obstacles, { mediaTime, dabs }];
+    renderObstacleStatus();
+    markStale();
+    render();
+  }
   else if (g.kind === 'tap' && !state.running && state.mode === 'calib' && state.calib.points.length < 4) {
     state.calib.points.push(g.p);
     if (state.calib.points.length === 4) {
@@ -881,6 +929,70 @@ function endPointer(e) {
 }
 overlay.addEventListener('pointerup', endPointer);
 overlay.addEventListener('pointercancel', endPointer);
+overlay.addEventListener('pointerleave', () => {
+  if (!state.brushAt) return;
+  state.brushAt = null;
+  render();
+});
+
+// ---------- Obstacles peints : mur, tapis, panneau derrière lesquels l'athlète passe ----------
+
+const BRUSH = 14; // rayon du pinceau, en pixels de l'écran (plus fin quand on zoome)
+
+function brushRadius() {
+  return BRUSH / viewMetrics().kz;
+}
+
+/**
+ * Obstacles à l'image affichée, en pixels vidéo : tels que peints sur leur image ; ailleurs, déplacés avec le décor
+ * d'après le mouvement de caméra mesuré par la dernière analyse ; sans analyse, montrés seulement près de leur image
+ * (la caméra a pu bouger).
+ */
+function obstaclesNow() {
+  const now = video.currentTime;
+  const frame = 1 / (fps() || 30);
+  const raw = state.rawFrames;
+  const camAt = (t) => {
+    if (!raw?.length) return null;
+    const f = raw[nearestFrame(raw, t)];
+    return Math.abs(f.mediaTime - t) <= frame ? f.cam : null;
+  };
+  const camNow = camAt(now);
+  const zones = [];
+  for (const o of state.obstacles) {
+    if (Math.abs(now - o.mediaTime) <= 0.5 * frame) {
+      zones.push(o.dabs);
+      continue;
+    }
+    const a = camNow && camAt(o.mediaTime);
+    if (a) {
+      // Pixels de l'image peinte → repère stabilisé → pixels de l'image affichée.
+      const k = a.S / camNow.S;
+      zones.push(o.dabs.map((c) => ({ x: (a.S * c.x + a.Ux - camNow.Ux) / camNow.S, y: (a.S * c.y + a.Uy - camNow.Uy) / camNow.S, r: c.r * k })));
+    } else if (Math.abs(now - o.mediaTime) < 1) zones.push(o.dabs);
+  }
+  return zones;
+}
+
+function renderObstacleStatus() {
+  const n = state.obstacles.length;
+  $('wallStatus').hidden = !n;
+  $('wallCount').textContent = n === 1 ? '1 trait de pinceau' : `${n} traits de pinceau`;
+}
+
+$('btnWall').addEventListener('click', () => setMode(state.mode === 'wall' ? null : 'wall'));
+$('btnWallUndo').addEventListener('click', () => {
+  state.obstacles = state.obstacles.slice(0, -1);
+  renderObstacleStatus();
+  markStale();
+  render();
+});
+$('btnWallClear').addEventListener('click', () => {
+  state.obstacles = [];
+  renderObstacleStatus();
+  markStale();
+  render();
+});
 
 // ---------- Zoom sur la vidéo ----------
 
@@ -1773,6 +1885,7 @@ async function run({ from = null } = {}) {
       t1,
       target: startFrame ? from : state.target,
       anchors: state.anchors,
+      obstacles: state.obstacles,
       startCam: startFrame?.cam,
       signal: state.abort.signal,
       debug: new URLSearchParams(location.search).has('debug') ? (window.__svDebug = []) : undefined,

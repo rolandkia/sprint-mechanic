@@ -323,3 +323,59 @@ export function drawTechnique(ctx, k, pts, { stance }) {
   ctx.stroke();
   ctx.restore();
 }
+
+// Hachures des obstacles peints : la zone reste lisible (on voit encore ce qu'on a peint) sans se confondre
+// avec un cadre de coureur.
+let hatch = null;
+function hatchPattern(ctx) {
+  if (hatch) return hatch;
+  const c = document.createElement('canvas');
+  c.width = c.height = 10;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(11, 11, 11, 0.42)';
+  g.fillRect(0, 0, 10, 10);
+  g.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(-2, 12);
+  g.lineTo(12, -2);
+  g.moveTo(-2, 2);
+  g.lineTo(2, -2);
+  g.moveTo(8, 12);
+  g.lineTo(12, 8);
+  g.stroke();
+  hatch = ctx.createPattern(c, 'repeat');
+  return hatch;
+}
+
+/**
+ * Obstacles peints (mur, tapis, panneau…) : zones hachurées. zones : [[{ x, y, r }]] en pixels vidéo.
+ * brush : { x, y, r } contour du pinceau sous la souris (ou null).
+ */
+export function drawObstacles(ctx, k, zones, { brush = null, text = 'obstacle' } = {}) {
+  ctx.save();
+  let top = null;
+  for (const dabs of zones) {
+    if (!dabs.length) continue;
+    ctx.beginPath();
+    for (const c of dabs) {
+      ctx.moveTo((c.x + c.r) * k, c.y * k);
+      ctx.arc(c.x * k, c.y * k, c.r * k, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = hatchPattern(ctx);
+    ctx.fill('nonzero');
+    for (const c of dabs) if (!top || c.y - c.r < top.y - top.r) top = c;
+  }
+  if (brush) {
+    ctx.beginPath();
+    ctx.arc(brush.x * k, brush.y * k, brush.r * k, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(11, 11, 11, 0.5)';
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+  }
+  ctx.restore();
+  if (top && text) label(ctx, text, top.x * k, (top.y - top.r) * k - 12);
+}

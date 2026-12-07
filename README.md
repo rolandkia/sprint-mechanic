@@ -85,6 +85,8 @@ composants) est dans [DESIGN.md](DESIGN.md).
    prévient aussi quand la vitesse de la vidéo change en cours de route (ralenti d'iPhone incrusté à l'export).
 2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés :
    touche ta vignette sous la vidéo (ou ton cadre sur l'image). Trop petit ? Zoome, ou trace un cadre autour de toi.
+   Tu passes derrière un mur, des tapis de saut, un panneau ? Mets la vidéo à ce moment, touche « Peindre un
+   obstacle » et peins-le du doigt : l'analyse saura que tu es caché là.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
      passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ». Pour un 100,
@@ -161,8 +163,12 @@ prédit les dernières secondes ; et personne n'est repris au-delà de l'erreur 
 une marge. **Un athlète perdu et petit à l'image est
 cherché en mosaïque** : pendant une perte, la fenêtre de recherche s'agrandit, et le détecteur, qui la réduit à
 224 px, n'y voit plus un coureur de 60 px. La même zone est alors aussi balayée par des fenêtres plus petites, où il
-reste assez grand ; ce qu'elles trouvent ne sert qu'à retrouver l'athlète, près de l'endroit où on l'attend. Chaque
-correction faite d'un toucher relance le suivi sur la bonne personne à partir de cette image.
+reste assez grand ; ce qu'elles trouvent ne sert qu'à retrouver l'athlète, près de l'endroit où on l'attend. **Un
+obstacle peint** (mur, tapis de saut, panneau) n'est pas effacé de la vidéo : la caméra n'a rien filmé derrière, et
+inventer l'athlète inventerait aussi ses appuis. Il est posé sur le décor (la caméra peut tourner ensuite) et dit
+au suivi où l'athlète peut disparaître : perdu contre l'obstacle, et tant qu'il devrait encore être derrière, il n'est
+repris qu'à son bord, pas sur un coureur vu ailleurs. Chaque correction faite d'un toucher relance le suivi
+sur la bonne personne à partir de cette image.
 
 ## Technologies
 
@@ -402,6 +408,25 @@ haut). Resserrer aussi la fenêtre de recherche sur cette zone a été essayé :
 grand, mais le suivi le perdait bien plus souvent (200 m : 85 instants justes au lieu de 102 ; 300 m : 99 au lieu
 de 127).
 
+**Obstacles peints.** Perdu à moins de 0,75 taille d'un obstacle peint (sa dernière position vue ou sa position
+prévue), l'athlète est réputé derrière : il n'est repris qu'à moins d'une taille de l'obstacle, en plus des règles
+ordinaires, et le suivi ne croit pas qu'un coureur qui passe le cache. Ce mode cesse quand sa position prévue
+s'éloigne de l'obstacle de plus de 2 tailles, ou après 4 s. Sans obstacle peint, le suivi est inchangé (mêmes scores
+au banc). Les vidéos du banc n'ont pas de mur : le banc en simule un (rectangle opaque posé sur le décor, qui cache
+l'athlète sur 0,8 s de course), rejoué sans puis avec ce mur peint au pinceau 0,3 s après sa disparition :
+
+| Mur simulé | Sans l'obstacle peint | Avec |
+|---|---|---|
+| 200 m, à 5,2 s | 27 / 4 / 6 | 35 / 0 / 2 |
+| 200 m, à 10,2 s | 17 / 12 / 8 | 18 / 6 / 13 |
+| 200 m, à 22,2 s (croisement du coéquipier) | 28 / 4 / 6 | 28 / 6 / 4 |
+| 300 m, à 8, 20,7 et 30 s | 119 / 9 / 26 | 118 / 8 / 28 |
+
+Le gain vient des reprises sur un coureur vu ailleurs pendant que l'athlète est derrière. Un coureur au même maillot
+juste au bord du mur (le coéquipier du 200 m) peut encore être pris pour lui. Sur un vrai obstacle, les tapis de saut
+du 300 m peints à 17 s, les scores ne bougent presque pas (50 / 0 / 3, 41 / 0 / 6 et 37 / 0 / 10 aux trois départs,
+au lieu de 50 / 0 / 3, 41 / 0 / 6 et 36 / 1 / 10) : la prévision pendant les pertes l'y retrouvait déjà.
+
 Technique à la pose du pied (valeur médiane d'une course, 12 courses simulées par cas) :
 
 | Mesure | Caméra fixe, 240 i/s | Caméra fixe, 50 i/s | Téléphone qui suit, 120 i/s |
@@ -471,6 +496,11 @@ await bench.run(4, { start: 3.4 })     // autre instant de départ (l'athlète y
 await bench.run(4, { mosaic: false })  // sans la reprise en mosaïque, pour comparer
 await bench.people(0, 12.3)            // personnes trouvées à 12,3 s, pour annoter la vérité
 await bench.correct(3)                 // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
+// Mur simulé (les vidéos du banc n'en ont pas) : après un passage sans mur du même cas, un rectangle opaque posé
+// sur le décor cache l'athlète de 8 à 8,8 s ; on le rejoue sans, puis avec ce mur peint comme obstacle.
+const wall = bench.wallFor(8)
+await bench.run(4, { wall })
+await bench.run(4, { wall, obstacles: bench.paint(wall, wall.t + 0.3) })
 ```
 
 Un passage dure environ une minute et demie pour 27 s de vidéo à 50 i/s, et redonne le même score à chaque fois.
@@ -488,6 +518,7 @@ js/
   app.js              interface : vues, vidéo, zoom, désignation de l'athlète, passages, résultats
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
   motion.js           mouvement de la caméra estimé sur le décor
+  obstacles.js        obstacles peints sur la vidéo (pinceau), posés sur le décor pour le suivi
   analysis.js         moteur : appuis, pas, vitesses, temps de passage (sans dépendance, testé)
   relink.js           relecture du suivi dans les deux sens : trous comblés, croisements, reprises douteuses
   track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)

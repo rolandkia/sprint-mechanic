@@ -3,6 +3,7 @@
 
 import { toGray, estimateMotion } from './motion.js';
 import { hueGap } from './relink.js';
+import { wallsForRun, wallsDist } from './obstacles.js';
 
 const VERSION = '0.10.21';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -187,6 +188,14 @@ const LOST_TESTS = 25; // épreuves au plus, des plus récentes aux plus ancienn
 // Elle ne borne que les personnes retenues, pas la fenêtre de recherche : resserrer aussi la fenêtre a été essayé, et
 // a fait perdre l'athlète bien plus souvent (200 m : 85 instants justes sur 114 au lieu de 102 ; 300 m : 99 sur 147).
 const LOST_ZONE = [1.5, 0.8];
+// Obstacles peints sur la vidéo (js/obstacles.js), en tailles d'athlète. Perdu à moins de WALL_NEAR d'un obstacle
+// (sa dernière position vue ou sa position prévue), l'athlète est derrière : il n'est repris qu'à moins de WALL_EXIT
+// d'un obstacle, en plus des règles ordinaires. Quand sa position prévue s'éloigne des obstacles de plus de
+// WALL_LEAVE, ou après WALL_MAX secondes, il devrait en être sorti et les règles ordinaires reviennent seules.
+const WALL_NEAR = 0.75;
+const WALL_EXIT = 1;
+const WALL_LEAVE = 2;
+const WALL_MAX = 4;
 
 /**
  * Position de l'athlète (repère stabilisé) à l'image i, prolongée depuis l'observation n de `trail` : droite des
@@ -417,8 +426,9 @@ export async function detectPeople(video, { model = 'full', region } = {}) {
  * startCam : position de la caméra à la première image, pour reprendre une analyse en cours de vidéo.
  * finder : détecteur en mode IMAGE (loadPose(modèle, 'IMAGE')), pour la reprise en mosaïque ; sans lui, pas de mosaïque.
  * target.others / anchor.others : les autres coureurs repérés sur l'image de départ (ou de la correction).
+ * obstacles : obstacles peints sur la vidéo ({ mediaTime, dabs: [{ x, y, r }] } en pixels vidéo, voir js/obstacles.js).
  */
-export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t0, t1, target, anchors = [], startCam, signal, onFrame, debug }) {
+export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t0, t1, target, anchors = [], obstacles = [], startCam, signal, onFrame, debug }) {
   const W = video.videoWidth;
   const H = video.videoHeight;
 
@@ -452,6 +462,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     missed: 0,
     boxes: [],
     hide: null, // athlète caché derrière un autre coureur : { pos, vel, off, lost } de ce coureur (repère stabilisé)
+    wall: null, // athlète caché derrière un obstacle peint (voir WALL_NEAR) : { since } (image où il y est entré)
     lastRaw: target ? [target.x, target.y] : null, // dernière position de l'athlète à l'écran
     trail: [], // dernières positions vues (LOST_TRAIL s), pour prédire où il est pendant une perte (predictLost)
     cruise: 0, // vitesse de course habituelle (tailles par seconde, repère stabilisé)
@@ -467,6 +478,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
   let U = [startCam?.Ux ?? 0, startCam?.Uy ?? 0];
   const applied = new Set();
   const frames = [];
+  const wallsAt = wallsForRun(obstacles, { tolerance: 0.5 / fps });
   const base = lastTimestamp + 1000;
 
   // Coureurs voisins au maillot semblable : chacun a sa trace (position et vitesse dans le repère stabilisé,
@@ -527,6 +539,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     const toRaw = (p) => [(p[0] - U[0]) / S, (p[1] - U[1]) / S];
     const toRef = (p) => [S * p[0] + U[0], S * p[1] + U[1]];
     others ??= (target?.others || []).filter((o) => lookAlike(o.color)).map((o) => newOther(toRef([o.x, o.y]), o.size * S, o.color));
+    const walls = wallsAt(mediaTime, toRef, S);
 
     // 2. Squelette dans une fenêtre centrée sur la position prévue de l'athlète.
     // Prédiction : trajectoire prolongée, mais pas indéfiniment pendant une perte (virage, zoom).
@@ -554,6 +567,20 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
             : [track.pos[0] + track.vel[0] * ahead, track.pos[1] + track.vel[1] * ahead];
     const pred = toRaw(predRef);
     const sizeRaw = anchor?.size || track.size / S;
+    // Derrière un obstacle peint : jusqu'à ce que sa position prévue s'en éloigne (ou trop longtemps caché).
+    if (track.wall && (anchor || wallsDist(walls, predRef) > WALL_LEAVE * track.size || i - track.wall.since > WALL_MAX * fps * slow)) {
+      track.wall = null;
+    }
+    const wall = !!track.wall;
+    // Il ne peut reparaître qu'au bord de l'obstacle : les personnes vues ailleurs sont écartées.
+    const behind = (list) =>
+      wall
+        ? list.filter((p) => {
+            const ok = wallsDist(walls, toRef(p.center)) <= WALL_EXIT * track.size;
+            if (!ok) why.push('obstacle');
+            return ok;
+          })
+        : list;
     // Zone où l'athlète perdu peut réapparaître (en tailles), d'après l'erreur mesurée de la prévision : au 300 m,
     // elle écarte un coureur à 2 tailles de la position prévue après 1 à 1,5 s de perte, que l'ancienne zone (qui
     // grandit de 10 à 17,5 tailles par seconde) laissait reprendre.
@@ -632,6 +659,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
         size: (pose ? pose.size : sizeRaw) * S,
         missed: 0,
         hide: null,
+        wall: null,
         trail: [],
         color: anchor.color || pose?.color || null,
         colorN: anchor.color || pose?.color ? 8 : 0,
@@ -654,7 +682,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
               return !taken;
             })
           : list;
-      const candidates = free(poses);
+      const candidates = behind(free(poses));
       // (En secondes réelles : un ralenti exporté à 30 i/s reste filmé à 240 i/s.)
       const reach = Math.min(zone, 0.45 + Math.min(0.35 * track.missed, (REACH * track.missed) / (fps * slow)));
       const state = { ...track, size: sizeRaw, sizeRef: track.size, reach };
@@ -664,7 +692,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
         if (extra.length) {
           // Choix parmi tout ce qui est vu (un coureur qui cache l'athlète écarte toujours un sosie plus loin) ;
           // seule une détection de la mosaïque est retenue, la fenêtre principale ayant déjà été jugée.
-          const more = pickPose([...candidates, ...free(extra)], pred, state, toRef, why, {});
+          const more = pickPose([...candidates, ...behind(free(extra))], pred, state, toRef, why, {});
           if (more?.tile && Math.hypot(more.center[0] - pred[0], more.center[1] - pred[1]) <= near * sizeRaw) pose = more;
         }
       }
@@ -710,7 +738,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
     }
     // Diagnostic facultatif : ce qui a été vu à chaque image et pourquoi l'athlète a été retenu ou non.
     debug?.push({
-      t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide, tiles,
+      t: mediaTime, seen: poses.length, ok: !!pose, why, prob: !!track.probation, side: Math.round(side), size: Math.round(sizeRaw), missed: track.missed, hidden: !!hide, wall, tiles,
       px: Math.round(pred[0]), lw: lostAt && +lostAt.w.toFixed(2), zone: Number.isFinite(zone) ? +zone.toFixed(2) : null,
       track: track.color && { r: +track.color.r.toFixed(3), g: +track.color.g.toFixed(3) },
       cands: [...poses, ...extra].map((p) => ({
@@ -744,6 +772,7 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
       }
       track.missed = 0;
       track.hide = null;
+      track.wall = null;
       track.lastRaw = pose.center;
       // (Nouveau tableau à chaque image : la période d'essai garde l'ancien pour revenir en arrière.)
       const obs = { i, ref, raw: pose.center, size: pose.size, cam: { S, U } };
@@ -751,7 +780,13 @@ export async function extractPoses(video, { landmarker, finder, fps, slow = 1, t
       track.trail = [...track.trail.filter((o) => o.i >= keep), obs];
     } else {
       track.missed++;
-      if (hide) {
+      // Disparu contre un obstacle peint : il est derrière (et non caché par un coureur qui passe).
+      if (!track.wall && walls.length && Math.min(wallsDist(walls, track.pos), wallsDist(walls, predRef)) < WALL_NEAR * track.size) {
+        track.wall = { since: i };
+      }
+      if (track.wall) {
+        track.hide = null;
+      } else if (hide) {
         // On garde la trace du coureur qui cache l'athlète (le plus proche de sa position attendue).
         const exp = [hide.pos[0] + hide.vel[0], hide.pos[1] + hide.vel[1]];
         let near = null;
