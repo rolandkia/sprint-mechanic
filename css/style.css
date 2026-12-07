@@ -3697,6 +3697,12 @@ th {
     overflow-x: visible;
   }
 
+  /* Départ : le pinceau suit « Fin ici » s'il tient sur la ligne, sinon passe dessous ; ses traits en dessous. */
+  #markZone {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
   .mark-panel .status {
     flex-basis: 100%;
     margin: 0 0 2px;

@@ -578,7 +578,7 @@ function setMode(mode) {
   $('btnPick').setAttribute('aria-pressed', String(mode === 'pick' && !state.fixing));
   $('btnFix').setAttribute('aria-pressed', String(mode === 'pick' && state.fixing));
   $('btnWall').setAttribute('aria-pressed', String(mode === 'wall'));
-  $('btnWall').textContent = mode === 'wall' ? 'Terminé' : 'Peindre un obstacle';
+  labelWallBtn();
   videoWrap.classList.toggle('clickable', !!mode);
   videoWrap.classList.toggle('painting', mode === 'wall');
   state.pickBox = null;
@@ -608,7 +608,8 @@ function updateClickHint() {
   } else if (state.mode === 'wall') {
     hint.textContent = 'Peins le mur, le tapis ou le panneau derrière lequel tu passes (zoome pour plus de précision)';
   }
-  hint.hidden = !state.mode;
+  // Vidéo en grand : passé le premier trait, la consigne du pinceau laisse sa place à la vidéo (et aux traits).
+  hint.hidden = !state.mode || (state.mode === 'wall' && fs.open && state.obstacles.length > 0);
   renderPeopleStrip();
 }
 
@@ -974,10 +975,16 @@ function obstaclesNow() {
   return zones;
 }
 
+/** Sur la vidéo en grand, le pinceau tient sur la ligne de « C'est moi, ici » et « Fin ici » : libellé court. */
+function labelWallBtn() {
+  $('btnWall').textContent = state.mode === 'wall' ? 'Terminé' : fs.open ? 'Obstacle' : 'Peindre un obstacle';
+}
+
 function renderObstacleStatus() {
   const n = state.obstacles.length;
   $('wallStatus').hidden = !n;
   $('wallCount').textContent = n === 1 ? '1 trait de pinceau' : `${n} traits de pinceau`;
+  if (state.mode === 'wall') updateClickHint();
 }
 
 $('btnWall').addEventListener('click', () => setMode(state.mode === 'wall' ? null : 'wall'));
@@ -1346,6 +1353,8 @@ function unportal() {
 function fillMarkBar() {
   unportal();
   portal($('zoneBtns'), $('markZone'));
+  portal($('wallBtns'), $('markZone'));
+  portal($('wallStatus'), $('markZone'));
   if (calMode() === 'plots') {
     portal($('calibBtns'), $('markDist'));
     portal($('calibLabel'), $('markDist'));
@@ -1375,6 +1384,7 @@ function openFs(tab) {
   if (!fs.open) {
     fs.open = true;
     fillMarkBar();
+    labelWallBtn();
     $('markBar').hidden = false;
     $('stage').classList.add('fs');
     document.documentElement.classList.add('fs-open');
@@ -1390,6 +1400,7 @@ function closeFs({ fromHistory = false } = {}) {
   if (state.mode) setMode(null);
   hideToast();
   unportal();
+  labelWallBtn();
   $('markBar').hidden = true;
   $('stage').classList.remove('fs');
   document.documentElement.classList.remove('fs-open');
