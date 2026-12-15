@@ -1,0 +1,24 @@
+{
+  "essais": [
+    {
+      "nom": "E07-B1",
+      "conditions": { "cadence": "240", "zone": "vitesse max", "athlete": "A3" },
+      "app": "E07-B1-analyse.csv",
+      "passages_app": [{ "d": 0, "t": 1.0 }, { "d": 60, "t": 9.0 }],
+      "appuis": "E07-A-appuis.csv",
+      "fps_ref": 240,
+      "sync": { "app_s": 0.912, "ref_image": 37 },
+      "cellules": "E07-cellules.csv"
+    },
+    {
+      "nom": "E07-B2",
+      "conditions": { "cadence": "30", "zone": "vitesse max", "athlete": "A3" },
+      "app": "E07-B2-analyse.csv",
+      "passages_app": [{ "d": 0, "t": 1.02 }, { "d": 60, "t": 9.03 }],
+      "appuis": "E07-A-appuis.csv",
+      "fps_ref": 240,
+      "sync": { "appui": 23 },
+      "cellules": "E07-cellules.csv"
+    }
+  ]
+}

@@ -447,7 +447,7 @@ groupes d'hommes : des ordres de grandeur, pas des notes. L'onglet Conseils prop
 de côté pour se comparer.
 
 > Ces chiffres viennent de simulations et d'un premier essai : ils n'ont pas encore été comparés à un chronométrage
-> de référence (cellules, Freelap).
+> de référence (cellules, Freelap). Le protocole pour le faire est dans [docs/validation.md](docs/validation.md).
 
 **Limites connues** : temps de contact approximatifs sous 100 i/s ; appuis estimés, et non mesurés, quand
 l'athlète est caché ; deux coureurs au même maillot peuvent encore être confondus hors des croisements nets (à
@@ -537,7 +537,8 @@ manifest.webmanifest  nom, couleurs et icônes de l'app installée
 icons/                icônes
 tests/                tests du moteur (npm test)
 tests/bench/          banc d'essai du suivi sur de vraies vidéos (voir plus bas)
-docs/                 captures d'écran du README et script qui les refait (captures.sh)
+tests/validation/     écarts entre l'app et une référence de terrain (npm run validation, docs/validation.md)
+docs/                 captures d'écran du README et script qui les refait (captures.sh), protocole de validation
 serve.py              serveur local sans cache
 PRODUCT.md            fiche produit (utilisateurs, usages, principes)
 DESIGN.md             système visuel (couleurs, typographie, composants)
@@ -557,7 +558,8 @@ chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer c
 
 ## Pistes pour la suite
 
-- Valider les mesures contre un chronométrage de référence, et le modèle de piste sur des courses aux repères connus.
+- Valider les mesures contre un chronométrage de référence ([protocole](docs/validation.md)), et le modèle de piste
+  sur des courses aux repères connus.
 - Tenir compte du zoom dans le modèle de piste (aujourd'hui supposé modéré).
 - Au-delà de 3 s de perte (longue occultation), l'erreur de la prévision n'est plus mesurable : l'athlète y est
   encore cherché là où il était à l'écran. Et la zone de reprise ne borne ni les pertes de moins de 8 images, ni
