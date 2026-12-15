@@ -217,11 +217,20 @@ elles ne sont plus affichées du tout : l'app demande des temps de passage plut�
 ### Technique en 3D et mesures complémentaires
 
 Le modèle de squelette fournit aussi une estimation en 3D. Elle sert à orienter le plan de la course : les angles
-sont lus dans ce plan, et non dans celui de l'image, ce qui les rend moins sensibles à une vue en biais. En
-simulation, pour une caméra à 40° de biais, le biais du tronc passe de −2,4° à +0,1°. Les points sont lissés dans
-le temps avant la mesure. Les nouvelles mesures (genou, talon, bassin, bras) n'ont pas de verdict, faute de normes
-sûres : elles se suivent d'une séance à l'autre. Cette voie 3D n'a pas encore été comparée à une référence sur
-de vraies vidéos.
+sont lus dans ce plan, et non dans celui de l'image, ce qui les rend moins sensibles à une vue en biais. Les points
+sont lissés dans le temps avant la mesure. Les nouvelles mesures (genou, talon, bassin, bras) n'ont pas de verdict,
+faute de normes sûres : elles se suivent d'une séance à l'autre.
+
+La profondeur de ce squelette est devinée par le modèle, pas mesurée. Sur les vidéos du banc d'essai, elle est
+fausse de façon visible : d'une image à l'autre, le bassin tourne de 15° ou plus une fois sur dix, et les pieds se
+retrouvent couramment à 20 ou 30 cm sur le côté. C'est pourquoi l'app ne montre pas l'athlète en 3D, vu de dessus
+ou de face. La simulation reproduit ces erreurs (`MEDIAPIPE_3D` dans `js/simulate.js`). Avec elles, pour une caméra
+à 40° de biais, le tronc passe de −2,7° d'erreur avec l'image seule à −0,6° en 3D ; l'oscillation du bassin et le
+balancement des bras sont corrigés de même. En revanche, la valeur d'un seul appui est peu précise : en biais,
+d'un appui à l'autre, le tibia et le genou à la pose varient deux fois plus qu'avec l'image seule, et le coude huit
+fois plus. Le retour du talon reste surestimé d'environ 5 points, en 3D comme avec l'image seule. Filmé en biais, mieux vaut donc lire la
+valeur d'une phase (plusieurs appuis) que celle d'un appui. Cette voie 3D n'a pas encore été comparée à une capture
+du mouvement de référence.
 
 ### Vidéo ralentie : le facteur retrouvé d'après la cadence
 
@@ -452,7 +461,8 @@ de côté pour se comparer.
 **Limites connues** : temps de contact approximatifs sous 100 i/s ; appuis estimés, et non mesurés, quand
 l'athlète est caché ; deux coureurs au même maillot peuvent encore être confondus hors des croisements nets (à
 retirer d'un toucher sur les vignettes) ; vue de face peu fiable pour les appuis lointains ; modèle de piste et
-angles 3D validés en simulation seulement ; 3 000 images au maximum par analyse (12 s à 240 i/s) ; mode hors
+angles 3D validés en simulation seulement (avec des erreurs 3D mesurées sur de vraies vidéos ; en biais, la valeur
+d'un seul appui est peu précise) ; 3 000 images au maximum par analyse (12 s à 240 i/s) ; mode hors
 ligne et installation non essayés sur un vrai téléphone.
 
 ## Bien filmer

@@ -136,6 +136,24 @@ function kneeAt(hx, hz, ax, az) {
 }
 
 /**
+ * Erreurs des points 3D de MediaPipe sur de vraies vidéos, mesurées au banc d'essai (200 m à 50 i/s, 2026-12) et
+ * reproduites par simulateRun({ world: true, worldNoise: MEDIAPIPE_3D }) :
+ * - white : bruit d'une image à l'autre, sur chaque coordonnée (m) ; core : sa part sur épaules et hanches ;
+ * - depth, tau : erreur lente en profondeur (m, s), propre à chaque membre, qui pivote à la hanche ou à l'épaule
+ *   (genou et coude bougent de moitié) : jambes écartées ou croisées vues de dessus, sur plusieurs images ;
+ * - own : part de cette erreur lente propre à chaque point (dont les hanches : le bassin « tourne » tout seul).
+ * Au banc comme dans la simulation : le bassin saute de 15° d'une image à l'autre une fois sur dix, une cheville
+ * passe de l'autre côté de l'axe sur un tiers à la moitié des images, cuisse et jambe changent de longueur de ±15 %.
+ */
+export const MEDIAPIPE_3D = Object.freeze({ white: 0.035, core: 0.4, depth: 0.16, tau: 0.2, own: 0.2 });
+
+// Membres pour l'erreur lente en profondeur, et part de cette erreur suivant la distance au pivot.
+const LIMBS = [[25, 27, 29, 31], [26, 28, 30, 32], [13, 15, 17, 19, 21], [14, 16, 18, 20, 22]];
+const LIMB_OF = new Map(LIMBS.flatMap((ks, j) => ks.map((k) => [k, j])));
+const REACH = new Map([[25, 0.5], [26, 0.5], [13, 0.5], [14, 0.5]]);
+const CORE = new Set([11, 12, 23, 24]);
+
+/**
  * @returns { frames, truth: [{td, to, X, foot, visible}], H_world: points de calibration, cam }
  */
 export function simulateRun({
@@ -157,7 +175,7 @@ export function simulateRun({
   elbowDeg = 90, // angle du coude ; { G, D } possible
   armSwingDeg = 40, // balancement du bras de part et d'autre de la verticale
   world = false, // ajoute frames[i].world : les 33 points en 3D, au format « worldLandmarks » de MediaPipe
-  worldNoise = 0, // bruit de ces points 3D (m)
+  worldNoise = 0, // bruit de ces points 3D : écart type (m), ou modèle d'erreurs réalistes (MEDIAPIPE_3D)
 } = {}) {
   const rand = mulberry32(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
@@ -220,6 +238,13 @@ export function simulateRun({
   // (Générateur à part pour le bruit des points 3D : la suite aléatoire des autres bruits ne change pas.)
   const rand3 = mulberry32(seed + 9973);
   const gauss3 = () => Math.sqrt(-2 * Math.log(rand3() + 1e-12)) * Math.cos(2 * Math.PI * rand3());
+  // Modèle d'erreurs réalistes (MEDIAPIPE_3D) : erreurs lentes en profondeur, une par membre et une par point,
+  // qui évoluent à chaque image (même quand l'athlète n'est pas vu).
+  const model = world && worldNoise && typeof worldNoise === 'object' ? worldNoise : null;
+  const keep = model ? Math.exp(-1 / (fps * model.tau)) : 0;
+  const fresh = Math.sqrt(1 - keep * keep);
+  const limbDrift = model ? LIMBS.map(() => model.depth * gauss3()) : null;
+  const ownDrift = model ? Array.from({ length: 33 }, () => model.own * model.depth * gauss3()) : null;
   let yaw = null;
   let prevYaw = null;
   let S = 1;
@@ -227,6 +252,10 @@ export function simulateRun({
   for (let i = 0; t0 + i / fps <= t1; i++) {
     const t = t0 + i / fps;
     const hip = hipAt(all, t);
+    if (model) {
+      for (let j = 0; j < limbDrift.length; j++) limbDrift[j] = keep * limbDrift[j] + fresh * model.depth * gauss3();
+      for (let k = 0; k < 33; k++) ownDrift[k] = keep * ownDrift[k] + fresh * model.own * model.depth * gauss3();
+    }
 
     // Caméra qui suit l'athlète : orientation vers ses hanches + tremblement de la main.
     let camInfo;
@@ -273,9 +302,21 @@ export function simulateRun({
     let w3 = null;
     if (world) {
       const camPts = world3.map((p) => cam.toCamera(...p, follow ? yaw : undefined));
-      const o = [0, 1, 2].map((c) => (camPts[LM.L_HIP][c] + camPts[LM.R_HIP][c]) / 2);
       w3 = new Float32Array(99);
-      for (let k = 0; k < 33; k++) for (let c = 0; c < 3; c++) w3[k * 3 + c] = camPts[k][c] - o[c] + worldNoise * gauss3();
+      if (model) {
+        for (let k = 0; k < 33; k++) {
+          const s = CORE.has(k) ? model.core * model.white : model.white;
+          for (let c = 0; c < 3; c++) w3[k * 3 + c] = camPts[k][c] + s * gauss3();
+          const j = LIMB_OF.get(k);
+          w3[k * 3 + 2] += ownDrift[k] + (j === undefined ? 0 : (REACH.get(k) ?? 1) * limbDrift[j]);
+        }
+        // Origine au milieu des hanches telles que le modèle les voit.
+        const o = [0, 1, 2].map((c) => (w3[LM.L_HIP * 3 + c] + w3[LM.R_HIP * 3 + c]) / 2);
+        for (let k = 0; k < 33; k++) for (let c = 0; c < 3; c++) w3[k * 3 + c] -= o[c];
+      } else {
+        const o = [0, 1, 2].map((c) => (camPts[LM.L_HIP][c] + camPts[LM.R_HIP][c]) / 2);
+        for (let k = 0; k < 33; k++) for (let c = 0; c < 3; c++) w3[k * 3 + c] = camPts[k][c] - o[c] + worldNoise * gauss3();
+      }
     }
     if (swap && t >= swap[0] && t <= swap[1]) {
       for (const [a, b] of [[11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]) {

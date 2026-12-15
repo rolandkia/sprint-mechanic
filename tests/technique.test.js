@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { analyzeRun, stabilizeFrames } from '../js/analysis.js';
 import { postureAt, postureIn, sideViewRatio, measureTechnique, smoothFrames, keyFrames, assignPhases, dropImpossible, EXTRAS, MESURES } from '../js/technique.js';
 import { computeHomography } from '../js/geometry.js';
-import { simulateRun, calibrationPoints } from '../js/simulate.js';
+import { simulateRun, calibrationPoints, MEDIAPIPE_3D } from '../js/simulate.js';
 import { LM } from '../js/analysis.js';
 
 const VERBOSE = process.env.VERBOSE === '1';
@@ -330,6 +330,8 @@ const calibratedSide = (a, b) => (sim) => {
   return analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [a, b] });
 };
 const within = (e, key, tol) => assert.ok(e[key] && Math.abs(e[key].median) < tol, `${key} ${JSON.stringify(e[key])} (tolérance ${tol})`);
+// Dispersion d'un appui à l'autre (écart médian à la médiane) : la précision d'une valeur prise seule.
+const scattered = (e, key, max) => assert.ok(e[key] && e[key].spread < max, `${key} ${JSON.stringify(e[key])} (dispersion ${max} au plus)`);
 
 test('mesures enrichies : caméra de côté calibrée, 240 i/s (genou, talon, bassin, bras)', () => {
   const { e, runs } = errorsOver([3, 4, 5], { fps: 240, bounce: 0.06 }, calibratedSide(34, 46));
@@ -377,7 +379,7 @@ test('3D : téléphone qui suit l’athlète — les appuis vus en biais sont me
   const base = { fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, bounce: 0.06 };
   const analyze = (sim) => analyzeRun(stabilizeFrames(sim.frames), { H: null, athleteHeight: 0.86 / 0.49 });
   const flat = errorsOver([21, 22, 23], base, analyze);
-  const deep = errorsOver([21, 22, 23], { ...base, world: true, worldNoise: 0.02 }, analyze);
+  const deep = errorsOver([21, 22, 23], { ...base, world: true, worldNoise: MEDIAPIPE_3D }, analyze);
   const count = (x) => x.runs.reduce((a, r) => a + r.technique.measured, 0);
   assert.ok(count(deep) > count(flat) + 3, `${count(deep)} appuis mesurés en 3D, ${count(flat)} sans`);
   for (const r of deep.runs) {
@@ -397,26 +399,45 @@ test('3D : téléphone qui suit l’athlète — les appuis vus en biais sont me
   within(deep.e, 'pelvisDrop', 0.01);
   within(deep.e, 'elbow', 1.5);
   within(deep.e, 'armSwing', 0.04);
+  // Erreurs du squelette 3D comme sur de vraies vidéos (MEDIAPIPE_3D) : justes en médiane, mais une valeur prise
+  // seule est dispersée (jambes surtout). Bornes à environ +30 % de la dispersion actuelle.
+  scattered(deep.e, 'trunk', 1.4);
+  scattered(deep.e, 'shin', 10);
+  scattered(deep.e, 'kneeTd', 12);
+  scattered(deep.e, 'footAhead', 0.1);
+  scattered(deep.e, 'elbow', 2);
+  scattered(deep.e, 'armSwing', 0.07);
 });
 
-test('3D : caméra fixe qui voit l’athlète à 40° de biais — l’image seule se trompe, la 3D reste juste', () => {
+test('3D : caméra fixe qui voit l’athlète à 40° de biais — l’image seule se trompe, la 3D corrige les médianes', () => {
   const base = { fps: 240, camera: { C: [48, -9, 1.5], yawDeg: -40 }, bounce: 0.06 };
   const seeds = [1, 2, 3, 4, 5, 6];
   const flat = errorsOver(seeds, base, calibratedSide(34, 46)).e;
-  const { e: deep, runs } = errorsOver(seeds, { ...base, world: true, worldNoise: 0.02 }, calibratedSide(34, 46));
+  const { e: deep, runs } = errorsOver(seeds, { ...base, world: true, worldNoise: MEDIAPIPE_3D }, calibratedSide(34, 46));
   const yaws = runs.flatMap((r) => r.contacts.filter((c) => c.tech).map((c) => c.tech.yaw)).sort((a, b) => a - b);
   assert.ok(Math.abs(yaws[yaws.length >> 1] + 40) < 8, `biais médian ${yaws[yaws.length >> 1]}`);
   within(deep, 'trunk', 1);
   within(deep, 'kneeMin', 4);
-  within(deep, 'heelRecovery', 0.035);
   within(deep, 'pelvisDrop', 0.01);
-  within(deep, 'elbow', 1);
-  within(deep, 'armSwing', 0.04);
-  // Sans la 3D : tronc redressé, talon et bassin grossis, bras raccourcis par le biais.
+  within(deep, 'armSwing', 0.06);
+  // Sans la 3D : tronc redressé, bassin grossi, bras raccourcis par le biais.
   assert.ok(flat.trunk.median < -1.5, `tronc à plat ${JSON.stringify(flat.trunk)}`);
-  assert.ok(flat.heelRecovery.median > deep.heelRecovery.median + 0.02, JSON.stringify([flat.heelRecovery, deep.heelRecovery]));
   assert.ok(flat.pelvisDrop.median > 0.008, `bassin à plat ${JSON.stringify(flat.pelvisDrop)}`);
   assert.ok(flat.armSwing.median < -0.04, `bras à plat ${JSON.stringify(flat.armSwing)}`);
+  // Ce que la 3D ne corrige pas avec des erreurs réalistes : le coude se lit un peu moins bien qu'à plat, et le
+  // retour du talon reste surestimé d'environ 5 points dans les deux cas (la plus petite distance hanche - talon est
+  // tirée vers le bas par le bruit des points).
+  within(deep, 'elbow', 2.5);
+  within(deep, 'heelRecovery', 0.07);
+  within(flat, 'heelRecovery', 0.08);
+  // Appui par appui : dispersion actuelle + 30 % environ. Elle dépasse celle de l'image seule : environ 2 fois pour le
+  // tibia et le genou à la pose, 8 fois pour le coude.
+  scattered(deep, 'trunk', 1.8);
+  scattered(deep, 'shin', 6.5);
+  scattered(deep, 'kneeTd', 6.5);
+  scattered(deep, 'footAhead', 0.095);
+  scattered(deep, 'elbow', 4.3);
+  scattered(deep, 'armSwing', 0.065);
 });
 
 test('3D : squelette d’une autre taille que l’athlète — distances recalées sur l’échelle de l’image', () => {
@@ -465,7 +486,7 @@ test('bras : un seul bras visible, ou squelette inversé gauche / droite en plei
 
 test('asymétrie gauche / droite : une jambe qui remonte moins le talon se voit dans le résumé', () => {
   const run = (swingHeight) => {
-    const sim = simulateRun({ fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, noisePx: 2, seed: 21, world: true, worldNoise: 0.02, swingHeight });
+    const sim = simulateRun({ fps: 120, camera: { C: [40, -12, 1.5] }, follow: true, noisePx: 2, seed: 21, world: true, worldNoise: MEDIAPIPE_3D, swingHeight });
     const frames = stabilizeFrames(sim.frames);
     const r = analyzeRun(frames, { H: null, athleteHeight: 0.86 / 0.49 });
     assert.ok(r.ok, r.error);
