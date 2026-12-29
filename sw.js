@@ -24,6 +24,7 @@ const SHELL = [
   'js/slowmo.js',
   'js/technique.js',
   'js/track.js',
+  'js/wheel.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
 ];

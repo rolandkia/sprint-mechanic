@@ -1,55 +1,51 @@
-/* Sprint Vidéo — le panneau du stade.
-   Page claire sans cartes, séparée par des filets ; un panneau anthracite porte les chiffres clés,
-   en grands chiffres clairs avec l'ambre des afficheurs. Rouge tartan pour l'action principale.
-   Pied gauche en bleu, pied droit en vert, partout (vidéo, frise, graphiques, tableau). */
+/* Sprint Vidéo — le dossard.
+   Noir sur blanc, pour se lire en plein soleil. Un seul objet dessiné, le dossard, porte les chiffres clés.
+   Jaune fluo : ce qui est actif ou fait, toujours bordé ou surmonté de noir. Noir : ce qui agit. Rouge : les erreurs.
+   Pied gauche en bleu, pied droit en orange, partout (vidéo, frise, graphiques, tableau). */
 
 :root {
   color-scheme: light;
-  /* Page claire (lisible dehors), panneau anthracite pour les chiffres clés. */
-  --ground: #f3f5f0;
-  --card: #ffffff;
-  --line: #dde1d8;
-  --line-strong: #c3c9bd;
-  --field: #ffffff;
-  --ink: #14171a;
-  --ink-2: #535c56;
-  --ink-3: #8b948d;
-  --board: #14171a;
-  --board-line: #2b3136;
-  --board-dim: #aab2ba;
-  --amber: #ffb300;
-  --amber-wash: #fff1cc;
-  --action: #d93a1e;
-  --action-press: #bf3017;
-  --action-ink: #b52c14;
-  --action-wash: #fbe3dd;
+  --ground: #ffffff;
+  --soft: #e9ebee; /* fond des choix segmentés, des boutons ronds et des notes */
+  --line: #d9dce0;
+  --line-strong: #a5abb3;
+  --ink: #0b0c0e;
+  --ink-2: #474c54;
+  --ink-3: #767c85; /* bords de champ et tracés ; trop clair pour du texte */
+  --press: #2a2d33; /* bouton noir survolé */
+  --lit: #e3ff2b;
+  --lit-wash: #f4ffb8;
   --good: #0f7a55;
   --good-wash: #dff2ea;
   --warn: #8f5b00;
   --warn-wash: #fff1cc;
   --critical: #b3261e;
   --critical-wash: #fbe6e4;
-  --stage: #14171a;
+  --critical-ink: #8c1d18;
+  --stage: #0b0c0e;
+  --glass: rgba(11, 12, 14, 0.8); /* commandes posées sur la vidéo */
 
   /* Données et graphiques (lus par js/charts.js) */
-  --series-1: #2a78d6;
-  --series-2: #1baf7a;
-  --viz-context: #8b948d;
-  --viz-grid: #e6e9e2;
-  --viz-axis: #c3c9bd;
-  --surface-1: #f3f5f0;
-  --text-primary: #14171a;
-  --text-secondary: #535c56;
-  --text-muted: #646d67;
+  --series-1: #1f66d1;
+  --series-2: #d45b00;
+  --viz-context: #767c85;
+  --viz-grid: #e4e6ea;
+  --viz-axis: #a5abb3;
+  --surface-1: #ffffff;
+  --text-primary: #0b0c0e;
+  --text-secondary: #474c54;
+  --text-muted: #5f656e;
 
-  --r-card: 14px;
-  --r-inner: 10px;
+  --page: 1560px;
+  --gutter: 16px;
+  --bar-h: 62px;
+  --tabbar-h: 64px;
+  --r-bib: 12px;
   --r-ctl: 10px;
-  --shadow: none;
-  --shadow-lift: none;
+  --r-small: 8px;
+  --edge: 2.5px solid var(--ink); /* trait du dossard */
   --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --tabbar-h: 64px;
   --font: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Big Shoulders Display", Barlow, system-ui, sans-serif;
 }
@@ -63,6 +59,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--line-strong) transparent;
+  /* Ce qu'on amène à l'écran ne se glisse pas sous les barres fixes du bas. */
+  scroll-padding: 12px 0 calc(var(--tabbar-h) + 96px);
 }
 
 body {
@@ -73,12 +71,12 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  caret-color: var(--action);
+  caret-color: var(--ink);
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
 }
 
 ::selection {
-  background: #ffe08a;
+  background: var(--lit);
   color: var(--ink);
 }
 
@@ -87,7 +85,6 @@ h2,
 h3 {
   margin: 0;
   line-height: 1.2;
-  letter-spacing: -0.01em;
   font-weight: 700;
   text-wrap: balance;
 }
@@ -101,9 +98,8 @@ p {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(217, 58, 30, 0.45);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
-  border-radius: 10px;
 }
 
 svg {
@@ -117,33 +113,53 @@ svg {
   flex: none;
 }
 
-/* ---------- Barre d'app ---------- */
+/* Lu par les lecteurs d'écran, pas dessiné. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Barre d'app et onglets ---------- */
 
 .appbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: calc(14px + env(safe-area-inset-top)) 20px 6px;
+  padding: calc(6px + env(safe-area-inset-top)) var(--gutter) 8px;
+  background: var(--ground);
+  box-shadow: inset 0 -2px 0 var(--ink);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   color: var(--ink);
   text-decoration: none;
   font-size: 19px;
   font-weight: 700;
-  letter-spacing: -0.01em;
 }
 
 .brand-mark {
   width: 32px;
   height: 32px;
-  stroke: none;
+}
+
+.brand-mark rect {
+  fill: var(--lit);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+
+.brand-mark path {
+  stroke: var(--ink);
+  stroke-width: 3;
 }
 
 .brand-text {
@@ -153,64 +169,100 @@ svg {
 }
 
 .brand-sub {
+  max-width: 72vw;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink-2);
-  letter-spacing: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 62vw;
 }
 
-.brand {
-  min-width: 0;
-}
-
-.brand-mark rect {
-  fill: var(--ink);
-}
-
-.brand-mark path {
-  stroke: #fff;
-  stroke-width: 3;
+body[data-view="results"] .brand-file {
+  display: none;
 }
 
 .tabs {
   display: none;
   gap: 4px;
-  padding: 4px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
 }
 
 .tab {
+  height: 40px;
+  padding: 0 16px;
   border: 0;
+  border-radius: var(--r-small);
   background: none;
   color: var(--ink-2);
   font: 700 15px var(--font);
-  height: 38px;
-  padding: 0 16px;
-  border-radius: var(--r-ctl);
   cursor: pointer;
 }
 
-.tab:hover {
+.tab[aria-current="page"] {
+  background: var(--lit);
   color: var(--ink);
 }
 
-.tab[aria-current="page"] {
-  background: var(--action-wash);
-  color: var(--action-ink);
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ground);
+  border-top: 2px solid var(--ink);
 }
 
-/* ---------- Mise en page ---------- */
+.tabbar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 700 13px var(--font);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.tabbar-tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 30px;
+  border-radius: var(--r-ctl);
+  transition: background 0.2s, transform 0.4s var(--spring);
+}
+
+.tabbar-tile svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tabbar-item[aria-current="page"] {
+  color: var(--ink);
+}
+
+.tabbar-item[aria-current="page"] .tabbar-tile {
+  background: var(--lit);
+}
+
+.tabbar-item:active .tabbar-tile {
+  transform: scale(0.9);
+}
+
+/* ---------- Page ---------- */
 
 main {
-  max-width: 1180px;
+  max-width: calc(var(--page) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 0 16px 24px;
+  padding: 14px var(--gutter) 24px;
 }
 
 .view {
@@ -224,13 +276,13 @@ main {
 }
 
 .intro {
-  padding: 14px 4px 18px;
   max-width: 62ch;
+  padding: 6px 2px 18px;
 }
 
 .intro h1 {
-  font-size: 28px;
   margin-bottom: 6px;
+  font-size: 28px;
 }
 
 .intro p {
@@ -241,37 +293,27 @@ body.has-video .intro {
   display: none;
 }
 
-body.has-video #viewVideo {
-  padding-top: 8px;
-}
-
-.layout,
-.steps {
+.layout {
   display: grid;
   gap: 12px;
 }
 
-
 /* ---------- Vidéo ---------- */
-
-.stage {
-  padding: 12px;
-}
 
 .dropzone {
   display: grid;
   justify-items: center;
-  text-align: center;
   gap: 10px;
-  padding: 28px 12px 16px;
-  border: 2px dashed transparent;
-  border-radius: 18px;
+  padding: 30px 14px 20px;
+  border: 1.5px dashed var(--ink-3);
+  border-radius: var(--r-bib);
+  text-align: center;
   transition: border-color 0.2s, background 0.2s;
 }
 
 .dropzone.dragover {
-  border-color: var(--action);
-  background: var(--action-wash);
+  border-color: var(--ink);
+  background: var(--lit-wash);
 }
 
 .dropzone h2 {
@@ -279,18 +321,36 @@ body.has-video #viewVideo {
 }
 
 .dropzone p {
-  color: var(--ink-2);
   max-width: 36ch;
   margin-bottom: 8px;
+  color: var(--ink-2);
+}
+
+.dropzone .btn-block {
+  max-width: 360px;
+  margin-inline: auto;
+}
+
+.dropzone .btn:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.player {
+  position: relative;
+}
+
+.video-box {
+  position: relative;
 }
 
 .video-wrap {
   position: relative;
   aspect-ratio: var(--ar, 16 / 9);
-  width: min(100%, calc(58svh * var(--ar, 1.7778)));
+  width: min(100%, calc(44svh * var(--ar, 1.7778)));
   margin: 0 auto;
+  border-radius: var(--r-ctl);
   background: var(--stage);
-  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -329,17 +389,6 @@ body.has-video #viewVideo {
   cursor: none;
 }
 
-.wall-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 12px;
-}
-
-.wall-status[hidden] {
-  display: none;
-}
-
 /* Couche des commandes posées sur la vidéo : sa marge intérieure les tient à l'écart du bord. */
 .video-ui {
   position: absolute;
@@ -362,8 +411,8 @@ body.has-video #viewVideo {
   display: flex;
   align-items: center;
   height: 40px;
-  border-radius: var(--r-ctl);
-  background: rgba(20, 23, 26, 0.78);
+  border-radius: var(--r-small);
+  background: var(--glass);
   color: #fff;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -374,8 +423,9 @@ body.has-video #viewVideo {
   place-items: center;
   width: 40px;
   height: 40px;
+  padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--r-small);
   background: none;
   color: inherit;
   cursor: pointer;
@@ -387,7 +437,7 @@ body.has-video #viewVideo {
 }
 
 .zoom-pill button:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: default;
 }
 
@@ -396,7 +446,6 @@ body.has-video #viewVideo {
   text-align: center;
   font-size: 13px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .follow-btn {
@@ -409,64 +458,100 @@ body.has-video #viewVideo {
 }
 
 .follow-btn[aria-pressed="true"] {
-  background: var(--action);
+  background: var(--lit);
+  color: var(--ink);
 }
 
 .follow-btn:disabled {
   display: none;
 }
 
-.zoom-pill button:focus-visible,
-.follow-btn:focus-visible {
-  outline: 3px solid rgba(255, 255, 255, 0.85);
+.video-ui :focus-visible {
+  outline-color: #fff;
   outline-offset: -3px;
 }
 
-.player {
-  position: relative;
-}
-
+/* Consigne ou message bref, posé sur la vidéo. */
 .click-hint {
   position: absolute;
   top: 10px;
-  z-index: 2;
   left: 50%;
-  transform: translateX(-50%);
+  z-index: 2;
   width: max-content;
   max-width: calc(100% - 20px);
-  background: rgba(20, 23, 26, 0.86);
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: var(--r-small);
+  background: var(--glass);
   color: #fff;
   font-size: 14px;
   font-weight: 700;
-  padding: 7px 14px;
-  border-radius: var(--r-ctl);
-  pointer-events: none;
   text-align: center;
+  pointer-events: none;
 }
+
+.fs-head {
+  display: contents;
+}
+
+.fs-head > :not(.click-hint),
+.fs-btn,
+.btn.fs-open,
+.fs-toast,
+.phone-only {
+  display: none;
+}
+
+/* ---------- Lecture : curseur de temps, image par image, molette ---------- */
 
 .transport {
-  padding: 12px 4px 4px;
+  display: grid;
+  grid-template-columns: 1fr auto auto auto 1fr;
+  grid-template-areas:
+    "scrub scrub scrub scrub scrub"
+    "time prev play next rate"
+    "keys keys keys keys keys";
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 8px;
 }
 
-.transport-row {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+.scrub-wrap {
+  position: relative;
+  grid-area: scrub;
 }
 
 .time {
+  grid-area: time;
   font-size: 14px;
   font-weight: 700;
-  color: var(--ink-2);
+  color: var(--ink);
   white-space: nowrap;
 }
 
-.transport-buttons {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.time-more {
+  color: var(--ink-2);
+}
+
+.time-more:not(:empty)::before {
+  content: " · ";
+}
+
+#btnPrev {
+  grid-area: prev;
+}
+
+#btnPlay {
+  grid-area: play;
+}
+
+#btnNext {
+  grid-area: next;
+}
+
+#rate {
+  grid-area: rate;
+  justify-self: end;
 }
 
 .round-btn {
@@ -474,24 +559,30 @@ body.has-video #viewVideo {
   place-items: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--ground);
+  background: var(--soft);
   color: var(--ink);
   cursor: pointer;
+  /* Maintenu, le bouton fait défiler les images : pas de sélection ni de menu d'appui long. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition: transform 0.35s var(--spring), background 0.15s;
 }
 
 .round-btn svg {
-  fill: currentColor;
-  stroke: none;
   width: 22px;
   height: 22px;
+  fill: currentColor;
+  stroke: none;
 }
 
 .round-btn-lg {
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   background: var(--ink);
   color: #fff;
 }
@@ -501,34 +592,38 @@ body.has-video #viewVideo {
   transition-duration: 0.08s;
 }
 
-.chip-select {
-  justify-self: end;
-  width: auto;
-  height: 36px;
-  padding: 0 30px 0 12px;
-  font-size: 14px;
-}
-
-/* Curseur de position */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
   width: 100%;
   height: 28px;
-  background: transparent;
   margin: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
+/* Rail : zone analysée plus foncée. Les traits (temps de passage) passent sous le curseur, seuls leurs bouts dépassent. */
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
-  background: var(--line);
+  background: linear-gradient(
+    to right,
+    var(--line) calc(12px + (100% - 24px) * var(--zs, 0)),
+    var(--ink-3) 0 calc(12px + (100% - 24px) * var(--ze, 1)),
+    var(--line) 0
+  );
 }
 
 input[type="range"]::-moz-range-track {
   height: 6px;
   border-radius: 3px;
-  background: var(--line);
+  background: linear-gradient(
+    to right,
+    var(--line) calc(10px + (100% - 20px) * var(--zs, 0)),
+    var(--ink-3) 0 calc(10px + (100% - 20px) * var(--ze, 1)),
+    var(--line) 0
+  );
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -536,27 +631,441 @@ input[type="range"]::-webkit-slider-thumb {
   width: 24px;
   height: 24px;
   margin-top: -9px;
+  border: 2.5px solid var(--ink);
   border-radius: 50%;
   background: #fff;
-  border: 2px solid var(--ink);
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
+  border: 2.5px solid var(--ink);
   border-radius: 50%;
   background: #fff;
-  border: 2px solid var(--ink);
 }
 
-.player-options {
+.scrub-wrap #scrub {
+  position: relative;
+  z-index: 1;
+}
+
+.scrub-marks {
+  position: absolute;
+  inset: 0 12px;
+  pointer-events: none;
+}
+
+.scrub-marks i {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  margin: -10px 0 0 -1.5px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+/* Molette : une règle qui glisse sous un repère, un trait par image. Au doigt seulement (voir plus bas). */
+.wheel {
+  position: relative;
+  grid-area: wheel;
+  display: none;
+  height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.wheel.held {
+  cursor: grabbing;
+}
+
+.wheel::before,
+.wheel::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+}
+
+.wheel::before {
+  width: 30px;
+  height: 25px;
+  margin-left: -15px;
+  background: var(--lit);
+}
+
+.wheel::after {
+  width: 3px;
+  height: 25px;
+  margin-left: -1.5px;
+  background: var(--ink);
+}
+
+.wheel canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Raccourcis du clavier, écrits là où ils servent. */
+.keys {
+  grid-area: keys;
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 3px;
+  padding: 1px 6px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  font: 700 12px/1.4 var(--font);
+  color: var(--ink);
+  text-align: center;
+}
+
+.keys kbd:not(:first-child, kbd + kbd) {
+  margin-left: 12px;
+}
+
+/* ---------- Fiche du pas affiché ---------- */
+
+.step-board {
+  /* Sa largeur vient de la vidéo, jamais de ses cases. */
+  contain: inline-size;
+  margin-top: 8px;
+  padding: 7px 12px 9px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-ctl);
+}
+
+.step-board-title {
+  font: 700 13px/1.25 var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-board-title.foot {
+  display: flex;
+}
+
+.step-board-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 5px 0 0;
+}
+
+.step-cell {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.step-cell dt {
+  font: 700 12px/1.15 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.step-cell dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.step-value {
+  font: 800 24px/1 var(--font-display);
+}
+
+.step-unit {
+  margin-left: 3px;
+  font: 700 13px/1 var(--font-display);
+  color: var(--ink-2);
+}
+
+/* ---------- Vignettes : coureurs trouvés, personne suivie ---------- */
+
+.thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 88px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-small);
+  overflow: hidden;
+  background: var(--stage);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform 0.18s var(--ease-out);
+}
+
+.thumb canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.thumb:active {
+  transform: scale(0.96);
+}
+
+.thumb-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 6px 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(transparent, var(--glass));
+}
+
+.thumb.doubt {
+  box-shadow: 0 0 0 3px var(--warn);
+}
+
+.thumb.doubt .thumb-time {
+  background: linear-gradient(transparent, rgba(143, 91, 0, 0.92));
+  font-size: 12px;
+}
+
+.thumb[aria-pressed="true"] canvas {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.thumb[aria-pressed="true"] .thumb-time {
+  top: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  font-size: 14px;
+}
+
+/* Bande de la personne suivie, à faire défiler. */
+.thumb-strip {
+  display: flex;
+  gap: 8px;
+  margin: 12px -4px 0;
+  padding: 4px 4px 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Coureurs trouvés sur l'image : leurs vignettes grandissent tant qu'ils tiennent sur une ligne (--n : leur nombre). */
+.people-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, clamp(50px, calc((100% - (var(--n, 1) - 1) * 6px) / var(--n, 1)), 96px));
+  gap: 6px;
+}
+
+.thumb.person {
+  width: auto;
+}
+
+.people-help {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Même pastille que sur la vidéo : fluo, chiffre et bord noirs. */
+.thumb-num {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--lit);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---------- Sous la vidéo : ce qu'on affiche, ce qu'on en fait ---------- */
+
+.stage-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+.player-options,
+.player-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 4px 4px;
 }
 
+.player-actions {
+  flex: 1 0 auto;
+}
+
+.player-actions .link-btn {
+  margin-left: auto;
+}
+
+/* ---------- Commandes ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1.5px solid transparent;
+  border-radius: var(--r-ctl);
+  font: 700 16px var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.4s var(--spring), background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 0.08s;
+}
+
+.btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Noir plein : l'action à faire. Une seule par écran. */
+.btn-primary {
+  min-height: 54px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 18px;
+}
+
+.btn-primary:disabled {
+  background: var(--soft);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+/* Pendant qu'on pointe sur la vidéo, le bouton devient la consigne. */
+.btn-primary.cue {
+  border: 2px solid var(--ink);
+  background: var(--lit);
+  color: var(--ink);
+  cursor: default;
+}
+
+.btn-secondary {
+  border-color: var(--ink);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+/* Geste en cours : allumé. « Annuler » reste discret ; « Terminé », qui finit le geste, est à toucher. */
+.btn-secondary[aria-pressed="true"],
+.pill-btn[aria-pressed="true"] {
+  background: var(--lit);
+}
+
+:is(#btnPick, #btnCalib)[aria-pressed="true"] {
+  background: var(--ground);
+}
+
+#btnWall[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.btn-secondary:disabled {
+  border-color: var(--line-strong);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.btn-quiet {
+  min-height: 44px;
+  background: none;
+  color: var(--ink-2);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-row .btn {
+  flex: 1;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-small);
+  background: var(--ground);
+  color: var(--ink);
+  font: 700 14px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.pill-btn svg {
+  width: 18px;
+  height: 18px;
+  margin-left: -3px;
+}
+
+.link-btn {
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  font: 700 14px var(--font);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Option d'affichage : un voyant, allumé quand elle est active. */
 .chip {
   position: relative;
   cursor: pointer;
@@ -571,133 +1080,82 @@ input[type="range"]::-moz-range-thumb {
 .chip span {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   height: 36px;
-  padding: 0 14px;
-  border-radius: var(--r-ctl);
+  padding: 0 12px 0 10px;
   border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-small);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 700;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.chip span::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 50%;
+  transition: background 0.15s;
 }
 
 .chip input:checked + span {
-  background: var(--action-wash);
-  border-color: transparent;
-  color: var(--action-ink);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
-.chip input:focus-visible + span {
-  outline: 3px solid rgba(217, 58, 30, 0.45);
+.chip input:checked + span::before {
+  border-color: var(--ink);
+  background: var(--lit);
+}
+
+.chip input:focus-visible + span,
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
-.pill-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--r-ctl);
-  border: 1.5px solid var(--action);
-  background: var(--card);
-  color: var(--action-ink);
-  font: 700 14px var(--font);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.pill-btn[aria-pressed="true"] {
-  background: var(--action);
-  color: #fff;
-}
-
-.pill-btn:focus-visible {
-  outline: 3px solid rgba(217, 58, 30, 0.45);
-  outline-offset: 2px;
-}
-
-.link-btn {
-  border: 0;
-  background: none;
-  padding: 8px 4px;
-  font: 700 14px var(--font);
-  color: var(--action-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-/* Actions (exporter, corriger, changer de vidéo) : sous les options d'affichage, séparées par un filet. */
-.player-actions {
+.segmented {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.player-actions .link-btn {
-  margin-left: auto;
-}
-
-/* ---------- Étapes ---------- */
-
-.step-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin-bottom: 14px;
+  padding: 4px;
+  border-radius: var(--r-ctl);
+  background: var(--soft);
 }
 
-.step-head h2 {
-  font-size: 19px;
+.segmented label {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
 }
 
-.step-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
-  transition: background 0.3s;
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.step-num,
-.step-mark .tick {
-  grid-area: 1 / 1;
-}
-
-.step-num {
+.segmented span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 7px;
   font-size: 15px;
   font-weight: 700;
-  line-height: 1;
-  transition: opacity 0.2s;
+  color: var(--ink-2);
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
 }
 
-.step-mark .tick {
-  width: 18px;
-  height: 18px;
-  stroke-width: 2.8;
-  opacity: 0;
-  transform: scale(0.6);
-  transition: opacity 0.25s, transform 0.4s var(--spring);
-}
-
-.step.done .step-mark {
-  background: var(--good);
-}
-
-.step.done .step-num {
-  opacity: 0;
-}
-
-.step.done .step-mark .tick {
-  opacity: 1;
-  transform: none;
+.segmented label input:checked + span {
+  background: var(--lit);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
 }
 
 .field-row {
@@ -715,12 +1173,13 @@ input[type="range"]::-moz-range-thumb {
   margin-bottom: 12px;
 }
 
-.field > span {
+.field > span,
+.field-label {
   display: block;
+  margin-bottom: 6px;
   font-size: 14px;
   font-weight: 700;
   color: var(--ink-2);
-  margin-bottom: 6px;
 }
 
 input[type="number"],
@@ -728,35 +1187,40 @@ select {
   width: 100%;
   height: 48px;
   padding: 0 14px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: var(--r-inner);
-  background-color: var(--field);
+  border: 1.5px solid var(--ink-3);
+  border-radius: var(--r-ctl);
+  background-color: var(--ground);
   color: var(--ink);
   font: 700 16px var(--font);
   font-variant-numeric: tabular-nums;
-  transition: border-color 0.15s, background-color 0.15s;
+  transition: border-color 0.15s;
 }
 
 select {
   -webkit-appearance: none;
   appearance: none;
-  padding-right: 36px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535c56' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b0c0e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 10px center;
+  background-position: right 9px center;
   background-size: 20px;
+  cursor: pointer;
 }
 
-input[type="number"]:hover,
-select:hover {
-  border-color: var(--ink-3);
+.chip-select {
+  width: auto;
+  height: 40px;
+  padding: 0 30px 0 12px;
+  border-radius: var(--r-small);
+  background-position: right 6px center;
+  font-size: 14px;
 }
 
 input[type="number"]:focus,
 select:focus {
-  border-color: var(--action);
-  background-color: #fff;
-  outline: none;
+  border-color: var(--ink);
+  outline: 1.5px solid var(--ink);
+  outline-offset: 0;
 }
 
 input:disabled,
@@ -765,16 +1229,16 @@ select:disabled {
 }
 
 .hint {
+  max-width: 62ch;
+  margin-bottom: 12px;
   color: var(--ink-2);
   font-size: 15px;
-  margin-bottom: 12px;
-  max-width: 62ch;
 }
 
 .status {
+  margin-top: 12px;
   font-size: 15px;
   font-weight: 600;
-  margin-top: 12px;
 }
 
 .status.ok {
@@ -788,186 +1252,234 @@ select:disabled {
   width: 20px;
   height: 20px;
   margin-top: 1px;
-  background: var(--good);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  background: var(--ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-.more {
+details.more {
+  margin: 6px 0;
   font-size: 15px;
   color: var(--ink-2);
 }
 
-.more summary {
+details.more summary {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
-  cursor: pointer;
+  min-height: 44px;
   color: var(--ink);
   font-weight: 700;
   list-style: none;
+  cursor: pointer;
 }
 
-.more summary::-webkit-details-marker {
-  display: none;
-}
-
-.more summary svg {
+details.more summary svg {
   width: 18px;
   height: 18px;
-  color: var(--ink-2);
   stroke-width: 2.4;
   transition: transform 0.3s var(--ease-out);
 }
 
-.more[open] summary svg {
+details.more[open] summary svg {
   transform: rotate(90deg);
 }
 
-.more p {
+details.more p {
   margin-top: 6px;
 }
 
+summary::-webkit-details-marker {
+  display: none;
+}
+
 .subhead {
+  margin: 14px 0 6px;
   font-size: 16px;
-  margin: 8px 0 6px;
 }
 
-/* ---------- Boutons ---------- */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 20px;
-  border: 1.5px solid transparent;
+.error {
+  padding: 11px 14px;
   border-radius: var(--r-ctl);
-  font: 700 16px var(--font);
+  background: var(--critical-wash);
+  color: var(--critical-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.error::before {
+  content: "Erreur : ";
+  font-weight: 700;
+}
+
+/* ---------- Étapes : une ligne chacune, celle à faire est dépliée ---------- */
+
+.steps {
+  border-top: 1px solid var(--line-strong);
+}
+
+.step {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* « La suite » a amené ici : l'étape s'allume un instant. */
+.step.pointed {
+  animation: pointed 1.4s var(--ease-out);
+}
+
+@keyframes pointed {
+  0%,
+  35% {
+    background: var(--lit-wash);
+  }
+}
+
+.step > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 12px 2px;
+  list-style: none;
   cursor: pointer;
-  white-space: nowrap;
-  text-decoration: none;
-  transition: transform 0.4s var(--spring), background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.2s;
 }
 
-.btn:active:not(:disabled) {
-  transform: scale(0.97);
-  transition-duration: 0.08s;
-}
-
-.btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-.btn-primary {
-  min-height: 56px;
-  background: var(--action);
-  color: #fff;
+.step-head h2 {
+  flex: none;
   font-size: 18px;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: var(--action-press);
-}
-
-.btn-primary:disabled {
-  background: #dfe2dc;
-  color: #6b736d;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: var(--card);
-  color: var(--ink);
-  border-color: var(--line-strong);
-}
-
-.btn-secondary:hover:not(:disabled) {
-  border-color: var(--ink-3);
-}
-
-.btn-secondary[aria-pressed="true"] {
-  background: var(--action-wash);
-  border-color: var(--action);
-  color: var(--action-ink);
-}
-
-.btn-secondary:disabled {
-  color: var(--ink-3);
-  cursor: not-allowed;
-}
-
-.btn-quiet {
-  background: none;
+.step-sum {
+  flex: 1;
+  min-width: 0;
   color: var(--ink-2);
-  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.btn-quiet:hover {
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  transition: background 0.3s;
+}
+
+.step-num,
+.step-mark .tick {
+  grid-area: 1 / 1;
+}
+
+.step-num {
+  font: 800 17px/1 var(--font-display);
+  transition: opacity 0.2s;
+}
+
+.step-mark .tick {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.25s, transform 0.4s var(--spring);
+}
+
+.step.done .step-mark {
+  background: var(--lit);
   color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
-.btn-block {
-  width: 100%;
+.step.done .step-num {
+  opacity: 0;
 }
 
-.btn-row {
+.step.done .step-mark .tick {
+  opacity: 1;
+  transform: none;
+}
+
+.step-body {
+  padding: 2px 2px 20px;
+}
+
+.fold-chevron {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+  transition: transform 0.2s var(--ease-out);
+}
+
+details[open] > summary .fold-chevron {
+  transform: rotate(90deg);
+}
+
+.wall-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+/* Course et couloir */
+.race-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.race-row .segmented {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.race-row .segmented span {
+  padding: 0 4px;
+}
+
+.race-row #lane {
+  flex: none;
+  width: 116px;
+  padding: 0 28px 0 10px;
+  font-size: 15px;
+}
+
+/* Repères de la course, à marquer d'un toucher. */
+.pass-presets {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
-.btn-row .btn {
-  flex: 1;
+.pass-where {
+  font-weight: 500;
 }
 
-/* ---------- Distances ---------- */
-
-.segmented {
-  display: flex;
-  padding: 4px;
-  margin-bottom: 14px;
-  border-radius: var(--r-ctl);
-  background: var(--ground);
+/* Le repère à marquer maintenant porte le noir du bouton guidé. (Sur la page, dès qu'il est bien à l'écran : le
+   bouton guidé s'efface alors, voir plus bas.) */
+body[data-next="dist"] .mark-panel button.next,
+body[data-next="dist"].marks-seen button.next {
+  background: var(--ink);
+  color: #fff;
 }
 
-.segmented label {
-  flex: 1;
-  cursor: pointer;
+/* (Sans course choisie, la distance du repère suivant se tape.) */
+body[data-next="dist"] input.next {
+  border: 2px solid var(--ink);
+  background: var(--lit-wash);
 }
 
-.segmented input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.segmented span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  padding: 0 10px;
-  border-radius: var(--r-ctl);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink-2);
-  text-align: center;
-  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
-}
-
-.segmented input:checked + span {
-  background: var(--card);
-  color: var(--action-ink);
-  box-shadow: 0 1px 3px rgba(20, 23, 26, 0.12);
-}
-
-.segmented input:focus-visible + span {
-  outline: 3px solid rgba(217, 58, 30, 0.45);
+.pass-other {
+  display: none;
 }
 
 .passage-add {
@@ -981,49 +1493,74 @@ select:disabled {
   margin-bottom: 0;
 }
 
+/* Passages marqués : toucher la ligne y ramène la vidéo. */
 .passages {
-  list-style: none;
   margin: 12px 0 0;
   padding: 0;
-  display: grid;
-  gap: 6px;
+  list-style: none;
+}
+
+.passages:empty {
+  display: none;
 }
 
 .passages li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.pass-go {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
   gap: 8px;
+  min-width: 0;
   min-height: 48px;
-  padding: 4px 6px 4px 14px;
-  border-radius: var(--r-inner);
-  background: var(--ground);
-  font-size: 16px;
-  font-weight: 700;
+  padding: 12px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 16px/1.4 var(--font);
+  text-align: left;
   cursor: pointer;
+}
+
+.pass-go .pass-name,
+.pass-go .pass-time {
+  font-weight: 700;
+}
+
+.pass-go .pass-where {
+  color: var(--ink-2);
+}
+
+.pass-go .pass-time {
+  margin-left: auto;
 }
 
 .passages .remove {
+  min-height: 48px;
+  padding: 0 4px 0 14px;
   border: 0;
   background: none;
-  color: var(--ink-2);
+  color: var(--ink);
   font: 700 14px var(--font);
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--r-ctl);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.passages .remove:hover {
-  background: var(--card);
-  color: var(--ink);
+.passages .remove svg {
+  display: none;
 }
 
 .calib-figure {
   margin: 0 0 12px;
   padding: 10px;
-  border-radius: var(--r-inner);
-  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
 }
 
 .calib-figure svg {
@@ -1047,40 +1584,24 @@ select:disabled {
 }
 
 .calib-figure .pt circle {
-  fill: #ffd34d;
+  fill: var(--lit);
   stroke: var(--ink);
   stroke-width: 1.5;
 }
 
-.calib-figure .pt text {
-  font: 700 11px var(--font);
+.calib-figure .pt text,
+.calib-figure .cap {
+  font: 700 12px var(--font);
   text-anchor: middle;
   fill: var(--ink);
   stroke: none;
 }
 
 .calib-figure .cap {
-  font: 700 12px var(--font);
-  text-anchor: middle;
   fill: var(--ink-2);
-  stroke: none;
 }
 
-/* ---------- Analyse : barre au pouce ---------- */
-
-.error {
-  font-size: 15px;
-  margin: 0 0 12px;
-  padding: 12px 14px;
-  border-radius: var(--r-inner);
-  background: var(--critical-wash);
-  color: #7a1d1d;
-}
-
-.error::before {
-  content: "Erreur : ";
-  font-weight: 700;
-}
+/* ---------- La prochaine étape, toujours à portée ---------- */
 
 .run-bar {
   position: fixed;
@@ -1088,24 +1609,29 @@ select:disabled {
   right: 0;
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   z-index: 30;
-  padding: 22px 12px 10px;
-  background: linear-gradient(to bottom, rgba(243, 245, 240, 0), var(--ground) 22px);
+  padding: 22px var(--gutter) 10px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--ground) 20px);
 }
 
-.btn-run {
-  box-shadow: var(--shadow-lift);
+.run-bar .error {
+  margin-bottom: 8px;
 }
 
-.btn-run:disabled {
-  box-shadow: var(--shadow);
+.btn-run-now {
+  display: block;
+  min-height: 36px;
+  margin: 2px auto 0;
+}
+
+body:not(.has-video) .run-bar {
+  display: none;
 }
 
 .progress {
-  padding: 14px 18px 16px;
-  border-radius: 22px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-lift);
+  padding: 12px 14px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r-bib);
+  background: var(--ground);
 }
 
 .progress-text {
@@ -1113,52 +1639,58 @@ select:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 8px;
   font-size: 15px;
   font-weight: 700;
-  margin-bottom: 8px;
-}
-
-.progress .link-btn {
-  padding: 4px 0;
+  line-height: 1.35;
 }
 
 .progress-track {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--ground);
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .progress-track span {
   display: block;
-  height: 100%;
   width: 0;
-  background: var(--action);
-  border-radius: 4px;
+  height: 100%;
+  background: var(--lit);
   transition: width 0.25s linear;
 }
 
-/* Place réservée sous les étapes pour la barre au pouce, qui n'apparaît qu'avec une vidéo */
-body.has-video #viewVideo .steps {
-  padding-bottom: 84px;
+.progress-hint {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.35;
 }
 
-body:not(.has-video) .run-bar {
-  display: none;
+/* Alerte « vidéo ralentie » : la seule remarque qui demande une action, avec son bouton. */
+.slow-hint {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: var(--r-ctl);
+  background: var(--warn-wash);
+  font-size: 15px;
 }
 
-/* ---------- Résultats ---------- */
+/* ---------- Résultats : le dossard ---------- */
 
 .empty {
   display: grid;
   justify-items: center;
   gap: 10px;
-  text-align: center;
   max-width: 440px;
   margin: 28px auto 0;
   padding: 32px 20px 20px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--r-card);
+  border: 1.5px dashed var(--ink-3);
+  border-radius: var(--r-bib);
+  text-align: center;
 }
 
 .empty h1 {
@@ -1166,29 +1698,65 @@ body:not(.has-video) .run-bar {
 }
 
 .empty p {
-  color: var(--ink-2);
   margin-bottom: 8px;
-}
-
-.results {
-  display: grid;
-  gap: 12px;
-  padding-top: 8px;
-}
-
-.summary h1 {
-  font-size: 26px;
-}
-
-.meta {
   color: var(--ink-2);
-  font-size: 15px;
-  margin-top: 4px;
 }
 
-.measures {
-  margin: 16px 0 18px;
-  border-top: 1px solid var(--line);
+/* Feuille blanche bordée de noir, bandeau fluo, quatre trous d'épingle. */
+.board {
+  padding: 0 18px 14px;
+  border: var(--edge);
+  border-radius: var(--r-bib);
+  background:
+    radial-gradient(circle at 13px calc(100% - 13px), var(--ground) 0 3.5px, var(--ink) 3.6px 5px, transparent 5.4px),
+    radial-gradient(circle at calc(100% - 13px) calc(100% - 13px), var(--ground) 0 3.5px, var(--ink) 3.6px 5px, transparent 5.4px),
+    var(--ground);
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -18px 8px;
+  padding: 10px 32px 9px;
+  border-bottom: var(--edge);
+  border-radius: 9px 9px 0 0;
+  background:
+    radial-gradient(circle at 15px 50%, var(--ground) 0 3.5px, var(--ink) 3.6px 5px, transparent 5.4px),
+    radial-gradient(circle at calc(100% - 15px) 50%, var(--ground) 0 3.5px, var(--ink) 3.6px 5px, transparent 5.4px),
+    var(--lit);
+}
+
+.board h1 {
+  /* (Deux lignes au plus : un nom de fichier peut être long.) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  font: 700 15px/1.25 var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-wrap: wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.board-lamps {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 700 12px/1.3 var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.board .meta {
+  padding: 10px 10px 0;
+  border-top: 1px solid var(--line-strong);
+  color: var(--ink-2);
+  font-size: 13px;
 }
 
 .measure {
@@ -1196,36 +1764,130 @@ body:not(.has-video) .run-bar {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
+  padding: 10px 2px;
   border-bottom: 1px solid var(--line);
+  animation: measure-in 0.6s var(--ease-out) both;
+}
+
+.measure:nth-child(2) { animation-delay: 50ms; }
+.measure:nth-child(3) { animation-delay: 100ms; }
+.measure:nth-child(4) { animation-delay: 150ms; }
+
+@keyframes measure-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Libellé et voyants de confiance sur une ligne, d'où vient le chiffre dessous. */
+.measure > div:first-child {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
 }
 
 .measure-label {
+  grid-area: 1 / 1;
   font-size: 16px;
   font-weight: 700;
+}
+
+.measure .conf {
+  grid-area: 1 / 2;
 }
 
 .measure-sub {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
+  grid-area: 2 / 1 / 3 / 3;
   color: var(--ink-2);
+  font-size: 14px;
 }
 
 .measure-value {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+  font: 800 28px/1 var(--font-display);
   text-align: right;
+  white-space: nowrap;
 }
 
 .measure-unit {
-  font-size: 16px;
-  font-weight: 700;
+  margin-left: 4px;
+  font: 700 16px/1 var(--font-display);
   color: var(--ink-2);
-  margin-left: 3px;
-  letter-spacing: 0;
+}
+
+.board .measure {
+  align-items: baseline;
+  padding: 11px 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.board .measure-label {
+  font: 700 16px/1.25 var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.board .measure-sub {
+  font-size: 13px;
+}
+
+.board .measure-value {
+  font-size: 38px;
+}
+
+.board .measure-unit {
+  font-size: 19px;
+}
+
+/* Le chiffre principal, en très grand ; ce qu'il mesure dessous. */
+.board .measure.headline {
+  display: grid;
+  gap: 16px;
+  padding: 10px 0 14px;
+  border-top: 0;
+}
+
+.board .measure.headline .measure-value {
+  order: -1;
+  font-size: clamp(84px, 27vw, 124px);
+  line-height: 0.86;
+  text-align: left;
+}
+
+.board .measure.headline .measure-unit {
+  margin-left: 8px;
+  font-size: 30px;
+}
+
+.board .measure.headline > div:first-child {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+}
+
+.board .measure.headline .measure-sub {
+  grid-area: 1 / 2;
+}
+
+/* (Les voyants du bandeau donnent déjà la confiance d'ensemble.) */
+.board .measure.headline .conf {
+  display: none;
+}
+
+/* Un chiffre que la dernière correction a changé reste surligné jusqu'au prochain calcul. */
+.measure.changed .measure-value {
+  border-radius: 1px;
+  background: var(--lit);
+  box-shadow: 0 0 0 5px var(--lit);
+  animation: lit-in 0.5s var(--ease-out);
+}
+
+@keyframes lit-in {
+  from {
+    opacity: 0.2;
+  }
 }
 
 /* Note de confiance : 5 points. */
@@ -1236,42 +1898,199 @@ body:not(.has-video) .run-bar {
 }
 
 .conf i {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
-  background: var(--line-strong);
 }
 
 .conf i.on {
   background: var(--ink);
 }
 
-.measure .conf {
-  display: flex;
-  margin-top: 6px;
+.summary-actions {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 4px;
 }
 
-.conf-card .hint {
+/* ---------- Frise des appuis : la course sur une règle de temps ---------- */
+
+.rail {
+  margin: 16px 2px 8px;
+}
+
+.rail-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rail-key {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.rail-track {
+  position: relative;
+  height: 26px;
+  margin-top: 4px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.rail-track.clickable {
+  cursor: pointer;
+}
+
+/* La frise se touche plus large qu'elle n'est dessinée. */
+.rail-track.clickable::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0 -14px;
+}
+
+.rail-track i {
+  position: absolute;
+  bottom: 0;
+  width: var(--tick, 3px);
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 2px 2px 0 0;
+  background: var(--viz-context);
+}
+
+.rail-track i.G {
+  background: var(--series-1);
+}
+
+.rail-track i.D {
+  background: var(--series-2);
+}
+
+/* Passage où l'athlète n'est pas vu : hachures (aucun appui mesuré ici). */
+.rail-gap {
+  position: absolute;
+  bottom: 0;
+  height: 18px;
+  background: repeating-linear-gradient(135deg, var(--ink-3) 0 1.5px, transparent 1.5px 6px);
+}
+
+/* ---------- Remarques et parties repliées ---------- */
+
+.notes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+/* (Sous les mesures secondaires, déjà closes par un filet.) */
+.notes li:first-child {
+  border-top: 0;
+}
+
+.notes li span:last-child {
+  padding-top: 1px;
+}
+
+.note-tile {
+  flex: none;
+  color: var(--warn);
+}
+
+.note-tile svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.fold {
+  border-top: 1px solid var(--line-strong);
+}
+
+.results-main .fold:last-child,
+.fold.history {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.fold.history {
+  margin-top: 22px;
+}
+
+.fold > summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 2px;
+  list-style: none;
+  cursor: pointer;
 }
 
-.conf-list {
-  list-style: none;
+.fold-head {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.fold-title {
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.fold-sum {
+  color: var(--ink-2);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fold-sum:empty {
+  display: none;
+}
+
+.fold-body {
+  padding: 0 2px 22px;
+}
+
+.results-export {
+  padding: 18px 2px 0;
+}
+
+/* Listes : confiance, mesures complémentaires, séances. */
+.conf-list,
+.extra-list,
+.history-list {
   margin: 12px 0 0;
   padding: 0;
+  list-style: none;
   border-top: 1px solid var(--line);
 }
 
-.conf-list li {
+.conf-list li,
+.extra-list li,
+.history-list li {
   padding: 11px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.conf-list li:last-child {
-  border-bottom: 0;
+.conf-list li:last-child,
+.history-list li:last-child {
   padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .conf-row {
@@ -1287,362 +2106,44 @@ body:not(.has-video) .run-bar {
 }
 
 .conf-none {
+  padding: 3px 10px;
+  border-radius: var(--r-small);
+  background: var(--soft);
+  color: var(--ink-2);
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink-2);
-  padding: 3px 10px;
-  border-radius: var(--r-ctl);
-  background: var(--field);
 }
 
 .conf-why {
-  margin: 3px 0 0;
-  font-size: 14px;
-  font-weight: 600;
+  margin-top: 3px;
   color: var(--ink-2);
-}
-
-/* Mesures complémentaires de technique et planche d'images clés. */
-.extra-list {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-
-.extra-list li {
-  padding: 11px 0;
-  border-bottom: 1px solid var(--line);
+  font-size: 14px;
 }
 
 .extra-value {
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font: 800 22px/1.1 var(--font-display);
   white-space: nowrap;
 }
 
-.extra-list .sides {
+.sides {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  margin: 4px 0 0;
+  color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
-  color: var(--ink-2);
 }
 
-#kinoBlock .btn {
-  margin-top: 8px;
-}
-
-.kino {
-  display: flex;
-  gap: 6px;
-  margin-top: 10px;
-  padding-bottom: 6px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  font-size: 14px;
-  color: var(--ink-2);
-}
-
-.kino figure {
-  flex: 0 0 auto;
-  width: 120px;
-  margin: 0;
-}
-
-.kino canvas {
-  display: block;
-  width: 120px;
-  height: auto;
-  border-radius: 10px;
-  background: var(--stage);
-}
-
-.kino figcaption {
+.extra-list .sides {
   margin-top: 4px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  text-align: center;
-}
-
-/* Historique des séances. */
-.history-card {
-  margin-top: 12px;
-}
-
-.history-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-
-.history-list li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.history-list li:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.history-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.history-name {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.history-date {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.history-list li.current .history-date {
-  color: var(--action-ink);
-}
-
-.history-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 8px 0 0;
-}
-
-.history-values dt {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.history-values dd {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.history-diff {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-2);
-}
-
-/* Vérification du suivi : bande de vignettes à faire défiler. */
-.thumb-strip {
-  display: flex;
-  gap: 8px;
-  margin: 12px -4px 0;
-  padding: 4px 4px 10px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-}
-
-.thumb {
-  position: relative;
-  flex: 0 0 auto;
-  width: 88px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-inner);
-  overflow: hidden;
-  background: var(--stage);
-  cursor: pointer;
-  scroll-snap-align: start;
-  transition: transform 0.18s var(--ease-out);
-}
-
-.thumb canvas {
-  display: block;
-  width: 88px;
-  height: auto;
-}
-
-.thumb-time {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 12px 6px 5px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  text-align: center;
-  background: linear-gradient(transparent, rgba(20, 23, 26, 0.78));
-}
-
-.thumb.doubt {
-  box-shadow: 0 0 0 3px var(--warn);
-}
-
-.thumb.doubt .thumb-time {
-  background: linear-gradient(transparent, rgba(143, 91, 0, 0.92));
-  font-size: 12px;
-}
-
-.thumb:active {
-  transform: scale(0.96);
-}
-
-.thumb:focus-visible {
-  outline: 3px solid var(--action);
-  outline-offset: 2px;
-}
-
-.thumb[aria-pressed="true"] canvas {
-  opacity: 0.35;
-  filter: grayscale(1);
-}
-
-.thumb[aria-pressed="true"] .thumb-time {
-  top: 0;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  background: none;
-  color: #fff;
-  font-size: 14px;
-}
-
-.measure.headline {
-  padding: 16px 0 14px;
-}
-
-.measure {
-  animation: measure-in 0.6s var(--ease-out) both;
-}
-
-.measure:nth-child(2) { animation-delay: 50ms; }
-.measure:nth-child(3) { animation-delay: 100ms; }
-.measure:nth-child(4) { animation-delay: 150ms; }
-.measure:nth-child(5) { animation-delay: 200ms; }
-.measure:nth-child(6) { animation-delay: 250ms; }
-.measure:nth-child(7) { animation-delay: 300ms; }
-
-@keyframes measure-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.measure.headline .measure-value {
-  font-size: 46px;
-  line-height: 1;
-}
-
-.summary-actions {
-  display: grid;
-  gap: 8px;
-}
-
-.notes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.notes li {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 10px 14px 12px 10px;
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.note-tile {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--card);
-  color: var(--warn);
-}
-
-.note-tile svg {
-  width: 18px;
-  height: 18px;
-}
-
-.notes li span:last-child {
-  padding-top: 4px;
-}
-
-.charts {
-  display: grid;
-  gap: 12px;
-}
-
-.chart-card figcaption h3 {
-  font-size: 16px;
-}
-
-.chart-card figcaption p {
-  color: var(--ink-2);
-  font-size: 15px;
-  margin: 4px 0 12px;
-  max-width: 62ch;
-}
-
-.chart-box {
-  position: relative;
-  height: 220px;
-}
-
-.chart-box.tall {
-  height: 260px;
-}
-
-.table-card .hint {
-  margin: 4px 0 12px;
-}
-
-.splits-card h2 {
-  margin-bottom: 10px;
 }
 
 /* ---------- Technique ---------- */
 
-.tech-card h2 {
-  font-size: 19px;
-}
-
-.tech-card > .hint {
-  margin: 4px 0 14px;
-}
-
-.tech-card .segmented span {
-  font-size: 14px;
-  padding: 0 6px;
-}
-
 .tech-list {
-  list-style: none;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 
 .tech-item {
@@ -1655,7 +2156,6 @@ body:not(.has-video) .run-bar {
 
 .tech-item h3 {
   font-size: 16px;
-  font-weight: 700;
 }
 
 .tech-value {
@@ -1667,26 +2167,14 @@ body:not(.has-video) .run-bar {
 }
 
 .tech-value strong {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
-.tech-value .sides {
-  display: inline-flex;
-  gap: 12px;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font: 800 28px/1.1 var(--font-display);
 }
 
 .tech-item p {
   grid-column: 1 / -1;
+  max-width: 62ch;
   color: var(--ink-2);
   font-size: 14px;
-  max-width: 62ch;
 }
 
 .tech-item .tech-ref {
@@ -1702,7 +2190,7 @@ body:not(.has-video) .run-bar {
   gap: 5px;
   height: 28px;
   padding: 0 10px 0 8px;
-  border-radius: var(--r-ctl);
+  border-radius: 6px;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -1732,22 +2220,87 @@ body:not(.has-video) .run-bar {
 .tech-note {
   margin-top: 6px;
   padding: 10px 14px;
-  border-radius: 14px;
-  background: var(--field);
+  border-radius: var(--r-small);
+  background: var(--soft);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
 }
 
-.tech-card .link-btn {
+.fold-body > .link-btn {
   margin-top: 8px;
   padding-left: 0;
 }
 
-.table-scroll {
+/* Planche d'une foulée en images clés. */
+.kino {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding-bottom: 6px;
   overflow-x: auto;
-  margin: 0 -20px;
-  padding: 0 20px;
+  -webkit-overflow-scrolling: touch;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.kino figure {
+  flex: 0 0 auto;
+  width: 120px;
+  margin: 0;
+}
+
+.kino canvas {
+  display: block;
+  width: 120px;
+  height: auto;
+  border-radius: var(--r-small);
+  background: var(--stage);
+}
+
+.kino figcaption {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- Graphiques et tableaux ---------- */
+
+.charts {
+  display: grid;
+  gap: 22px;
+}
+
+.chart-card {
+  margin: 0;
+}
+
+.chart-card h3 {
+  font-size: 16px;
+}
+
+.chart-card figcaption p {
+  max-width: 62ch;
+  margin: 4px 0 12px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.chart-box {
+  position: relative;
+  height: 220px;
+}
+
+.chart-box.tall {
+  height: 260px;
+}
+
+.table-scroll {
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+  overflow-x: auto;
   scrollbar-width: thin;
 }
 
@@ -1755,32 +2308,32 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
-  font-variant-numeric: tabular-nums;
 }
 
 th {
-  text-align: right;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-2);
   padding: 8px 10px;
-  border-bottom: 1.5px solid var(--line-strong);
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink-2);
+  font: 700 13px/1.3 var(--font-display);
+  letter-spacing: 0.1em;
+  text-align: right;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
 td {
-  text-align: right;
   padding: 11px 10px;
   border-bottom: 1px solid var(--line);
-  white-space: nowrap;
   font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
 }
 
 #table th:first-child,
 #table td:first-child {
   position: sticky;
   left: 0;
-  background: var(--card);
+  background: var(--ground);
   text-align: left;
 }
 
@@ -1797,9 +2350,8 @@ td {
   cursor: pointer;
 }
 
-#table tbody tr:hover td,
 #table tbody tr:focus-visible td {
-  background: var(--field);
+  background: var(--lit-wash);
 }
 
 #table tbody tr.flagged td {
@@ -1807,13 +2359,14 @@ td {
 }
 
 #table tbody tr.hidden-row td {
-  background: var(--field);
+  background: var(--soft);
   color: var(--ink-2);
   font-weight: 700;
-  white-space: normal;
   text-align: left;
+  white-space: normal;
 }
 
+/* Pastille d'un pied. */
 .foot {
   display: inline-flex;
   align-items: center;
@@ -1822,8 +2375,9 @@ td {
 
 .foot::before {
   content: "";
-  width: 10px;
-  height: 10px;
+  flex: none;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--viz-context);
 }
@@ -1852,12 +2406,62 @@ td {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19L12 4Z'/%3E%3Cpath d='M12 10v4M12 17v.01'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* ---------- Séances ---------- */
+
+.history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.history-date {
+  display: block;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.history-list li.current .history-date {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.history-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 0;
+}
+
+.history-values dt {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.history-values dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.history-diff {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 /* ---------- Conseils ---------- */
 
 .article {
   max-width: 720px;
   margin: 8px auto 0;
-  padding: 24px 22px 26px;
 }
 
 .article h1 {
@@ -1865,28 +2469,28 @@ td {
 }
 
 .article .lead {
+  margin: 6px 0 4px;
   color: var(--ink-2);
   font-size: 17px;
-  margin: 6px 0 4px;
 }
 
 .article h2 {
+  margin: 28px 0 8px;
   font-size: 19px;
-  margin: 26px 0 8px;
 }
 
 .article ul {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 8px;
 }
 
 .article li {
   position: relative;
-  padding-left: 20px;
   max-width: 66ch;
+  padding-left: 20px;
 }
 
 .article li::before {
@@ -1900,25 +2504,21 @@ td {
   background: var(--ink-3);
 }
 
-.article strong {
-  font-weight: 700;
-}
-
 .article-p {
-  color: var(--ink-2);
-  margin-bottom: 10px;
   max-width: 66ch;
+  margin-bottom: 10px;
+  color: var(--ink-2);
 }
 
 .article-h3 {
-  font-size: 16px;
-  font-weight: 700;
   margin: 18px 0 8px;
+  font-size: 16px;
 }
 
 .article a {
-  color: var(--action-ink);
+  color: var(--ink);
   font-weight: 700;
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
 
@@ -1926,10 +2526,6 @@ td {
   display: block;
   color: var(--ink-2);
   font-size: 14px;
-}
-
-.fineprint a {
-  font-weight: 700;
 }
 
 .fineprint {
@@ -1940,1233 +2536,11 @@ td {
   font-size: 14px;
 }
 
-/* ---------- Barre d'onglets (téléphone) ---------- */
-
-.tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: var(--card);
-  border-top: 1px solid var(--line);
-}
-
-.tabbar-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font: 700 13px var(--font);
-  cursor: pointer;
-  transition: color 0.15s;
-}
-
-.tabbar-tile {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 30px;
-  border-radius: 10px;
-  background: var(--ground);
-  transition: background 0.2s, transform 0.4s var(--spring);
-}
-
-.tabbar-tile svg {
-  width: 22px;
-  height: 22px;
-}
-
-.tabbar-item[aria-current="page"] {
-  color: var(--action-ink);
-}
-
-.tabbar-item[aria-current="page"] .tabbar-tile {
-  background: var(--action-wash);
-}
-
-.tabbar-item:active .tabbar-tile {
-  transform: scale(0.9);
-}
-
-/* ---------- Grand écran ---------- */
-
-/* Repères de la course proposés d'un toucher (départ, sortie de virage, arrivée). */
-.pass-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 2px 0 10px;
-}
-
-/* Mesures du pas en cours, sous la vidéo (petits écrans : l'encadré sur l'image cacherait l'athlète). */
-/* Fiche du pas affiché, sous la vidéo : panneau anthracite comme celui des résultats, gros chiffres. */
-.step-board {
-  /* Sa largeur vient de la vidéo, jamais de ses cases (sur téléphone, la ligne de mesures défile). */
-  contain: inline-size;
-  margin: 8px 0 0;
-  padding: 8px 12px 10px;
-  border-radius: var(--r-inner);
-  background: var(--board);
-  color: #fff;
-}
-
-.step-board-title {
-  margin: 0;
-  font: 700 13px/1.25 var(--font-display);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--amber);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.step-board-title.foot {
-  display: flex;
-}
-
-.step-board-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 6px 12px;
-  margin: 6px 0 0;
-}
-
-.step-cell {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 3px;
-  min-width: 0;
-}
-
-.step-cell dt {
-  font: 700 11px/1.2 var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--board-dim);
-}
-
-.step-cell dd {
-  margin: 0;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.step-value {
-  font: 800 25px/1 var(--font-display);
-  color: #fff;
-}
-
-.step-unit {
-  margin-left: 3px;
-  font: 700 13px/1 var(--font-display);
-  color: var(--amber);
-}
-
-/* Options d'affichage : sous la vidéo, hors de la zone épinglée. */
-.stage-options {
-  padding: 8px 12px 10px;
-}
-
-.stage-options .player-options {
-  padding: 0;
-}
-
-/* Coureurs trouvés sur l'image : on touche sa vignette (plus facile que son cadre, petit à l'écran). */
-.people-strip {
-  display: flex;
-  gap: 8px;
-  margin: 10px -2px 0;
-  padding: 2px 2px 4px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.thumb.person {
-  width: 68px;
-}
-
-.thumb.person canvas {
-  width: 68px;
-}
-
-.thumb-num {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--action);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 0 0 1.5px #fff;
-}
-
-.table-details > summary {
-  min-height: 48px;
-}
-
-.table-details[open] > summary {
-  margin-bottom: 4px;
-}
-
-/* Téléphone : la vidéo reste en haut de l'écran pendant qu'on règle les étapes en dessous. */
-@media (max-width: 959px) {
-  .stage-col {
-    display: contents;
-  }
-
-  .stage.has-video {
-    position: sticky;
-    top: max(6px, env(safe-area-inset-top));
-    z-index: 20;
-    padding: 8px;
-    box-shadow: var(--shadow-lift);
-  }
-
-  .stage.has-video .video-wrap {
-    width: min(100%, calc(40svh * var(--ar, 1.7778)));
-  }
-
-  /* Fiche du pas : une seule ligne qui défile, pour que la vidéo épinglée reste compacte. */
-  .stage.has-video.has-step-board .video-wrap {
-    width: min(100%, calc((40svh - 36px) * var(--ar, 1.7778)));
-  }
-
-  .step-board {
-    margin-top: 6px;
-    padding: 6px 10px 8px;
-  }
-
-  .step-board-grid {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: max-content;
-    gap: 14px;
-    margin-top: 4px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .step-value {
-    font-size: 20px;
-  }
-
-  .stage.has-video .transport {
-    margin-top: 2px;
-  }
-
-  /* Zoom en haut à droite (ciel, tribunes) plutôt qu'en bas, où courent les athlètes. */
-  .video-ui {
-    align-items: flex-start;
-  }
-
-  .zoom-bar {
-    gap: 4px;
-  }
-
-  .zoom-pill {
-    height: 34px;
-  }
-
-  .zoom-pill button {
-    width: 34px;
-    height: 34px;
-  }
-
-  .follow-btn {
-    padding: 0 9px;
-  }
-
-  .follow-btn span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  /* La consigne passe sous la vidéo : rien ne cache les coureurs. */
-  .click-hint {
-    position: static;
-    transform: none;
-    width: auto;
-    max-width: none;
-    margin: 6px 0 0;
-    font-size: 13px;
-    padding: 6px 12px;
-    border-radius: 12px;
-  }
-
-  #table .col-extra {
-    display: none;
-  }
-}
-
-@media (min-width: 960px) {
-  body {
-    padding-bottom: 0;
-  }
-
-  .appbar {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    padding: 14px 24px;
-    background: var(--ground);
-  }
-
-  .tabs {
-    display: flex;
-  }
-
-  .tabbar {
-    display: none;
-  }
-
-  main {
-    padding: 0 24px 40px;
-  }
-
-  .intro {
-    padding: 18px 4px 24px;
-  }
-
-  .intro h1 {
-    font-size: 34px;
-  }
-
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 380px;
-    align-items: start;
-    gap: 16px;
-  }
-
-  .stage-col {
-    position: sticky;
-    top: 78px;
-    display: grid;
-    gap: 12px;
-  }
-
-  .video-wrap {
-    width: min(100%, calc(64vh * var(--ar, 1.7778)));
-  }
-
-  /* La fiche du pas prend sa place sous la vidéo : la colonne épinglée tient toujours dans l'écran. */
-  .stage.has-step-board .video-wrap {
-    width: min(100%, calc((64vh - 130px) * var(--ar, 1.7778)));
-  }
-
-  .steps {
-    gap: 14px;
-  }
-
-  #viewVideo .steps {
-    padding-bottom: 0;
-  }
-
-  .run-bar {
-    position: static;
-    padding: 0;
-    background: none;
-  }
-
-  .btn-run {
-    }
-
-  .progress {
-    padding: 12px 14px 14px;
-    border: 0;
-    border-radius: 16px;
-    box-shadow: none;
-    background: var(--ground);
-  }
-
-  .results {
-    grid-template-columns: 380px minmax(0, 1fr);
-    align-items: start;
-    gap: 16px;
-  }
-
-  .summary {
-    position: sticky;
-    top: 78px;
-    grid-row: 1 / span 10;
-  }
-
-  .charts {
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-
-  .chart-wide {
-    grid-column: 1 / -1;
-  }
-
-  .chart-box.tall {
-    height: 300px;
-  }
-}
-
-@media (max-width: 380px) {
-  main {
-    padding: 0 10px 20px;
-  }
-
-  .card {
-    padding: 16px;
-    border-radius: 20px;
-  }
-
-  .stage {
-    padding: 10px;
-  }
-
-  .intro h1 {
-    font-size: 25px;
-  }
-
-  .field-row.three {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .measure-value {
-    font-size: 25px;
-  }
-
-  .measure.headline .measure-value {
-    font-size: 40px;
-  }
-
-  .table-scroll {
-    margin: 0 -16px;
-    padding: 0 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* =====================================================================================================
-   Le panneau du stade : composants.
-   ===================================================================================================== */
-
-h1,
-h2,
-h3 {
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-/* ---------- Barres : anthracite, onglet actif marqué d'un trait ambre ---------- */
-.appbar {
-  max-width: none;
-  background: var(--board);
-  color: #fff;
-  padding: calc(10px + env(safe-area-inset-top)) max(16px, calc((100vw - 1180px) / 2 + 24px)) 10px;
-}
-
-.brand {
-  color: #fff;
-  font-weight: 700;
-}
-
-.brand-mark rect {
-  fill: var(--amber);
-}
-
-.brand-mark path {
-  stroke: var(--board);
-}
-
-.brand-sub {
-  color: var(--board-dim);
-  font-weight: 500;
-}
-
-.appbar :focus-visible,
-.tabbar :focus-visible,
-.board :focus-visible,
-.progress :focus-visible {
-  outline-color: var(--amber);
-}
-
-.tabs {
-  background: none;
-  border: 0;
-  padding: 0;
-  gap: 8px;
-}
-
-.tab {
-  color: var(--board-dim);
-  border-radius: 0;
-  height: 40px;
-  padding: 0 12px;
-  box-shadow: inset 0 -3px 0 transparent;
-}
-
-.tab:hover {
-  color: #fff;
-}
-
-.tab[aria-current="page"] {
-  background: none;
-  color: #fff;
-  box-shadow: inset 0 -3px 0 var(--amber);
-}
-
-.tabbar {
-  background: var(--board);
-  border-top: 0;
-}
-
-.tabbar-item {
-  color: var(--board-dim);
-  border-radius: 0;
-  box-shadow: inset 0 3px 0 transparent;
-}
-
-.tabbar-tile,
-.tabbar-item[aria-current="page"] .tabbar-tile {
-  background: none;
-}
-
-.tabbar-item[aria-current="page"] {
-  color: #fff;
-  box-shadow: inset 0 3px 0 var(--amber);
-}
-
-/* ---------- Plus de cartes : la page est une suite de lignes séparées par des filets ---------- */
-main {
-  padding-top: 14px;
-}
-
-.card {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0;
-}
-
-.intro {
-  padding: 6px 2px 18px;
-}
-
-.dropzone {
-  padding: 30px 14px 20px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--r-card);
-}
-
-.stage {
-  padding: 0;
-}
-
-.video-wrap {
-  border-radius: var(--r-inner);
-}
-
-.stage-options {
-  padding: 2px 0 6px;
-}
-
-.fold-chevron {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--ink-2);
-  transition: transform 0.2s var(--ease-out);
-}
-
-details[open] > summary .fold-chevron {
-  transform: rotate(90deg);
-}
-
-/* Étapes : une ligne par étape, celle à faire est dépliée. */
-.steps {
-  gap: 0;
-  border-top: 1px solid var(--line-strong);
-}
-
-.step {
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.step > summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 58px;
-  margin: 0;
-  padding: 12px 2px;
-  cursor: pointer;
-}
-
-.step > summary::-webkit-details-marker,
-.fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-.step-head h2 {
-  flex: none;
-  font-size: 18px;
-}
-
-.step-sum {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.step-mark {
-  border-radius: 6px;
-  background: var(--board);
-  color: #fff;
-}
-
-.step-num {
-  font-family: var(--font-display);
-  font-weight: 800;
-}
-
-.step.done .step-mark {
-  background: var(--good);
-}
-
-.step-body {
-  padding: 2px 2px 20px;
-}
-
-/* ---------- Résultats : le panneau ---------- */
-.results {
-  display: block;
-}
-
-.board {
-  background: var(--board);
-  color: #fff;
-  border-radius: var(--r-card);
-  padding: 16px 18px 14px;
-}
-
-.board-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.board h1 {
-  min-width: 0;
-  font: 700 15px/1.3 var(--font-display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--amber);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.board .conf i {
-  background: #3a4148;
-}
-
-.board .conf i.on {
-  background: var(--amber);
-}
-
-.board .measures {
-  margin: 4px 0 0;
-  border: 0;
-}
-
-.board .measure {
-  align-items: baseline;
-  padding: 11px 0;
-  border-bottom: 0;
-  border-top: 1px solid var(--board-line);
-}
-
-.board .measure-label {
-  font: 700 16px/1.25 var(--font-display);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--board-dim);
-}
-
-.board .measure-sub {
-  font-size: 13px;
-  font-weight: 500;
-  color: #8d969e;
-}
-
-.board .measure-value {
-  font: 800 38px/1 var(--font-display);
-  letter-spacing: 0;
-  color: #fff;
-}
-
-.board .measure-unit {
-  font: 700 19px/1 var(--font-display);
-  color: var(--amber);
-  margin-left: 5px;
-}
-
-.board .measure.headline {
-  display: grid;
-  gap: 16px;
-  padding: 10px 0 14px;
-  border-top: 0;
-}
-
-.board .measure.headline .measure-value {
-  order: -1;
-  font-size: clamp(84px, 27vw, 124px);
-  line-height: 0.86;
-  text-align: left;
-}
-
-.board .measure.headline .measure-unit {
-  font-size: 30px;
-  margin-left: 8px;
-}
-
-.board .measure.headline .measure-label {
-  color: #fff;
-}
-
-.board .meta {
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--board-line);
-  font-size: 13px;
-  font-weight: 500;
-  color: #8d969e;
-}
-
-/* Chaque mesure : libellé et voyants de confiance sur une ligne, d'où vient le chiffre dessous. */
-.measure > div:first-child {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 10px;
-  min-width: 0;
-}
-
-.measure .measure-label {
-  grid-area: 1 / 1;
-}
-
-.measure .conf {
-  grid-area: 1 / 2;
-  margin: 0;
-}
-
-.measure .measure-sub {
-  grid-area: 2 / 1 / 3 / 3;
-}
-
-.board .measure.headline > div:first-child {
-  grid-template-columns: auto auto 1fr;
-  column-gap: 10px;
-  align-items: baseline;
-}
-
-.board .measure.headline .measure-sub {
-  grid-area: 1 / 2;
-}
-
-.board .measure.headline .conf {
-  grid-area: 1 / 3;
-  justify-self: end;
-  display: none; /* les voyants du haut du panneau donnent déjà la confiance d'ensemble */
-}
-
-/* Un chiffre que la dernière correction a changé reste allumé jusqu'au prochain calcul. */
-.measure.changed .measure-value {
-  color: var(--amber);
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 7px;
-  animation: lit-in 0.5s var(--ease-out);
-}
-
-.measures.more .measure.changed .measure-value {
-  color: var(--ink);
-  text-decoration-color: var(--amber);
-  background: var(--amber-wash);
-  box-shadow: 0 0 0 6px var(--amber-wash);
-  border-radius: 2px;
-}
-
-@keyframes lit-in {
-  from {
-    opacity: 0.2;
-  }
-}
-
-/* Mesures secondaires, sous le panneau. */
-.measures.more {
-  margin: 2px 0 0;
-  border-top: 0;
-}
-
-.measures.more .measure {
-  padding: 10px 2px;
-}
-
-.measures.more .measure-value {
-  font: 800 28px/1 var(--font-display);
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-.measures.more .measure-label {
-  color: var(--ink);
-}
-
-.measures.more .measure-unit {
-  font: 700 16px/1 var(--font-display);
-}
-
-.measure-label {
-  font-weight: 700;
-}
-
-.measure-sub {
-  font-weight: 500;
-}
-
-/* Frise des appuis : la course sur une règle de temps. */
-.rail {
-  margin: 14px 2px 8px;
-}
-
-.rail-legend {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.rail-track {
-  position: relative;
-  height: 26px;
-  margin-top: 4px;
-  border-bottom: 2px solid var(--ink);
-}
-
-.rail-track.clickable {
-  cursor: pointer;
-}
-
-.rail-track i {
-  position: absolute;
-  bottom: 0;
-  width: var(--tick, 3px);
-  height: 17px;
-  transform: translateX(-50%);
-  border-radius: 2px 2px 0 0;
-  background: var(--viz-context);
-}
-
-.rail-track i.G {
-  background: var(--series-1);
-}
-
-.rail-track i.D {
-  background: var(--series-2);
-}
-
-/* Passage où l'athlète n'est pas vu : hachures (aucun appui mesuré ici). */
-.rail-gap {
-  position: absolute;
-  bottom: 0;
-  height: 17px;
-  background: repeating-linear-gradient(135deg, var(--ink-3) 0 1.5px, transparent 1.5px 6px);
-}
-
-.rail-key {
-  display: inline-flex;
-  gap: 12px;
-}
-
-.summary-actions {
-  margin: 0;
-}
-
-.summary-actions .btn {
-  margin-top: 14px;
-}
-
-/* (Sous les mesures secondaires, déjà closes par un filet : pas de second filet.) */
-.results-side .notes li:first-child {
-  border-top: 0;
-}
-
-/* Alerte « vidéo ralentie » : la seule remarque qui demande une action, avec son bouton. */
-.slow-hint {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  margin: 12px 0 4px;
-  padding: 14px 16px;
-  border-radius: var(--r-inner);
-  background: var(--amber-wash);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.slow-hint .btn {
-  min-height: 44px;
-  font-size: 16px;
-}
-
-/* Remarques : de simples lignes, sans encadré. */
-.notes {
-  gap: 0;
-  margin: 6px 0 0;
-}
-
-.notes li {
-  background: none;
-  border-radius: 0;
-  padding: 11px 2px;
-  border-top: 1px solid var(--line);
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.note-tile {
-  width: auto;
-  height: auto;
-  background: none;
-  color: var(--warn);
-}
-
-/* Parties repliées : une ligne chacune, avec son résumé. */
-.fold {
-  border-top: 1px solid var(--line-strong);
-}
-
-.results-main .fold:last-child,
-.fold.history {
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.fold.history {
-  margin-top: 22px;
-}
-
-.fold > summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 62px;
-  padding: 12px 2px;
-  cursor: pointer;
-}
-
-.fold-head {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-
-.fold-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.fold-sum {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fold-sum:empty {
-  display: none;
-}
-
-.fold-body {
-  padding: 0 2px 22px;
-}
-
-.fold-body > .hint:first-child {
-  margin-top: 0;
-}
-
-.charts {
-  gap: 22px;
-}
-
-.chart-card {
-  margin: 0;
-}
-
-.chart-card h3 {
-  font-size: 16px;
-}
-
-.results-export {
-  padding: 18px 2px 0;
-}
-
-.dropzone .btn-block {
-  max-width: 360px;
-  margin-inline: auto;
-}
-
-/* ---------- Commandes ---------- */
-.btn,
-.pill-btn,
-.chip span,
-select,
-input[type="number"],
-.chip-select {
-  border-radius: var(--r-ctl);
-}
-
-.chip span,
-.pill-btn {
-  border-radius: 8px;
-}
-
-/* Options d'affichage : un voyant, allumé en ambre quand l'option est active. */
-.chip span {
-  gap: 8px;
-  padding: 0 12px 0 10px;
-  background: none;
-}
-
-.chip span::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  transition: background 0.15s;
-}
-
-.chip input:checked + span {
-  background: none;
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.chip input:checked + span::before {
-  background: var(--amber);
-  box-shadow: 0 0 0 1.5px var(--ink);
-}
-
-.pill-btn[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-}
-
-.btn-secondary {
-  background: none;
-  border: 1.5px solid var(--ink);
-  color: var(--ink);
-}
-
-.segmented {
-  border-radius: var(--r-ctl);
-  background: #e6e9e2;
-}
-
-.segmented span {
-  border-radius: 7px;
-}
-
-.segmented input:checked + span {
-  background: var(--ink);
-  color: #fff;
-  box-shadow: none;
-}
-
-.verdict {
-  border-radius: 6px;
-}
-
-.thumb {
-  border-radius: 8px;
-}
-
-.tech-note,
-.conf-none {
-  border-radius: 8px;
-  background: #e6e9e2;
-}
-
-th {
-  font: 700 13px/1.3 var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.zoom-pill,
-.click-hint {
-  border-radius: 8px;
-}
-
-/* Analyse en cours : un petit panneau, avec la barre d'avancement en ambre. */
-.progress {
-  background: var(--board);
-  color: #fff;
-  border: 0;
-  border-radius: var(--r-card);
-  box-shadow: none;
-}
-
-.progress .link-btn {
-  color: var(--amber);
-}
-
-.progress-track {
-  background: var(--board-line);
-}
-
-.progress-track span {
-  background: var(--amber);
-}
-
-/* ---------- Téléphone : vidéo épinglée, cibles tactiles d'au moins 44 px ---------- */
-@media (max-width: 959px) {
-  .chip span,
-  .pill-btn,
-  .chip-select {
-    height: 44px;
-    min-height: 44px;
-  }
-
-  .zoom-pill {
-    height: 44px;
-  }
-
-  .zoom-pill button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .player-actions .link-btn {
-    min-height: 44px;
-  }
-
-  /* Au pouce : les deux actions se partagent la ligne, « Changer de vidéo » passe dessous. */
-  .player-actions .pill-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  .more summary {
-    min-height: 44px;
-  }
-
-  .stage.has-video {
-    background: var(--ground);
-    padding: 8px 0 6px;
-    box-shadow: 0 1px 0 var(--line-strong);
-  }
-}
-
-/* ---------- Ordinateur ---------- */
-@media (min-width: 960px) {
-  .appbar {
-    background: var(--board);
-    padding: 12px max(24px, calc((100vw - 1180px) / 2 + 24px));
-  }
-
-  .results {
-    display: grid;
-    grid-template-columns: 400px minmax(0, 1fr);
-    align-items: start;
-    gap: 28px;
-  }
-
-  .results-side {
-    position: sticky;
-    top: 84px;
-  }
-
-  .progress {
-    background: var(--board);
-    border-radius: var(--r-card);
-    box-shadow: none;
-  }
-
-  .results-main .notes {
-    margin-top: 0;
-  }
-
-  .results-main .notes li:first-child {
-    border-top: 0;
-  }
-
-  .board .measure.headline .measure-value {
-    font-size: 116px;
-  }
+.article .btn {
+  margin-top: 12px;
 }
 
 /* ---------- Export de la vidéo annotée ---------- */
-
-.pill-btn svg {
-  width: 18px;
-  height: 18px;
-  margin: 0 7px 0 -3px;
-}
-
-.summary-actions .btn-secondary {
-  margin-top: 0;
-}
 
 /* Téléphone : une feuille qui monte du bas, à portée du pouce. Ordinateur : une fenêtre centrée. */
 .sheet {
@@ -3174,10 +2548,10 @@ th {
   max-width: 100%;
   max-height: calc(100dvh - max(16px, env(safe-area-inset-top)));
   margin: auto 0 0;
-  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  padding: 0 var(--gutter);
   border: 0;
   border-radius: 18px 18px 0 0;
-  background: var(--card);
+  background: var(--ground);
   color: var(--ink);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3188,7 +2562,7 @@ th {
 }
 
 .sheet::backdrop {
-  background: rgba(20, 23, 26, 0.55);
+  background: rgba(11, 12, 14, 0.6);
 }
 
 @keyframes sheet-in {
@@ -3207,7 +2581,7 @@ th {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 0 10px;
-  background: var(--card);
+  background: var(--ground);
 }
 
 .sheet-head h2 {
@@ -3220,9 +2594,10 @@ th {
   width: 44px;
   height: 44px;
   margin-right: -8px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--ground);
+  background: var(--soft);
   color: var(--ink);
   cursor: pointer;
 }
@@ -3236,7 +2611,7 @@ th {
   display: grid;
   place-items: center;
   padding: 8px;
-  border-radius: var(--r-inner);
+  border-radius: var(--r-ctl);
   background: var(--stage);
 }
 
@@ -3256,6 +2631,15 @@ th {
   padding-top: 14px;
 }
 
+#exportDone,
+.export-progress {
+  margin-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.export-progress {
+  margin-top: 14px;
+}
+
 .export-field .segmented {
   margin-bottom: 0;
 }
@@ -3265,138 +2649,133 @@ th {
   flex: 1 1 auto;
 }
 
-.export-field .player-options {
-  padding: 0;
-}
-
-.export-field .export-freeze {
+.export-freeze {
   margin-top: 8px;
 }
 
 .export-label {
   display: block;
   margin-bottom: 6px;
+  color: var(--ink-2);
   font: 700 13px/1.3 var(--font-display);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--ink-2);
 }
 
 .export-info {
   color: var(--ink-2);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
+  font-size: 14px;
 }
 
-.export-body .error {
-  margin: 0;
+/* « Créer la vidéo » et ce qu'on obtiendra, toujours visibles en bas de la feuille. */
+.sheet-foot {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-strong);
+  background: var(--ground);
 }
 
-.export-progress {
-  margin-top: 14px;
+.sheet-foot .export-info {
+  text-align: center;
 }
+
+/* ---------- Survol : à la souris seulement (au doigt, il resterait allumé après un toucher) ---------- */
+
+@media (hover: hover) {
+  .tab:hover,
+  .btn-quiet:hover,
+  .segmented label:hover input:not(:checked) + span {
+    color: var(--ink);
+  }
+
+  .round-btn:not(.round-btn-lg):hover {
+    background: var(--line);
+  }
+
+  .btn-primary:hover:not(:disabled),
+  .round-btn-lg:hover,
+  body[data-next="dist"].marks-seen button.next:hover {
+    background: var(--press);
+  }
+
+  .btn-secondary:not([aria-pressed="true"], :disabled):hover,
+  .pill-btn:not([aria-pressed="true"]):hover {
+    background: var(--soft);
+  }
+
+  input[type="number"]:hover,
+  select:hover {
+    border-color: var(--ink);
+  }
+
+  #table tbody tr:hover td {
+    background: var(--lit-wash);
+  }
+
+  .article a:hover {
+    background: var(--lit);
+  }
+}
+
+/* =====================================================================================================
+   Téléphone (et petites fenêtres)
+   ===================================================================================================== */
 
 @media (max-width: 959px) {
-  .export-preview canvas,
-  .export-preview video {
-    max-height: 34svh;
-  }
-}
-
-@media (min-width: 960px) {
-  .sheet {
-    width: min(580px, calc(100% - 48px));
-    max-height: calc(100dvh - 48px);
-    margin: auto;
-    padding: 0 22px 22px;
-    border-radius: var(--r-card);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sheet[open] {
-    animation: none;
-  }
-}
-
-/* ---------- Barre de temps : zone analysée et temps de passage ---------- */
-
-.scrub-wrap {
-  position: relative;
-}
-
-/* Les traits passent sous le curseur : seuls leurs bouts dépassent du rail, le pouce reste dessus. */
-.scrub-wrap #scrub {
-  position: relative;
-  z-index: 1;
-}
-
-#scrub::-webkit-slider-runnable-track {
-  background: linear-gradient(
-    to right,
-    var(--line) calc(12px + (100% - 24px) * var(--zs, 0)),
-    var(--ink-3) 0 calc(12px + (100% - 24px) * var(--ze, 1)),
-    var(--line) 0
-  );
-}
-
-#scrub::-moz-range-track {
-  background: linear-gradient(
-    to right,
-    var(--line) calc(10px + (100% - 20px) * var(--zs, 0)),
-    var(--ink-3) 0 calc(10px + (100% - 20px) * var(--ze, 1)),
-    var(--line) 0
-  );
-}
-
-.scrub-marks {
-  position: absolute;
-  inset: 0 12px;
-  pointer-events: none;
-}
-
-.scrub-marks i {
-  position: absolute;
-  top: 50%;
-  width: 2px;
-  height: 18px;
-  margin: -9px 0 0 -1px;
-  border-radius: 1px;
-  background: var(--ink);
-}
-
-/* ---------- Vidéo en grand (téléphone) ---------- */
-
-.fs-btn,
-.fs-close,
-.fs-open,
-.fs-toast,
-.phone-only {
-  display: none;
-}
-
-@media (max-width: 959px) {
-  /* La vidéo n'est plus épinglée : les étapes ont tout l'écran pour défiler. Elle s'ouvre en grand pour repérer. */
-  .stage.has-video {
-    position: static;
-    box-shadow: none;
-    padding: 4px 0 2px;
+  /* Cibles d'au moins 44 px sous le doigt. */
+  .chip span,
+  .pill-btn,
+  .segmented span,
+  .chip-select {
+    height: 44px;
   }
 
-  .stage.has-video .video-wrap,
-  .stage.has-video.has-step-board .video-wrap {
-    width: min(100%, calc(44svh * var(--ar, 1.7778)));
+  .link-btn,
+  .brand {
+    min-height: 44px;
   }
 
-  /* Petite vidéo : un seul bouton, pour l'ouvrir en grand (le zoom et « Suivre » y sont). */
-  .stage:not(.fs) .zoom-bar {
+  .player-actions .pill-btn {
+    flex: 1 1 auto;
+  }
+
+  /* Dans la page, la vidéo n'est qu'un aperçu : on la touche pour l'ouvrir en grand, où sont toutes les commandes. */
+  .stage:not(.fs) .transport {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "play scrub time";
+    padding-top: 6px;
+  }
+
+  .stage:not(.fs) :is(#btnPrev, #btnNext, #rate, .time-more, .step-board, .player-options, .zoom-bar) {
     display: none;
+  }
+
+  .stage:not(.fs) .stage-options {
+    margin-top: 4px;
+  }
+
+  .keys {
+    display: none;
+  }
+
+  #scrub {
+    height: 44px;
+  }
+
+  .round-btn-lg {
+    width: 44px;
+    height: 44px;
   }
 
   .fs-btn {
     display: flex;
     justify-content: center;
     width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
     cursor: pointer;
@@ -3408,13 +2787,11 @@ th {
     height: 22px;
   }
 
-  .fs-btn:focus-visible,
-  .fs-close:focus-visible {
-    outline: 3px solid rgba(255, 255, 255, 0.85);
-    outline-offset: -3px;
+  .video-ui {
+    align-items: flex-start;
   }
 
-  /* Dans la page, les boutons qui marquent l'instant affiché laissent place à « Repérer sur la vidéo ». */
+  /* Dans la page, les boutons qui marquent l'instant affiché laissent place à celui qui ouvre la vidéo en grand. */
   .steps .mark-ctl,
   .desk-only {
     display: none;
@@ -3424,114 +2801,221 @@ th {
     display: block;
   }
 
-  .fs-open {
+  .btn.fs-open {
     display: inline-flex;
-    margin-top: 2px;
   }
 
-  #calTaille .fs-open {
-    margin-top: 0;
+  /* (« Me désigner », au pouce, ouvre déjà la vidéo en grand.) */
+  body[data-next="pick"] #stepZone .fs-open {
+    display: none;
   }
 
-  /* ----- Ouverte : la vidéo prend toute la place que lui laissent les commandes, en bas au pouce. ----- */
+  /* Place réservée sous les étapes pour le bouton au pouce ; sur la page, il ne porte que la prochaine étape. */
+  body.has-video .steps {
+    padding-bottom: 84px;
+  }
+
+  .steps .btn-run-now {
+    display: none;
+  }
+
+  /* Pendant l'analyse : la vidéo, où le squelette se pose, et l'avancement. Rien d'autre. */
+  body.running .stage:not(.fs) :is(.transport, .stage-options),
+  body.running .step {
+    display: none;
+  }
+
+  body.running .steps {
+    border: 0;
+  }
+
+  body.running .video-wrap {
+    width: min(100%, calc((100svh - 298px) * var(--ar, 1.7778)));
+  }
+
+  #table .col-extra {
+    display: none;
+  }
+
+  .export-preview canvas,
+  .export-preview video {
+    max-height: 34svh;
+  }
+}
+
+@media (max-width: 380px) {
+  :root {
+    --gutter: 12px;
+  }
+
+  .intro h1 {
+    font-size: 26px;
+  }
+
+  .field-row.three {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .segmented span {
+    padding: 0 6px;
+  }
+}
+
+/* ---------- Vidéo en grand ----------
+   La vidéo prend toute la place que lui laissent les commandes. En haut, ce qu'on repère (ou la consigne en cours) ;
+   dessous, la lecture puis les boutons, au pouce. Une vidéo en hauteur les a à sa droite, pour garder toute sa hauteur. */
+
+@media (max-width: 959px) {
   html.fs-open,
   html.fs-open body {
     overflow: hidden;
+  }
+
+  /* (Le fondu d'entrée de la page mettrait les barres de l'app par-dessus la vidéo en grand.) */
+  html.fs-open .view {
+    animation: none;
   }
 
   .stage.fs {
     position: fixed;
     inset: 0;
     z-index: 70;
-    display: flex;
-    flex-direction: column;
+    height: 100vh;
     height: 100dvh;
-    padding: 0;
     background: var(--ground);
-    box-shadow: none;
   }
 
   .stage.fs .player:not([hidden]) {
-    flex: 1;
-    min-height: 0;
+    display: grid;
+    grid-template:
+      "head" auto
+      "video" minmax(180px, 1fr)
+      "board" auto
+      "transport" auto
+      "tray" minmax(0, auto)
+      / minmax(0, 1fr);
+    height: 100%;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .stage.fs .stage-options,
+  .stage.fs .fs-btn,
+  .stage.fs .run-bar .error {
+    display: none;
+  }
+
+  /* En-tête : fermer, puis les onglets. Pendant qu'on pointe, la consigne prend leur place. */
+  .stage.fs .fs-head {
+    grid-area: head;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 54px;
+    padding: calc(4px + env(safe-area-inset-top)) 12px 4px 4px;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .stage.fs .fs-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .stage.fs .mark-tabs {
+    flex: 1;
+    display: flex;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mark-tabs span {
+    gap: 4px;
+    padding: 0 6px;
+    border-radius: var(--r-ctl);
+  }
+
+  .mark-tabs b {
+    font: inherit;
+  }
+
+  .mark-tick {
+    display: none;
+    width: 18px;
+    height: 18px;
+    stroke-width: 3;
+  }
+
+  .mark-tabs .done .mark-tick {
+    display: block;
+  }
+
+  .stage.fs:not([data-mode=""]) .mark-tabs {
+    display: none;
+  }
+
+  .stage.fs .click-hint {
+    position: static;
+    flex: 1;
+    max-width: none;
+    transform: none;
+    padding: 4px 0;
+    background: none;
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.25;
+    text-align: left;
   }
 
   .stage.fs .video-box {
-    position: relative;
-    flex: 1 1 0;
-    min-height: 140px;
+    grid-area: video;
     display: grid;
     place-items: center;
-    padding-top: env(safe-area-inset-top);
-    background: var(--board);
+    background: var(--stage);
     container-type: size;
   }
 
-  .stage.fs .video-wrap,
-  .stage.fs.has-step-board .video-wrap {
-    /* Repli sans unités de conteneur (iOS 15) : la hauteur de l'écran moins celle des commandes. */
+  .stage.fs .video-wrap {
+    /* (Repli sans unités de conteneur, iOS 15 : la hauteur de l'écran moins celle des commandes.) */
     width: min(100%, calc((100vh - 230px) * var(--ar, 1.7778)));
     width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
     margin: 0;
     border-radius: 0;
   }
 
-  .stage.fs .fs-btn {
-    display: none;
-  }
-
-  .fs-close {
-    position: absolute;
-    top: calc(8px + env(safe-area-inset-top));
-    left: 8px;
-    z-index: 3;
-    width: 44px;
-    height: 44px;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: rgba(20, 23, 26, 0.78);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-    color: #fff;
-    cursor: pointer;
-  }
-
-  .stage.fs .fs-close {
-    display: grid;
-  }
-
-  .fs-close svg {
-    width: 22px;
-    height: 22px;
-  }
-
   /* Confirmation d'un repère (« Passage à 100 m… ») : en bas de l'image, quelques secondes. */
   .stage.fs .fs-toast:not([hidden]) {
-    display: block;
     position: absolute;
     left: 50%;
     bottom: 10px;
     z-index: 3;
+    display: block;
     width: max-content;
-    max-width: calc(100% - 24px);
+    max-width: calc(100% - 16px);
     transform: translateX(-50%);
     padding: 8px 14px;
-    border-radius: 8px;
-    background: rgba(20, 23, 26, 0.88);
-    color: #fff;
+    border: 2px solid var(--ink);
+    border-radius: var(--r-small);
+    background: var(--lit);
+    color: var(--ink);
     font-size: 14px;
     font-weight: 700;
+    line-height: 1.3;
     text-align: center;
     pointer-events: none;
     animation: toast-in 0.25s var(--ease-out);
   }
 
-  .fs-toast.error {
+  .stage.fs .fs-toast.error {
+    border-color: #fff;
     background: var(--critical);
+    color: #fff;
   }
 
   @keyframes toast-in {
@@ -3540,97 +3024,145 @@ th {
     }
   }
 
-  /* Commandes sous la vidéo : fiche du pas, consigne, coureurs trouvés, lecture, puis ce qu'on repère. */
-  .stage.fs .player-tray {
-    display: flex;
-    flex-direction: column;
-    flex: none;
-    max-height: 62dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 0 12px calc(10px + env(safe-area-inset-bottom));
+  .stage.fs .zoom-bar {
+    gap: 4px;
   }
 
-  .stage.fs .step-board {
-    order: 1;
-    margin: 8px 0 0;
+  .zoom-pill,
+  .zoom-pill button {
+    height: 44px;
   }
 
-  .stage.fs .click-hint {
-    order: 2;
-    margin: 8px 0 0;
+  .zoom-pill button {
+    width: 44px;
   }
 
-  .stage.fs .people-strip {
-    order: 3;
-    margin: 8px 0 0;
+  .follow-btn {
+    padding: 0 12px;
   }
 
+  .follow-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Lecture : le curseur pour aller loin, la molette pour l'image exacte, le temps écrit dessus. */
   .stage.fs .transport {
-    order: 4;
-    margin: 0;
-    padding: 6px 0 0;
+    grid-area: transport;
+    grid-template-columns: 48px 44px minmax(0, 1fr) 30px 44px;
+    grid-template-areas:
+      "scrub scrub scrub rate rate"
+      "play prev wheel wheel next";
+    gap: 2px 6px;
+    padding: 4px 12px 0;
   }
 
-  .stage.fs .transport-row {
-    margin-top: 2px;
+  .stage.fs .wheel {
+    display: block;
   }
 
-  .stage.fs .round-btn-lg {
+  .stage.fs #btnPlay {
     width: 48px;
     height: 48px;
   }
 
-  .stage.fs .mark-bar {
-    order: 5;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    margin-top: 6px;
+  .stage.fs #rate {
+    width: 100%;
   }
 
-  .mark-tabs {
-    margin: 0 0 8px;
+  .stage.fs .time {
+    grid-area: wheel;
+    align-self: start;
+    justify-self: center;
+    z-index: 1;
+    margin-top: 5px;
+    font: 700 15px/1 var(--font-display);
+    letter-spacing: 0.04em;
+    pointer-events: none;
   }
 
-  .mark-tabs span {
-    gap: 4px;
-    height: 36px;
-    padding: 0 6px;
-    font-size: 14px;
-    white-space: nowrap;
+  /* Pendant qu'on pointe : la lecture se range, le zoom prend sa place, à côté de l'image. */
+  .stage.fs:not([data-mode=""]) .transport {
+    grid-template-columns: 44px minmax(0, 1fr) 72px 44px;
+    grid-template-areas:
+      "scrub scrub zoom zoom"
+      "prev wheel wheel next";
   }
 
-  .mark-tick {
+  .stage.fs:not([data-mode=""]) :is(#btnPlay, #rate, .follow-btn) {
     display: none;
-    flex: none;
-    width: 16px;
-    height: 16px;
-    stroke-width: 2.6;
-    color: var(--good);
   }
 
-  .mark-tabs .done .mark-tick {
-    display: block;
+  .stage.fs .transport .zoom-bar {
+    grid-area: zoom;
+    justify-self: end;
   }
 
-  .mark-tabs input:checked + .done .mark-tick {
-    color: #fff;
+  .stage.fs .transport .zoom-pill {
+    background: var(--soft);
+    color: var(--ink);
   }
 
-  /* Ce qu'on repère : une ligne d'actions au pouce, qui défile de côté si elle déborde. */
-  .mark-panel {
+  .stage.fs .step-board {
+    grid-area: board;
+    margin: 8px 12px 0;
+    padding: 6px 10px 8px;
+  }
+
+  .stage.fs .step-board-grid {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    gap: 6px 8px;
+    margin-top: 3px;
+  }
+
+  .stage.fs .step-cell dt {
+    letter-spacing: 0.03em;
+  }
+
+  .stage.fs .step-value {
+    font-size: 21px;
+  }
+
+  /* Ce qu'on touche : une seule suite de boutons, qui se rangent en lignes. */
+  .stage.fs .player-tray {
+    --gap: 8px;
+    --pad: 10px;
+    grid-area: tray;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    margin: 0 -12px;
-    padding: 0 12px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    gap: var(--gap);
+    padding: 8px 12px var(--pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  .mark-panel::-webkit-scrollbar {
+  .stage.fs .player-tray :is(.mark-bar, .mark-panel:not([data-panel="show"]), .run-bar) {
+    display: contents;
+  }
+
+  .stage.fs .people-strip {
+    flex: 1 0 100%;
+  }
+
+  .stage.fs[data-mode="pick"] .player-tray {
+    min-height: 146px; /* place gardée pendant la recherche : la vidéo ne saute pas quand les vignettes arrivent */
+  }
+
+  .stage.fs[data-mode="pick"] .player-tray .mark-bar,
+  .stage.fs[data-mode="wall"] #zoneBtns,
+  .stage.fs:not([data-mode=""]) .player-tray .run-bar {
     display: none;
+  }
+
+  .mark-panel .btn {
+    min-height: 48px;
+    padding: 0 12px;
   }
 
   .mark-panel .btn-row {
@@ -3638,29 +3170,148 @@ th {
     flex-wrap: nowrap;
   }
 
-  .mark-panel .btn {
-    min-height: 44px;
-    padding: 0 14px;
+  /* Le geste attendu à cette étape. */
+  body[data-next="pick"] .mark-panel #btnPick,
+  body[data-next="dist"] .mark-panel #btnCalib:not([aria-pressed="true"]) {
+    background: var(--ink);
+    color: #fff;
   }
 
-  .mark-panel .pass-presets {
-    flex-wrap: nowrap;
+  .mark-panel .status,
+  .mark-hint,
+  .stage.fs .people-help {
+    flex-basis: 100%;
     margin: 0;
+    font-size: 14px;
+    line-height: 1.3;
   }
 
-  .mark-panel .pass-presets .pill-btn {
-    white-space: nowrap;
+  #markZone .wall-status {
+    gap: 0 12px;
+  }
+
+  /* Distances : la course, la consigne, puis les repères, rangés par distance (`order` posé par app.js, à partir
+     de 10) : marqué ou non, chacun garde sa place. Un repère marqué s'allume et montre son temps. */
+  .mark-hint {
+    order: 1;
+    font-weight: 600;
+  }
+
+  .mark-panel .pass-other {
+    order: 60;
   }
 
   .mark-panel .passage-add {
-    flex: 1 0 auto;
-    align-items: center;
+    order: 61;
   }
 
-  /* Distance du repère : un champ court suivi de « m », le libellé reste lu par les lecteurs d'écran. */
+  /* (Sans course choisie, la distance se tape : le champ d'abord, les repères marqués s'ajoutent dessous.) */
+  #markDist:not(.on-track) .passage-add {
+    order: 2;
+  }
+
+  .stage.fs :is(.btn-run, .btn-run-now) {
+    order: 70;
+  }
+
+  .mark-panel .race-row {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  .mark-panel .race-row #lane {
+    height: auto;
+  }
+
+  .mark-panel .race-row .segmented {
+    padding: 0;
+  }
+
+  .mark-panel :is(.pass-presets, .passages):not([hidden], :empty) {
+    display: contents;
+  }
+
+  .mark-panel .pass-presets .pill-btn,
+  .mark-panel .passages li {
+    flex: 1 0 auto;
+    height: 52px;
+  }
+
+  .mark-panel .pass-presets .pill-btn {
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 10px;
+    line-height: 1.2;
+  }
+
+  .mark-panel .pass-presets .pass-other {
+    display: inline-flex;
+    border-color: var(--line-strong);
+  }
+
+  .mark-panel .passages li {
+    align-items: stretch;
+    border: 2px solid var(--ink);
+    border-radius: var(--r-small);
+    background: var(--lit);
+  }
+
+  .mark-panel .pass-go {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    min-height: 0;
+    padding: 0 0 0 10px;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .mark-panel .pass-go .pass-where {
+    display: none;
+  }
+
+  .mark-panel .pass-go .pass-time {
+    margin: 0;
+    font-weight: 500;
+  }
+
+  .mark-panel .passages .remove {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .mark-panel .passages .remove span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mark-panel .passages .remove svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.6;
+  }
+
+  /* Repère à une autre distance : un champ court suivi de « m ». Sur une course, il s'ouvre par « Autre repère ». */
+  #markDist.on-track:not(.add-open) .passage-add {
+    display: none;
+  }
+
+  .mark-panel .passage-add {
+    flex: 1 0 100%;
+    align-items: stretch;
+  }
+
   .mark-panel .passage-add .field {
     position: relative;
-    flex: 0 0 96px;
+    flex: 0 0 104px;
   }
 
   .mark-panel .passage-add .field > span {
@@ -3671,111 +3322,589 @@ th {
     clip-path: inset(50%);
   }
 
-  .mark-panel .passage-add input {
-    height: 44px;
-    padding-right: 30px;
-  }
-
   .mark-panel .passage-add .field::after {
     content: "m";
     position: absolute;
     right: 12px;
     top: 50%;
     transform: translateY(-50%);
-    font-weight: 700;
     color: var(--ink-2);
+    font-weight: 700;
     pointer-events: none;
   }
 
+  .mark-panel .passage-add input {
+    padding-right: 30px;
+  }
+
   .mark-panel .passage-add .btn {
-    flex: 1 0 auto;
+    flex: 1;
   }
 
-  /* Plots : les boutons, puis l'état de la calibration en dessous. */
-  #markDist:has(#calibBtns) {
-    flex-wrap: wrap;
-    overflow-x: visible;
+  /* Affichage : une ligne qui défile de côté, l'action d'abord. */
+  #markShow {
+    flex: 0 0 calc(100% + 24px);
+    display: flex;
+    gap: 8px;
+    margin: 0 -12px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  /* Départ : le pinceau suit « Fin ici » s'il tient sur la ligne, sinon passe dessous ; ses traits en dessous. */
-  #markZone {
-    flex-wrap: wrap;
-    overflow-x: visible;
+  #markShow::-webkit-scrollbar {
+    display: none;
   }
 
-  .mark-panel .status {
-    flex-basis: 100%;
-    margin: 0 0 2px;
-    font-size: 14px;
-  }
-
-  .mark-panel .player-options {
+  #markShow .player-options {
+    order: 1;
     flex-wrap: nowrap;
-    padding: 0;
   }
 
-  .mark-panel .chip span,
-  .mark-panel .pill-btn {
-    white-space: nowrap;
+  /* L'analyse part de là, sans quitter la vidéo. */
+  .stage.fs :is(.btn-run, .btn-run-now) {
+    flex: 1 1 auto;
+    width: auto;
+    min-height: 52px;
+    margin: 0;
+  }
+
+  .stage.fs .btn-run {
+    position: sticky;
+    bottom: 0;
+    box-shadow: 0 10px 0 var(--ground), 0 -6px 6px var(--ground);
+  }
+
+  /* Liste plus longue que l'écran : son bas s'estompe, pour montrer qu'elle continue (`tray-more`, posé par app.js). */
+  .stage.fs .player.tray-more::after {
+    content: "";
+    grid-area: tray;
+    align-self: end;
+    height: 14px;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--ground));
+    pointer-events: none;
+  }
+
+  .stage.fs .btn-run-now {
+    min-height: 44px;
+  }
+
+  /* Dans l'onglet où se fait l'étape en cours, le bouton ne la répète pas. Et les résultats se rouvrent en fermant. */
+  body[data-next="pick"] .stage.fs[data-tab="zone"] .btn-run,
+  body[data-next="dist"] .stage.fs[data-tab="dist"] .btn-run,
+  body[data-next="results"] .stage.fs .btn-run {
+    display: none;
+  }
+}
+
+/* Vidéo en hauteur, téléphone debout : elle garde toute la hauteur, les boutons sont à sa droite. */
+@media (max-width: 959px) and (orientation: portrait) {
+  .stage.fs.tall .player:not([hidden]) {
+    --side: max(142px, calc(100vw - (100vh - 156px) * var(--ar)));
+    --side: max(142px, calc(100vw - (100dvh - 156px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * var(--ar)));
+    grid-template:
+      "head head" auto
+      "video board" auto
+      "video tray" minmax(0, 1fr)
+      "transport transport" auto
+      / minmax(0, 1fr) var(--side);
+  }
+
+  .stage.fs.tall .transport {
+    padding-bottom: 6px;
+    border-top: 2px solid var(--ink);
+  }
+
+  .stage.fs.tall .player-tray {
+    --gap: 7px;
+    --pad: 8px;
+    flex-flow: column nowrap;
+    min-height: 0;
+    padding: 8px;
+  }
+
+  .stage.fs.tall :is(.people-strip, .people-help, .btn-row, .btn-row .btn, .status, .race-row, .mark-hint, .pill-btn, .passages li, .passage-add, #markShow) {
+    flex: none;
+  }
+
+  .stage.fs.tall .people-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .stage.fs.tall :is(#markShow, .btn-row, .player-options) {
+    flex-flow: column;
+    align-items: stretch;
+  }
+
+  .stage.fs.tall .btn {
+    padding: 6px 8px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .stage.fs.tall .mark-panel .race-row {
+    flex-direction: column;
+  }
+
+  .stage.fs.tall .race-row .segmented {
+    flex-wrap: wrap;
+  }
+
+  .stage.fs.tall .race-row .segmented label {
+    flex: 1 0 50%;
+  }
+
+  .stage.fs.tall .mark-panel .race-row #lane {
+    width: 100%;
+    height: 44px;
+  }
+
+  .stage.fs.tall .mark-panel .passage-add {
+    flex-direction: column;
+  }
+
+  .stage.fs.tall .mark-panel .passage-add .field {
+    flex: none;
+  }
+
+  .stage.fs.tall #markShow {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .stage.fs.tall .mark-panel .chip span {
+    display: flex;
+  }
+
+  .stage.fs.tall :is(.btn-run, .btn-run-now) {
+    flex: none;
+    margin-top: auto;
+    padding: 4px 8px;
+  }
+
+  body[data-next="pick"] .stage.fs.tall:not([data-tab="zone"]) .btn-run-now,
+  body[data-next="dist"] .stage.fs.tall:not([data-tab="dist"]) .btn-run-now {
+    margin-top: 0;
+  }
+
+  .stage.fs.tall .btn-run {
+    font-size: 16px;
+  }
+
+  .stage.fs.tall .mark-panel :is(.passages li, .pass-presets .pill-btn) {
+    height: 48px;
+  }
+
+  /* La fiche du pas à côté de l'image, sur deux colonnes. */
+  .stage.fs.tall .step-board {
+    margin: 0;
+    padding: 8px;
+    border-width: 0 0 2px;
+    border-radius: 0;
+  }
+
+  .stage.fs.tall .step-board-title {
+    gap: 6px;
+    letter-spacing: 0.01em;
+  }
+
+  .stage.fs.tall .step-board-grid {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 6px;
+  }
+
+  .stage.fs.tall .step-value {
+    font-size: 19px;
   }
 }
 
 /* Téléphone tourné : la vidéo à gauche, les commandes en colonne à droite. */
 @media (max-width: 959px) and (orientation: landscape) and (max-height: 540px) {
   .stage.fs .player:not([hidden]) {
-    flex-direction: row;
+    grid-template:
+      "video head" auto
+      "video board" auto
+      "video transport" auto
+      "video tray" minmax(0, 1fr)
+      / minmax(0, 1fr) var(--column);
+    --column: calc(clamp(300px, 44vw, 350px) + env(safe-area-inset-right));
   }
 
-  .stage.fs .video-box {
-    padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left);
+  /* Affichage : la fiche du pas remplit la colonne, les boutons vont sous l'image, dans la bande qu'elle laisse libre. */
+  .stage.fs[data-tab="show"][data-mode=""] .player:not([hidden]) {
+    grid-template:
+      "video head" auto
+      "video board" auto
+      "video transport" minmax(0, 1fr)
+      "tray transport" auto
+      / minmax(0, 1fr) var(--column);
   }
 
-  .stage.fs .player-tray {
-    width: clamp(260px, 38vw, 320px);
-    max-height: none;
-    padding: 4px 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+  .stage.fs[data-tab="show"][data-mode=""] .player-tray {
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .stage.fs[data-tab="show"][data-mode=""] .transport {
+    align-self: start;
+  }
+
+  /* (Une vidéo en hauteur laisse plutôt libre son côté : ils s'y rangent en colonne, sous la croix.) */
+  .stage.fs.tall[data-tab="show"][data-mode=""] .player:not([hidden]) {
+    grid-template:
+      "tray video head" auto
+      "tray video board" auto
+      "tray video transport" minmax(0, 1fr)
+      / calc(152px + env(safe-area-inset-left)) minmax(0, 1fr) var(--column);
+  }
+
+  .stage.fs.tall[data-tab="show"][data-mode=""] .player-tray {
+    padding-top: 60px;
+  }
+
+  .stage.fs.tall[data-mode=""] :is(#markShow, .player-options) {
+    flex-flow: column;
+    align-items: stretch;
+  }
+
+  .stage.fs.tall[data-mode=""] #markShow {
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .stage.fs.tall .mark-panel .chip span {
+    display: flex;
+  }
+
+  .stage.fs .fs-head {
+    min-height: 50px;
+    padding-left: 12px;
+    border-bottom: 0;
+  }
+
+  /* Fermer : sur la vidéo, pour laisser toute la largeur aux onglets. */
+  .stage.fs .fs-close {
+    position: absolute;
+    top: 8px;
+    left: calc(8px + env(safe-area-inset-left));
+    z-index: 2;
+    border-radius: var(--r-small);
+    background: var(--glass);
+    color: #fff;
+  }
+
+  .stage.fs .people-strip {
+    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+  }
+
+  .stage.fs .thumb.person {
+    max-width: 96px;
+  }
+
+  .stage.fs :is(.people-help, .mark-hint.seen) {
+    display: none;
+  }
+
+  .mark-panel :is(.pass-presets .pill-btn, .passages li) {
+    height: 48px;
+  }
+
+  .stage.fs .race-row .segmented span {
+    padding: 0 3px;
+    font-size: 14px;
+  }
+
+  .stage.fs .race-row #lane {
+    width: 88px;
+    padding: 0 20px 0 6px;
+    background-position: right 3px center;
+    background-size: 17px;
+    font-size: 13px;
+  }
+
+  .stage.fs :is(.fs-head, .transport, .player-tray) {
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  .stage.fs .transport-row {
-    grid-template-columns: auto 1fr;
-    row-gap: 4px;
+  .stage.fs .video-box {
+    padding-left: env(safe-area-inset-left);
   }
 
-  .stage.fs .transport-row .time {
-    grid-column: 1 / -1;
-    grid-row: 1;
+  .stage.fs .mark-tabs span {
+    padding: 0 3px;
+    font-size: 14px;
   }
 
-  .stage.fs .transport-buttons {
-    grid-row: 2;
+  .stage.fs .mark-tick {
+    width: 15px;
+    height: 15px;
   }
 
-  .stage.fs .chip-select {
-    grid-row: 2;
+  .stage.fs[data-mode="pick"] .player-tray {
+    min-height: 0;
   }
 
-  /* Colonne étroite : boutons de lecture et onglets un peu plus compacts. */
-  .stage.fs .transport-buttons {
-    gap: 6px;
+  .stage.fs .time-more {
+    display: none;
   }
 
-  .stage.fs .round-btn {
-    width: 40px;
-    height: 40px;
+  .stage.fs .step-board {
+    margin: 0 12px;
   }
 
-  .stage.fs .round-btn-lg {
-    width: 44px;
-    height: 44px;
+  .stage.fs .step-board-grid {
+    grid-template-columns: repeat(4, auto);
+    gap: 4px 8px;
   }
 
-  .mark-tabs span {
-    padding: 0 4px;
-    font-size: 13px;
+  .stage.fs .step-value {
+    font-size: 18px;
   }
 }
 
-.mark-tabs b {
-  font: inherit;
+/* =====================================================================================================
+   Ordinateur
+   ===================================================================================================== */
+
+@media (min-width: 960px) {
+  :root {
+    --gutter: 24px;
+  }
+
+  html {
+    scroll-padding: calc(var(--bar-h) + 14px) 0 100px;
+  }
+
+  body {
+    padding-bottom: 0;
+  }
+
+  .appbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: var(--bar-h);
+    padding: 0 max(var(--gutter), calc((100vw - var(--page)) / 2));
+  }
+
+  .tabs {
+    display: flex;
+  }
+
+  .tabbar {
+    display: none;
+  }
+
+  main {
+    padding-bottom: 40px;
+  }
+
+  .intro {
+    padding: 14px 2px 22px;
+  }
+
+  .intro h1 {
+    font-size: 34px;
+  }
+
+  .dropzone {
+    padding-block: 72px;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 28vw, 440px);
+    align-items: start;
+    gap: 28px;
+  }
+
+  .stage-col {
+    position: sticky;
+    top: calc(var(--bar-h) + 14px);
+  }
+
+  /* Tout tient dans l'écran : la vidéo prend ce que laissent la lecture, la fiche du pas et les options (--rest). */
+  .video-wrap {
+    --rest: 206px;
+    width: min(100%, calc((100vh - var(--bar-h) - var(--rest)) * var(--ar, 1.7778)));
+  }
+
+  .stage.has-step-board .video-wrap {
+    --rest: 300px;
+  }
+
+  .player-tray {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+  }
+
+  .people-strip:not([hidden]) {
+    flex: 0 1 calc(var(--n, 1) * 78px - 6px);
+    grid-template-columns: repeat(auto-fill, 72px);
+    margin-top: 8px;
+  }
+
+  /* Pendant qu'on se désigne, les vignettes ont toute la place ; pendant l'analyse, la lecture est au repos. */
+  .stage[data-mode="pick"] .stage-options {
+    display: none;
+  }
+
+  body.running :is(.transport, .stage-options) {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  body.running #stepRun .step-body {
+    display: none;
+  }
+
+  /* Un seul bouton noir à la fois : le guidé s'efface quand le repère à marquer est à l'écran, et l'étape 2 ne
+     répète pas « Me désigner ». */
+  body[data-next="dist"].marks-seen .btn-run:not(.cue),
+  body[data-next="pick"] #btnPick {
+    display: none;
+  }
+
+  /* Le bouton de la prochaine étape, l'avancement et l'erreur restent en bas de la colonne. */
+  .run-bar {
+    position: sticky;
+    bottom: 0;
+    padding: 18px 0 16px;
+  }
+
+  .results {
+    display: grid;
+    grid-template-columns: clamp(380px, 28vw, 440px) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px;
+  }
+
+  .results-side {
+    position: sticky;
+    top: calc(var(--bar-h) + 14px);
+  }
+
+  .results-main .fold:first-child {
+    border-top: 0;
+  }
+
+  .board .measure.headline .measure-value {
+    font-size: 116px;
+  }
+
+  .charts {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .chart-wide {
+    grid-column: 1 / -1;
+  }
+
+  .chart-box.tall {
+    height: 300px;
+  }
+
+  .sheet {
+    width: min(580px, calc(100% - 48px));
+    max-height: calc(100dvh - 48px);
+    margin: auto;
+    border: var(--edge);
+    border-radius: var(--r-bib);
+  }
+}
+
+/* Vidéo en hauteur : elle prend toute la hauteur de l'écran, le reste se range à sa droite. */
+@media (min-width: 1180px) {
+  .stage.tall .player:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto) 1fr;
+    column-gap: 24px;
+  }
+
+  .stage.tall .video-box {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  .stage.tall .video-wrap,
+  .stage.tall.has-step-board .video-wrap {
+    width: min(34vw, calc((100vh - var(--bar-h) - 30px) * var(--ar)));
+  }
+
+  .stage.tall .player > :not(.video-box, .fs-head),
+  .stage.tall .click-hint {
+    grid-column: 2;
+  }
+
+  .stage.tall .click-hint {
+    position: static;
+    justify-self: stretch;
+    width: auto;
+    max-width: none;
+    margin-bottom: 10px;
+    transform: none;
+  }
+
+  .stage.tall .step-board {
+    margin-top: 0;
+  }
+
+  .stage.tall .step-board-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .stage.tall .time-more {
+    display: block;
+  }
+
+  .stage.tall .time-more::before {
+    display: none;
+  }
+
+  .stage.tall .stage-options {
+    margin-top: 16px;
+  }
+}
+
+/* Écran tactile large (tablette) : la molette y sert, pas les raccourcis du clavier. */
+@media (min-width: 960px) and (pointer: coarse) {
+  .transport {
+    grid-template-areas:
+      "scrub scrub scrub scrub scrub"
+      "wheel wheel wheel wheel wheel"
+      "time prev play next rate";
+  }
+
+  .wheel {
+    display: block;
+  }
+
+  .keys {
+    display: none;
+  }
+
+  .chip span,
+  .pill-btn,
+  .segmented span,
+  .chip-select {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
 }

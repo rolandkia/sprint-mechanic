@@ -357,7 +357,7 @@ export function analyzeRun(frames, opts = {}) {
     return {
       ok: false,
       error:
-        "L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis désigne-le avec « C'est moi, ici ».",
+        "L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis désigne-le avec « Me désigner ».",
     };
   }
 

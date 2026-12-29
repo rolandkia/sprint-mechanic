@@ -4,7 +4,7 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
+import { COLORS, drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
 import { strokeDabs } from './obstacles.js';
 import { renderCharts } from './charts.js';
 import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
@@ -12,6 +12,7 @@ import { listSessions, saveSession, deleteSession, summarize } from './history.j
 import { relinkTrack } from './relink.js';
 import { racePath } from './track.js';
 import { diagnoseSlow } from './slowmo.js';
+import { createWheel } from './wheel.js';
 import { canEncode, speedChoices, planFrames, holdFrames, followCrop, layout, composeFrame, encoderConfig, encodeVideo } from './export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,6 +45,7 @@ const state = {
   result: null,
   running: false,
   exporting: false, // export de la vidéo annotée en cours
+  readingFps: false, // cadence en cours de lecture dans le fichier
   livePts: null,
   abort: null,
 };
@@ -54,7 +56,7 @@ const view = { z: 1, cx: 0, cy: 0, follow: false };
 
 // Téléphone : la vidéo s'ouvre en grand pour repérer départ, fin et passages (voir « Vidéo en grand »).
 const phone = matchMedia('(max-width: 959px)');
-const fs = { open: false, portals: [] };
+const fs = { open: false, portals: [], back: null, direct: false };
 
 const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmt = (v, d) => (Number.isFinite(v) ? nf(d).format(v) : '—');
@@ -73,6 +75,7 @@ function showView(name, { scroll = true } = {}) {
   if (!VIEWS[name]) return;
   if (name !== 'video') closeFs();
   currentView = name;
+  document.body.dataset.view = name;
   for (const [key, id] of Object.entries(VIEWS)) $(id).hidden = key !== name;
   document.querySelectorAll('[data-view-target]').forEach((b) => {
     if (b.classList.contains('brand')) return;
@@ -165,9 +168,12 @@ video.addEventListener('loadedmetadata', async () => {
   $('stage').classList.add('has-video');
   $('stageOptions').hidden = false;
   document.body.classList.add('has-video');
-  videoWrap.style.setProperty('--ar', String(video.videoWidth / video.videoHeight));
+  const ar = video.videoWidth / video.videoHeight;
+  $('stage').style.setProperty('--ar', String(ar));
+  $('stage').classList.toggle('tall', ar < 0.9); // vidéo en hauteur : les commandes se rangent à côté
   $('scrub').max = String(video.duration);
   state.end = video.duration;
+  state.readingFps = true;
   resetView();
   resizeCanvas();
   updateCalibration();
@@ -178,6 +184,7 @@ video.addEventListener('loadedmetadata', async () => {
   const fromFile = await mp4Fps(state.file).catch(() => null);
   const detected = fromFile || (await detectFps(video).catch(() => null));
   if (detected && !$('fps').value) $('fps').value = detected;
+  state.readingFps = false;
   const f = fps();
   if (detected) {
     $('fpsHint').textContent =
@@ -190,7 +197,36 @@ video.addEventListener('loadedmetadata', async () => {
   }
   updateSteps();
   updateTime();
+  await showFirstImage();
+  prepareDetector();
 });
+
+/**
+ * Safari ne montre rien (du noir, donc aucun coureur à toucher) tant que l'instant demandé précède la première image,
+ * et certains fichiers commencent à 0,02 s : on avance alors jusqu'à elle. Sans effet si l'image est déjà là.
+ */
+async function showFirstImage() {
+  const { url } = state;
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const seen = () => {
+    ctx.drawImage(video, 0, 0, 1, 1); // (sans image à montrer, Safari ne dessine rien : le pixel reste transparent)
+    return ctx.getImageData(0, 0, 1, 1).data[3] > 0;
+  };
+  // (L'image met un instant à arriver ; un iPhone peut aussi l'attendre jusqu'au premier déplacement.)
+  const arrives = async () => {
+    for (let wait = 0; wait < 8; wait++) {
+      if (video.readyState >= 2 && seen()) return true;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    return false;
+  };
+  for (let i = 0; i < 6; i++) {
+    if ((await arrives()) || state.url !== url || !video.paused || state.running) return;
+    video.currentTime = (i + 0.5) / (fps() || 30);
+  }
+}
 
 video.addEventListener('error', () => {
   if (!state.url) return;
@@ -224,17 +260,18 @@ for (const zone of [$('dropzone'), document.querySelector('.stage')]) {
 
 function updateTime() {
   const t = video.currentTime || 0;
-  let txt = `${fmt(t, 3)} s`;
-  if (slow() > 1) txt += ` · réel ${fmt(t / slow(), 3)} s`;
+  const more = slow() > 1 ? [`réel ${fmt(t / slow(), 3)} s`] : [];
   // Repère : où l'on est dans la course (numéro de l'appui en cours).
   const now = t / slow();
   const cur = state.result?.ok ? currentStep(state.result, now) : null; // le même que la fiche sous la vidéo
-  if (cur) txt += ` · appui ${cur.index}`;
-  $('timeLabel').textContent = txt;
+  if (cur) more.push(`appui ${cur.index}`);
+  $('timeNow').textContent = `${fmt(t, 3)} s`;
+  $('timeMore').textContent = more.join(' · ');
   // Pendant un glissé, le curseur suit le doigt (l'image qui arrive est encore un peu en retard sur lui).
   if (!scrubbing) $('scrub').value = String(seekTarget());
   $('playIcon').setAttribute('d', video.paused ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
   $('btnPlay').setAttribute('aria-label', video.paused ? 'Lecture' : 'Pause');
+  wheel.draw();
 }
 
 function playLoop() {
@@ -295,18 +332,44 @@ function togglePlay() {
   else video.pause();
 }
 
-function stepFrame(dir) {
-  if (state.running) return;
+/** Numéro de l'image visée. */
+const targetFrame = () => Math.floor(seekTarget() * (fps() || 30) + 1e-6);
+
+/** Avancer de `n` images (reculer si n est négatif). */
+function stepFrame(n) {
+  if (state.running || !video.videoWidth) return;
   video.pause();
   const f = fps() || 30;
   // On vise le milieu de l'image voisine pour tomber exactement dessus.
-  const i = Math.floor(seekTarget() * f + 1e-6) + dir;
-  seek(Math.max(0, Math.min(video.duration - 1e-3, (i + 0.5) / f)));
+  seek(Math.max(0, Math.min(video.duration - 1e-3, (targetFrame() + n + 0.5) / f)));
+}
+
+const wheel = createWheel($('wheel'), { frame: targetFrame, step: stepFrame });
+
+/** ◀ ▶ : une image par appui ; maintenus, les images défilent. */
+function holdToStep(btn, dir) {
+  let timer = 0;
+  let held = false;
+  const again = () => {
+    held = true;
+    stepFrame(dir);
+    timer = setTimeout(again, 80);
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    held = false;
+    if (!e.button) timer = setTimeout(again, 350);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(type, () => clearTimeout(timer));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault()); // appui long : pas de menu
+  btn.addEventListener('click', () => {
+    if (!held) stepFrame(dir);
+    held = false;
+  });
 }
 
 $('btnPlay').addEventListener('click', togglePlay);
-$('btnPrev').addEventListener('click', () => stepFrame(-1));
-$('btnNext').addEventListener('click', () => stepFrame(1));
+holdToStep($('btnPrev'), -1);
+holdToStep($('btnNext'), 1);
 $('scrub').addEventListener('pointerdown', () => (scrubbing = true));
 const endScrub = () => {
   if (!scrubbing) return;
@@ -322,7 +385,11 @@ $('scrub').addEventListener('input', (e) => {
 $('rate').addEventListener('change', () => (video.playbackRate = Number($('rate').value)));
 
 document.addEventListener('keydown', (e) => {
-  if (!video.videoWidth || state.exporting || $('exportDialog').open || e.target.closest('input, select, textarea, button')) return;
+  if (!video.videoWidth || state.exporting || $('exportDialog').open) return;
+  // Un champ garde ses touches (sauf le curseur de temps : les flèches y vont image par image), et Espace appuie
+  // sur le bouton sélectionné. Le reste marche partout, même juste après un clic sur un bouton de la vidéo.
+  if (e.target.closest('input:not(#scrub):not([type="checkbox"]), select, textarea')) return;
+  if (e.key === ' ' && e.target.closest('button, a, summary, [type="checkbox"]')) return;
   if (e.key === 'ArrowLeft') stepFrame(-1);
   else if (e.key === 'ArrowRight') stepFrame(1);
   else if (e.key === ' ') {
@@ -379,7 +446,7 @@ function currentStep(r, now) {
   return c && now - c.to <= 0.5 ? c : null;
 }
 
-/** Mesures de la fiche du pas, dans l'ordre : [clé, libellé] (libellés du tableau des appuis). */
+/** Mesures de la fiche du pas, dans l'ordre : [clé, libellé] (ceux du tableau des appuis, au plus court). */
 const STEP_FIELDS = [
   ['length', 'Longueur'],
   ['time', 'Durée'],
@@ -389,7 +456,7 @@ const STEP_FIELDS = [
   ['trunk', 'Tronc'],
   ['shin', 'Tibia'],
   ['thigh', 'Cuisse libre'],
-  ['knee', 'Genou à la pose'],
+  ['knee', 'Genou'],
   ['foot', 'Pied'],
 ];
 
@@ -439,7 +506,8 @@ function stepFields(r) {
 const stepBoardShown = { show: null, r: null, c: null };
 function renderStepBoard(c) {
   const r = state.result;
-  const show = !!(r?.ok && state.frames && !state.running && video.videoWidth && $('showAngles').checked);
+  const pointing = fs.open && state.mode; // vidéo en grand : l'image prend la place pendant qu'on y touche quelque chose
+  const show = !!(r?.ok && state.frames && !state.running && video.videoWidth && $('showAngles').checked && !pointing);
   const last = stepBoardShown;
   if (show === last.show && r === last.r && c === last.c) return;
   Object.assign(last, { show, r, c });
@@ -527,7 +595,7 @@ function render() {
   if (state.running) {
     if (state.liveBox) {
       const { sx, sy, side } = state.liveBox;
-      drawBox(ctx, k, sx, sy, sx + side, sy + side, { label: 'recherche' });
+      drawBox(ctx, k, sx, sy, sx + side, sy + side, { label: state.livePts ? 'suivi' : 'recherche' });
     }
     drawSkeleton(ctx, k, state.livePts);
     return;
@@ -571,19 +639,22 @@ const CALIB_STEPS = [
 
 function setMode(mode) {
   // Sur téléphone, on se désigne et on place les plots sur la vidéo en grand.
-  if (mode && !fs.open && phone.matches) openFs(mode === 'calib' ? 'dist' : state.fixing ? 'show' : 'zone');
+  if (mode && !fs.open && phone.matches) openFs(mode === 'calib' ? 'dist' : state.fixing ? 'show' : 'zone', { direct: true });
+  if (!mode) fs.direct = false;
   state.mode = mode;
   if (mode) video.pause();
   $('btnCalib').setAttribute('aria-pressed', String(mode === 'calib'));
   $('btnPick').setAttribute('aria-pressed', String(mode === 'pick' && !state.fixing));
   $('btnFix').setAttribute('aria-pressed', String(mode === 'pick' && state.fixing));
   $('btnWall').setAttribute('aria-pressed', String(mode === 'wall'));
-  labelWallBtn();
+  labelModeButtons();
+  arrangeStage();
   videoWrap.classList.toggle('clickable', !!mode);
   videoWrap.classList.toggle('painting', mode === 'wall');
   state.pickBox = null;
   state.paint = null;
   state.brushAt = null;
+  updateRunButton();
   if (mode === 'pick') findPeople();
   else {
     detectToken++; // une recherche encore en cours ne s'affichera pas
@@ -599,17 +670,16 @@ function updateClickHint() {
   const hint = $('clickHint');
   if (state.mode === 'calib') {
     const n = state.calib.points.length;
-    hint.textContent = `Point ${n + 1}/4 : clique sur le plot « ${CALIB_STEPS[n]} »`;
+    hint.textContent = `Point ${n + 1}/4 : touche le plot « ${CALIB_STEPS[n]} »`;
   } else if (state.mode === 'pick') {
-    const n = state.people?.length;
-    if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection…';
-    else if (n) hint.textContent = `${n === 1 ? '1 coureur trouvé' : `${n} coureurs trouvés`} : touche ${state.fixing ? 'le bon' : 'le tien'}, ici ou sur sa vignette`;
-    else hint.textContent = 'Aucun coureur trouvé : touche-toi, ou trace un cadre autour de toi';
+    if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection, plus longue la première fois…';
+    else if (detectFailed) hint.textContent = 'Détection impossible sans connexion. Tu peux tracer un cadre autour de toi';
+    else if (state.people.length) hint.textContent = state.fixing ? 'Touche le bon coureur' : 'Mets la vidéo au départ, puis touche-\u2060toi';
+    else hint.textContent = 'Personne de repéré ici : avance la vidéo, ou trace un cadre autour de toi';
   } else if (state.mode === 'wall') {
-    hint.textContent = 'Peins le mur, le tapis ou le panneau derrière lequel tu passes (zoome pour plus de précision)';
+    hint.textContent = 'Peins ce qui te cache : mur, tapis, panneau';
   }
-  // Vidéo en grand : passé le premier trait, la consigne du pinceau laisse sa place à la vidéo (et aux traits).
-  hint.hidden = !state.mode || (state.mode === 'wall' && fs.open && state.obstacles.length > 0);
+  hint.hidden = !state.mode;
   renderPeopleStrip();
 }
 
@@ -617,7 +687,26 @@ function updateClickHint() {
 
 let detectToken = 0;
 let peopleReady = false;
+let detectFailed = false; // modèle impossible à charger (hors ligne, la première fois)
 let redetectTimer = 0;
+let detector = null; // { model, ready } : le détecteur demandé, prêt ou en route
+
+/**
+ * Le détecteur pèse une vingtaine de Mo la première fois : on le charge dès que la vidéo est ouverte, pour qu'il
+ * soit prêt quand on se désigne. (Sans connexion, l'échec est dit au moment où on en a besoin.)
+ */
+function prepareDetector() {
+  const model = $('model').value;
+  if (detector?.model !== model) {
+    const next = { model, ready: null };
+    next.ready = loadPose(model, 'IMAGE').then(
+      () => (peopleReady = true),
+      () => detector === next && (detector = null)
+    );
+    detector = next;
+  }
+  return detector.ready;
+}
 
 /** Cherche tous les coureurs sur l'image affichée (seulement la partie visible si on a zoomé). */
 async function findPeople({ keep = false } = {}) {
@@ -626,10 +715,13 @@ async function findPeople({ keep = false } = {}) {
   updateClickHint();
   let people = [];
   try {
+    await prepareDetector();
     people = await detectPeople(video, { model: $('model').value, region: visibleRegion() });
     peopleReady = true;
+    detectFailed = false;
   } catch (err) {
     console.error(err); // modèle indisponible (hors ligne) : on désigne l'athlète à la main
+    detectFailed = true;
   }
   if (token !== detectToken || state.mode !== 'pick') return;
   state.people = people;
@@ -660,7 +752,7 @@ function personCrop(q) {
   const [x0, y0, x1, y1] = q.box;
   const h = Math.max(40, 1.3 * (y1 - y0), (1.15 * (x1 - x0) * TH) / TW);
   const w = (h * TW) / TH;
-  ctx.fillStyle = '#14171a';
+  ctx.fillStyle = '#0b0c0e';
   ctx.fillRect(0, 0, TW, TH);
   try {
     ctx.drawImage(video, (x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h, 0, 0, TW, TH);
@@ -674,7 +766,9 @@ function personCrop(q) {
 function renderPeopleStrip() {
   const strip = $('peopleStrip');
   const people = state.mode === 'pick' ? state.people : null;
+  strip.style.setProperty('--n', String(people?.length || 1));
   strip.hidden = !people?.length;
+  $('peopleHelp').hidden = strip.hidden;
   if (strip.hidden) {
     strip.replaceChildren();
     return;
@@ -753,7 +847,11 @@ function applyTarget(target) {
   setMode(null);
   updateZone();
   updateFollowButton();
-  if (fs.open) toast(`C'est toi : l'analyse part de ${fmt(state.start, 2)} s`);
+  ignoreTaps();
+  if (fs.open) {
+    toast(`C'est toi : l'analyse part de ${fmt(state.start, 2)} s`);
+    selectMarkTab(defaultMarkTab()); // la suite s'ouvre d'elle-même
+  }
 }
 
 // ---------- Gestes sur la vidéo : toucher, tracer, glisser, pincer ----------
@@ -903,6 +1001,7 @@ function endPointer(e) {
   }
   if (g.kind === 'drag') state.drag = -1;
   else if (g.kind === 'tap' && state.running) {
+    if (tooSoon(e)) return;
     // Pendant l'analyse : toucher un coureur corrige le suivi à partir de cette image.
     state.anchors.push({ mediaTime: video.currentTime, x: g.p[0], y: g.p[1] });
     flash('Suivi corrigé : il repart du coureur touché');
@@ -975,8 +1074,10 @@ function obstaclesNow() {
   return zones;
 }
 
-/** Sur la vidéo en grand, le pinceau tient sur la ligne de « C'est moi, ici » et « Fin ici » : libellé court. */
-function labelWallBtn() {
+/** Le bouton du geste en cours sert à l'abandonner, ou à le finir. (En grand, le pinceau partage sa ligne : libellé court.) */
+function labelModeButtons() {
+  $('btnPick').textContent = state.mode === 'pick' && !state.fixing ? 'Annuler' : 'Me désigner';
+  $('btnCalib').textContent = state.mode === 'calib' ? 'Annuler' : 'Placer les 4 plots';
   $('btnWall').textContent = state.mode === 'wall' ? 'Terminé' : fs.open ? 'Obstacle' : 'Peindre un obstacle';
 }
 
@@ -1239,32 +1340,63 @@ document.querySelectorAll('input[name="calmode"]').forEach((r) =>
 
 // ---------- Temps de passage ----------
 
+// Marquer ou retirer un repère, se désigner ou lancer l'analyse change ce qui est sous le doigt (« Lancer l'analyse »
+// peut arriver à la place d'« Arrivée ») : le second toucher d'un double toucher est ignoré, sauf sur la lecture.
+// (`timeStamp` : l'instant du toucher ; quand l'analyse démarre, il est traité bien plus tard.)
+let quietUntil = -Infinity;
+const ignoreTaps = (ms = 400) => (quietUntil = performance.now() + ms);
+const tooSoon = (e) => e.timeStamp < quietUntil;
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!tooSoon(e) || e.target.closest('.transport')) return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true
+);
+function markHere(d) {
+  addPassage(d);
+  ignoreTaps();
+}
+// Vidéo en grand : un repère garde sa place quand il est marqué (rangés par distance).
+const markOrder = (d) => String(10 + [...trackMarks(), ...state.passages].filter((m) => m.d < d - 0.011).length);
+
 function renderPassages() {
   const list = $('passages');
+  const marks = trackMarks();
+  const part = (className, text) => Object.assign(document.createElement('span'), { className, textContent: text });
   list.replaceChildren(
     ...state.passages.map((p, i) => {
       const li = document.createElement('li');
-      const txt = document.createElement('span');
-      txt.textContent = `${fmt(p.mediaTime / slow(), 2)} s → ${fmt(p.d, p.d % 1 ? 1 : 0)} m`;
+      li.style.order = markOrder(p.d);
+      const where = `${fmt(p.d, p.d % 1 ? 1 : 0)} m`;
+      const name = marks.find((m) => sameMark(m.d, p.d))?.name;
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'pass-go';
+      go.title = 'Aller à cet instant';
+      go.append(part('pass-name', name || where), ...(name ? [part('pass-where', where)] : []), part('pass-time', `${fmt(p.mediaTime / slow(), 2)} s`));
+      go.addEventListener('click', () => {
+        if (!state.running) video.currentTime = p.mediaTime;
+      });
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'remove';
-      del.textContent = 'Retirer';
+      del.append(part('', 'Retirer'), svgIcon('i-close'));
       del.setAttribute('aria-label', `Retirer le passage à ${p.d} m`);
-      del.addEventListener('click', (e) => {
-        e.stopPropagation();
+      del.addEventListener('click', () => {
         state.passages.splice(i, 1);
+        ignoreTaps();
         renderPassages();
         remeasure();
       });
-      li.title = 'Aller à cet instant';
-      li.addEventListener('click', () => {
-        if (!state.running) video.currentTime = p.mediaTime;
-      });
-      li.append(txt, del);
+      li.append(go, del);
       return li;
     })
   );
+  renderPresets();
+  labelPassage();
   renderScrubMarks();
 }
 
@@ -1279,7 +1411,37 @@ function addPassage(d) {
   remeasure();
   if (fs.open) toast(`Passage à ${fmt(d, d % 1 ? 1 : 0)} m : ${fmt(video.currentTime / slow(), 2)} s`);
 }
-$('btnPassage').addEventListener('click', () => addPassage(num('passDist')));
+$('btnPassage').addEventListener('click', () => markHere(num('passDist')));
+
+/** Le bouton dit quelle distance il marque, et s'il en déplace une déjà marquée. En noir quand c'est la chose à faire. */
+function labelPassage() {
+  const d = num('passDist');
+  const known = state.passages.some((p) => p.d === d);
+  const free = !trackMarks().length; // sans course choisie, c'est lui qui marque les repères
+  $('btnPassage').textContent = `${known ? 'Déplacer' : 'Marquer'} ${Number.isFinite(d) ? `${fmt(d, d % 1 ? 1 : 0)} m ` : ''}ici`;
+  $('btnPassage').classList.toggle('next', free && !known);
+  $('passDist').classList.toggle('next', free && known); // d'abord une autre distance
+  $('passHint').textContent = !free
+    ? "Va à l'instant où tu passes, puis touche le repère."
+    : state.passages.length
+      ? 'Encore un repère : change la distance, puis marque-le.'
+      : "Va à l'instant d'un repère et marque sa distance.";
+  watchMarks(free ? 'passageAdd' : 'passPresets');
+}
+$('passDist').addEventListener('input', labelPassage);
+
+// Ordinateur : quand le repère à marquer, en noir, est à l'écran, le bouton du bas qui y menait s'efface.
+let watchedMarks = '';
+const marksWatcher = new IntersectionObserver((seen) => document.body.classList.toggle('marks-seen', seen.at(-1).isIntersecting), {
+  rootMargin: '-70px 0px -120px 0px',
+  threshold: 1,
+});
+function watchMarks(id) {
+  if (id === watchedMarks) return;
+  watchedMarks = id;
+  marksWatcher.disconnect();
+  marksWatcher.observe($(id));
+}
 
 // Course sur piste : repères connus (départ, sortie du dernier virage, arrivée) proposés d'un toucher.
 function trackChoice() {
@@ -1287,29 +1449,63 @@ function trackChoice() {
   const lane = Math.min(9, Math.max(1, Math.round(num('lane')) || 1));
   return race ? { race, lane } : null;
 }
-function renderPresets() {
+/** Repères connus de la course choisie : [{ name, d }] (vide sans course). */
+function trackMarks() {
   const choice = trackChoice();
-  $('raceHint').hidden = !choice;
-  const box = $('passPresets');
-  box.hidden = !choice;
-  if (!choice) return box.replaceChildren();
+  if (!choice) return [];
   const path = racePath(choice.race, choice.lane);
-  const marks = [['Départ', 0]];
-  if (path.bendExit > 0 && path.bendExit < path.D) marks.push(['Sortie du virage', path.bendExit]);
-  marks.push(['Arrivée', path.D]);
+  const marks = [{ name: 'Départ', d: 0 }];
+  if (path.bendExit > 0 && path.bendExit < path.D) marks.push({ name: 'Sortie du virage', d: path.bendExit });
+  marks.push({ name: 'Arrivée', d: path.D });
+  return marks;
+}
+const sameMark = (a, b) => Math.abs(a - b) < 0.011; // (distances gardées au centimètre)
+
+/** Boutons des repères pas encore marqués ; ceux qui le sont passent dans la liste, d'où on les retire. */
+function renderPresets() {
+  const marks = trackMarks();
+  const onTrack = marks.length > 0;
+  $('raceHint').hidden = !onTrack;
+  $('lane').hidden = !onTrack || trackChoice().race <= 110; // en ligne droite, le couloir ne change rien
+  $('markDist').classList.toggle('on-track', onTrack);
+  document.querySelector(`input[name="racePick"][value="${$('race').value}"]`).checked = true;
+  const todo = marks.filter((m) => !state.passages.some((p) => sameMark(p.d, m.d)));
+  // À marquer maintenant, en noir : les deux bouts de la course d'abord, la sortie du virage en plus.
+  const next = ['Départ', 'Arrivée', 'Sortie du virage'].map((name) => todo.find((m) => m.name === name)).find(Boolean);
+  const box = $('passPresets');
+  box.hidden = !onTrack;
+  const other = document.createElement('button');
+  other.type = 'button';
+  other.className = 'pill-btn pass-other';
+  other.textContent = 'Autre repère';
+  other.addEventListener('click', () => {
+    $('markDist').classList.toggle('add-open');
+    if ($('markDist').classList.contains('add-open')) $('passDist').focus();
+  });
   box.replaceChildren(
-    ...marks.map(([name, d]) => {
+    ...todo.map(({ name, d }) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'pill-btn';
-      b.textContent = `${name} · ${fmt(d, d % 1 ? 1 : 0)} m`;
+      b.className = name === next.name ? 'pill-btn next' : 'pill-btn';
+      b.style.order = markOrder(d);
+      b.innerHTML = '<span class="pass-name"></span><span class="pass-where"></span>';
+      b.firstChild.textContent = name;
+      b.lastChild.textContent = `${fmt(d, d % 1 ? 1 : 0)} m`;
       b.title = `Marquer le passage « ${name} » à l'instant affiché`;
-      b.addEventListener('click', () => addPassage(+d.toFixed(2)));
+      b.addEventListener('click', () => markHere(+d.toFixed(2)));
       return b;
-    })
+    }),
+    other
   );
 }
-for (const id of ['race', 'lane']) $(id).addEventListener('change', () => (renderPresets(), remeasure()));
+for (const id of ['race', 'lane']) $(id).addEventListener('change', () => (renderPassages(), remeasure()));
+// La course se choisit d'un toucher ; le menu `#race`, masqué, garde la valeur que lit le reste de l'app.
+document.querySelectorAll('input[name="racePick"]').forEach((r) =>
+  r.addEventListener('change', () => {
+    $('race').value = r.value;
+    $('race').dispatchEvent(new Event('change'));
+  })
+);
 renderPresets();
 
 /** Zone analysée (teinte du rail) et temps de passage (traits) sur la barre de temps. */
@@ -1359,11 +1555,22 @@ function fillMarkBar() {
     portal($('calibBtns'), $('markDist'));
     portal($('calibLabel'), $('markDist'));
   } else {
+    portal($('raceRow'), $('markDist'));
+    portal($('passages'), $('markDist'));
     portal($('passPresets'), $('markDist'));
     portal($('passageAdd'), $('markDist'));
   }
   portal($('playerOptions'), $('markShow'));
   portal($('btnFix'), $('markShow'));
+  portal($('runBar'), $('playerTray'));
+}
+
+/** Pendant qu'on pointe (se désigner, peindre, placer les plots), le zoom quitte l'image pour la ligne de lecture. */
+function arrangeStage() {
+  $('stage').dataset.mode = state.mode || '';
+  const home = fs.open && state.mode ? $('transport') : $('videoUi');
+  if ($('zoomBar').parentElement !== home) home.append($('zoomBar'));
+  $('btnFsClose').setAttribute('aria-label', state.mode && !fs.direct ? 'Annuler' : 'Fermer la vidéo en grand');
 }
 
 /** Onglet ouvert d'office : ce qui reste à repérer, ou l'affichage une fois l'analyse faite. */
@@ -1375,20 +1582,33 @@ function defaultMarkTab() {
 }
 
 function selectMarkTab(tab) {
+  $('stage').dataset.tab = tab;
   document.querySelector(`input[name="markTab"][value="${tab}"]`).checked = true;
   for (const panel of document.querySelectorAll('.mark-panel')) panel.hidden = panel.dataset.panel !== tab;
 }
 
-function openFs(tab) {
+// Commandes plus longues que la place qui reste : leur bas s'estompe tant qu'il y a une suite à faire défiler.
+const tray = $('playerTray');
+const markMore = () =>
+  // (Le bouton noir, collé en bas de la liste, porte son propre fondu.)
+  $('player').classList.toggle('tray-more', tray.scrollHeight - tray.scrollTop - tray.clientHeight > 6 && !$('btnRun').offsetHeight);
+tray.addEventListener('scroll', markMore, { passive: true });
+new ResizeObserver(markMore).observe(tray);
+new MutationObserver(markMore).observe(tray, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+
+/** back : { view, y } où revenir en refermant ; direct : ouverte pour pointer (la croix referme alors tout). */
+function openFs(tab, { back = null, direct = false } = {}) {
   if (!phone.matches || !video.videoWidth || state.exporting) return;
   if (!fs.open) {
-    fs.open = true;
+    Object.assign(fs, { open: true, back, direct });
     fillMarkBar();
-    labelWallBtn();
+    labelModeButtons();
+    arrangeStage();
     $('markBar').hidden = false;
     $('stage').classList.add('fs');
     document.documentElement.classList.add('fs-open');
     // Le geste « retour » referme la vidéo en grand au lieu de quitter l'app.
+    history.scrollRestoration = 'manual';
     history.pushState({ fs: true }, '');
   }
   selectMarkTab(tab || defaultMarkTab());
@@ -1400,16 +1620,44 @@ function closeFs({ fromHistory = false } = {}) {
   if (state.mode) setMode(null);
   hideToast();
   unportal();
-  labelWallBtn();
+  labelModeButtons();
+  arrangeStage();
   $('markBar').hidden = true;
   $('stage').classList.remove('fs');
   document.documentElement.classList.remove('fs-open');
   if (!fromHistory && history.state?.fs) history.back();
+  const { back } = fs;
+  fs.back = null;
+  if (back) {
+    showView(back.view, { scroll: false });
+    window.scrollTo(0, back.y);
+  }
+}
+
+/**
+ * Revoir un instant de la course sur la vidéo, depuis les résultats. Sur téléphone, elle s'ouvre en grand, et la
+ * refermer ramène à l'endroit où on lisait.
+ */
+function reviewAt(mediaTime) {
+  const back = { view: currentView, y: window.scrollY };
+  video.pause();
+  video.currentTime = Math.min(video.duration - 1e-3, mediaTime);
+  showView('video');
+  openFs('show', { back });
 }
 
 $('btnFull').addEventListener('click', () => openFs());
-$('btnFsClose').addEventListener('click', () => closeFs());
-document.querySelectorAll('.fs-open').forEach((b) => b.addEventListener('click', () => openFs(b.dataset.fsTab)));
+$('btnFsClose').addEventListener('click', () => {
+  // Une consigne en cours : la croix l'abandonne, la vidéo reste en grand (sauf si elle s'est ouverte pour ça).
+  if (state.mode && !fs.direct) setMode(null);
+  else closeFs();
+});
+document.querySelectorAll('.fs-open').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (b.dataset.fsTab === 'zone' && !state.target) setMode('pick');
+    else openFs(b.dataset.fsTab);
+  })
+);
 document.querySelectorAll('input[name="markTab"]').forEach((r) =>
   r.addEventListener('change', () => {
     if (state.mode) setMode(null); // changer d'onglet abandonne la désignation ou les plots en cours
@@ -1446,12 +1694,12 @@ function updateCalibration() {
   label.classList.remove('ok');
   if (pts.length < 4) {
     label.textContent = pts.length
-      ? `${pts.length}/4 points placés.`
-      : "Touche les 4 plots sur la vidéo, dans l'ordre du schéma.";
+      ? `${pts.length}/4 plots placés.`
+      : "Touche les 4 plots sur la vidéo, dans l'ordre indiqué.";
   } else if (!(d1 !== d2 && w > 0)) {
     label.textContent = 'Les repères A et B doivent être différents, et la largeur du couloir positive.';
   } else if (!isConvexQuad(pts)) {
-    label.textContent = "Les 4 points se croisent : respecte l'ordre 1-2-3-4 du schéma (Effacer pour recommencer).";
+    label.textContent = "Les 4 points se croisent : efface-les, puis touche les plots dans l'ordre indiqué.";
   } else {
     const H = computeHomography(pts, [[d1, 0], [d2, 0], [d2, w], [d1, w]]);
     const Hinv = H && invertH(H);
@@ -1477,13 +1725,21 @@ function updateZone() {
     `Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s` + (n ? ` (${n} images)` : '') + ` · ${who}.`;
   $('zoneLabel').classList.toggle('ok', !!state.target);
   renderScrubMarks();
-  // Contexte de la course dans la barre d'app : vidéo, cadence, durée analysée.
-  // (Contexte d'abord, nom du fichier en dernier : sur téléphone, c'est lui qui est tronqué.)
-  const shortName = (state.fileName || '').replace(/\.[^.]+$/, '');
-  $('appbarSub').textContent = [fps() > 0 ? `${fmt(fps(), 0)} i/s` : '', `${fmt(end - state.start, 1)} s analysées`, shortName]
-    .filter(Boolean)
-    .join(' · ');
   updateSteps();
+}
+
+/**
+ * Contexte de la course dans la barre d'app : cadence, durée analysée (ou à analyser), puis le nom du fichier, en
+ * dernier car c'est lui qui est tronqué sur téléphone.
+ */
+function renderContext() {
+  if (!video.videoWidth) return;
+  const shortName = (state.fileName || '').replace(/\.[^.]+$/, '');
+  const file = document.createElement('span');
+  file.className = 'brand-file'; // (masqué dans les résultats, où le nom est en tête du dossard)
+  file.textContent = shortName && ` · ${shortName}`;
+  const time = `${fmt((state.end ?? video.duration) - state.start, 1)} s ${state.result?.ok && !state.stale ? 'analysées' : 'à analyser'}`;
+  $('appbarSub').replaceChildren([fps() > 0 ? `${fmt(fps(), 0)} i/s` : '', time].filter(Boolean).join(' · '), file);
 }
 
 function updateSteps() {
@@ -1500,10 +1756,11 @@ function updateSteps() {
   const n = state.passages.length;
   $('stepVideoSum').textContent = loaded && fps() > 0 ? `${fmt(fps(), 0)} i/s${slow() > 1 ? `, ralenti ×${slow()}` : ''}` : loaded ? 'cadence à indiquer' : '';
   $('stepZoneSum').textContent = !loaded ? '' : state.target ? 'athlète choisi' : 'à désigner';
+  $('zoneFsText').textContent = state.target ? 'Changer le départ ou la fin' : 'Me désigner sur la vidéo';
   $('stepCalibSum').textContent = !loaded
     ? ''
     : calMode() === 'taille'
-      ? [race ? `${race.race} m, couloir ${race.lane}` : '', n ? `${n} passage${n > 1 ? 's' : ''}` : 'sans passage'].filter(Boolean).join(' · ')
+      ? [n ? `${n} passage${n > 1 ? 's' : ''}` : 'sans passage', race ? `${race.race} m` : ''].filter(Boolean).join(' · ')
       : state.calib.H
         ? '4 plots placés'
         : 'plots à placer';
@@ -1512,6 +1769,15 @@ function updateSteps() {
   $('markTabZone').classList.toggle('done', !!state.target);
   $('markTabDist').classList.toggle('done', $('stepCalib').classList.contains('done'));
   $('markTabDistText').textContent = calMode() === 'plots' ? 'Plots' : 'Passages';
+  const canShow = !!state.frames || calMode() === 'plots';
+  $('markTabShow').hidden = !canShow;
+  $('playerOptions').hidden = !canShow;
+  // Résultats encore vides, vidéo déjà ouverte : on y revient au lieu d'en proposer une autre.
+  $('emptyText').textContent = loaded
+    ? "Ta vidéo est prête : il reste à lancer l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée."
+    : "Ajoute la vidéo de ta course et lance l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée.";
+  $('emptyGo').textContent = loaded ? 'Continuer ma vidéo' : 'Ajouter une vidéo';
+  renderContext();
   focusStep();
   updateRunButton();
 }
@@ -1527,16 +1793,84 @@ function focusStep() {
   autoStep = next;
 }
 
-/**
- * Le bouton au pouce change de rôle : lancer l'analyse, puis voir les résultats,
- * puis relancer dès qu'un réglage a changé.
- */
+// ---------- La prochaine étape, sur un seul bouton ----------
+// Le bouton toujours visible dit quoi faire maintenant, et y emmène : se désigner, marquer ses passages, lancer
+// l'analyse, voir les résultats, puis relancer dès qu'un réglage a changé.
+
+/** Ce qu'il reste à faire, ou '' sans vidéo. */
+function nextStep() {
+  if (!video.videoWidth) return '';
+  if (state.result) return state.result.ok && !state.stale ? 'results' : 'again';
+  if (!(fps() > 0) && !state.readingFps) return 'fps';
+  if (!state.target) return 'pick';
+  return distancesToGive() ? 'dist' : 'run';
+}
+
+/** Reste-t-il des distances à donner avant l'analyse ? Seulement dans les modes qui en demandent. */
+function distancesToGive() {
+  if (calMode() === 'taille') return state.passages.length < 2;
+  return calMode() === 'plots' && !state.calib.H;
+}
+
+const NEXT_LABEL = {
+  fps: 'Indiquer la cadence',
+  pick: 'Me désigner',
+  dist: 'Marquer mes passages',
+  run: "Lancer l'analyse",
+  results: 'Voir mes résultats',
+  again: "Relancer l'analyse",
+};
+
 function updateRunButton() {
+  const next = nextStep();
   const btn = $('btnRun');
-  const loaded = !!video.videoWidth;
-  const fresh = !!state.result?.ok && !state.stale;
-  btn.disabled = !loaded || state.running;
-  btn.textContent = fresh ? 'Voir mes résultats' : state.result ? "Relancer l'analyse" : "Lancer l'analyse";
+  const one = state.passages.length === 1; // il en faut deux pour caler les distances
+  // Pendant qu'on pointe sur la vidéo, il rappelle le geste attendu, et « Annuler » prend place dessous.
+  const pointing = { pick: state.fixing ? 'Touche le bon coureur' : 'Touche-toi sur la vidéo', calib: 'Touche les 4 plots sur la vidéo' }[state.mode];
+  document.body.dataset.next = next;
+  btn.disabled = !next || state.running || !!pointing;
+  btn.classList.toggle('cue', !!pointing);
+  $('btnUnpoint').hidden = !pointing;
+  btn.textContent =
+    pointing ||
+    (next === 'dist' && calMode() === 'plots'
+      ? 'Placer mes 4 plots'
+      : next === 'dist' && one
+        ? 'Marquer mon 2e passage'
+        : NEXT_LABEL[next] || NEXT_LABEL.run);
+  // On peut se passer de ces deux étapes : l'analyse suit alors le plus grand coureur, à l'échelle de ta taille.
+  const skip = $('btnRunNow');
+  skip.hidden = state.running || !!pointing || !(next === 'pick' || (next === 'dist' && calMode() === 'taille'));
+  $('passHint').hidden = !(next === 'dist' && calMode() === 'taille'); // (vidéo en grand)
+  $('passHint').classList.toggle('seen', one && !!trackChoice()); // déjà fait une fois : il cède sa place si elle manque
+  skip.textContent = next === 'pick' ? 'Analyser sans me désigner' : one ? 'Analyser sans 2e passage' : 'Analyser sans passages';
+}
+
+/** Ouvre une étape de la page, amène son réglage à l'écran et le signale. */
+function goToStep(id, control) {
+  $(id).open = true;
+  control.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  control.focus({ preventScroll: true });
+  $(id).classList.remove('pointed');
+  void $(id).offsetWidth; // (relance le signal si on touche deux fois)
+  $(id).classList.add('pointed');
+}
+
+function doNextStep() {
+  const next = nextStep();
+  if (next === 'results') return showView('results');
+  if (next === 'fps') {
+    closeFs();
+    return goToStep('stepVideo', $('fps'));
+  }
+  if (next === 'pick') return setMode('pick');
+  if (next === 'dist') {
+    if (calMode() === 'plots') return $('btnCalib').click();
+    if (phone.matches) return openFs('dist');
+    closeFs();
+    return goToStep('stepCalib', document.querySelector('#passPresets .next') || document.querySelector('input[name="racePick"]:checked'));
+  }
+  return run();
 }
 
 function markStale() {
@@ -1581,7 +1915,7 @@ function checkSlow(result) {
   return diagnoseSlow(byFactor, current);
 }
 
-/** Alerte « vidéo ralentie », sous le panneau des résultats et près du bouton d'analyse. */
+/** Alerte « vidéo ralentie », sous le dossard des résultats et près du bouton d'analyse. */
 function renderSlowHint(d) {
   for (const id of ['slowHint', 'slowHintVideo']) {
     const box = $(id);
@@ -1718,7 +2052,7 @@ function thumbnail(pts, { width = 132, height = 176, marker = true } = {}) {
   const w = (h * TW) / TH;
   const sx = (x0 + x1) / 2 - w / 2;
   const sy = (y0 + y1) / 2 - h / 2;
-  ctx.fillStyle = '#14171a';
+  ctx.fillStyle = '#0b0c0e';
   ctx.fillRect(0, 0, TW, TH);
   try {
     ctx.drawImage(video, sx, sy, w, h, 0, 0, TW, TH);
@@ -1735,8 +2069,8 @@ function thumbnail(pts, { width = 132, height = 176, marker = true } = {}) {
   ctx.lineTo(hx + 10, hy - 12);
   ctx.lineTo(hx, hy);
   ctx.closePath();
-  ctx.fillStyle = '#ffd23f';
-  ctx.strokeStyle = 'rgba(31, 27, 22, 0.8)';
+  ctx.fillStyle = COLORS.calib;
+  ctx.strokeStyle = COLORS.badgeInk;
   ctx.lineWidth = 1.5;
   ctx.fill();
   ctx.stroke();
@@ -1810,8 +2144,15 @@ function flash(text) {
 }
 
 function setRunning(on) {
-  if (on) closeFs(); // l'avancement et « Annuler » sont dans la page
+  if (on) {
+    fs.back = null;
+    closeFs(); // l'avancement et « Annuler » sont dans la page, sous la vidéo où le squelette se pose
+    if (phone.matches) window.scrollTo(0, 0);
+  }
   state.running = on;
+  ignoreTaps(on ? 1000 : 400);
+  document.body.classList.toggle('running', on);
+  $('btnWall').disabled = on;
   $('progress').hidden = !on;
   $('btnRun').hidden = on;
   for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
@@ -1858,7 +2199,7 @@ async function run({ from = null } = {}) {
   if (n < 10) return showError('La zone à analyser est trop courte.');
   if (n > 3000) {
     return showError(
-      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « C'est moi, ici » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
+      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « Me désigner » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
     );
   }
 
@@ -1912,8 +2253,7 @@ async function run({ from = null } = {}) {
         const remaining = ((performance.now() - started) / done) * (total - done) / 1000;
         label.textContent =
           `Image ${done} / ${total}` +
-          (done > 5 ? ` · environ ${Math.ceil(remaining)} s restantes` : '') +
-          ' · pas toi ? Touche-toi sur la vidéo';
+          (done > 5 ? ` · encore ${Math.ceil(remaining)} s` : '');
       },
     });
     // Relecture dans les deux sens : les trous où l'athlète était visible sont comblés de proche en proche
@@ -1965,10 +2305,9 @@ async function run({ from = null } = {}) {
   }
 }
 
-$('btnRun').addEventListener('click', () => {
-  if (state.result?.ok && !state.stale) showView('results');
-  else run();
-});
+$('btnRun').addEventListener('click', doNextStep);
+$('btnRunNow').addEventListener('click', () => run());
+$('btnUnpoint').addEventListener('click', () => setMode(null));
 $('btnCancel').addEventListener('click', () => state.abort?.abort());
 
 // ---------- Résultats ----------
@@ -2041,8 +2380,8 @@ function showResults(r, { open = true } = {}) {
         : s.mode === 'passages'
           ? 'calé sur tes temps de passage'
           : "échelle d'après ta taille";
-  // (Le nom de la course est déjà en tête du panneau.)
-  $('resultsMeta').textContent = `${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
+  // (Le nom de la course est déjà en tête du dossard.)
+  $('resultsMeta').textContent = `${s.validSteps} pas mesurés · ${source} · ${fmt(s.fps, 0)}\u00a0images/s`;
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
@@ -2096,7 +2435,7 @@ function showResults(r, { open = true } = {}) {
     );
   }
   if (noDist) rows.push(measure('Vitesse et longueur de pas', '—', '', 'ajoute des temps de passage à l’étape 3'));
-  // Le panneau porte le chiffre principal et trois lignes ; le reste passe dessous, sur fond clair.
+  // Le dossard porte le chiffre principal et trois lignes ; le reste passe dessous, sur fond clair.
   const board = rows.slice(0, 4);
   const more = rows.slice(4);
   // Après une correction (vignette retirée, passage ajouté) : les chiffres qui ont changé restent allumés.
@@ -2112,7 +2451,7 @@ function showResults(r, { open = true } = {}) {
   $('kpisMore').replaceChildren(...more);
   $('kpisMore').hidden = !more.length;
   $('resultsTitle').textContent = (state.fileName || '').replace(/\.[^.]+$/, '') || 'Ta course';
-  $('boardLamps').replaceChildren(...(r.confidence?.global ? [confDots({ score: r.confidence.global, why: ['moyenne des mesures'] })] : []));
+  $('boardLamps').replaceChildren(...(r.confidence?.global ? ['Confiance', confDots({ score: r.confidence.global, why: ['moyenne des mesures'] })] : []));
   renderRail(r);
 
   $('warnings').replaceChildren(
@@ -2161,7 +2500,7 @@ function showResults(r, { open = true } = {}) {
 
 // ---------- Frise des appuis ----------
 
-/** La course sur une règle de temps : un trait par appui (bleu à gauche, vert à droite), trous hachurés. */
+/** La course sur une règle de temps : un trait par appui (bleu à gauche, orange à droite), trous hachurés. */
 function renderRail(r) {
   const cs = r.contacts;
   const rail = $('rail');
@@ -2190,8 +2529,8 @@ function renderRail(r) {
   track.style.setProperty('--tick', `${Math.max(2, Math.min(8, Math.floor((track.clientWidth || 340) / (cs.length * 1.7))))}px`);
   track.replaceChildren(...marks);
   const hiddenSteps = r.summary.hiddenSteps || 0;
-  track.setAttribute('aria-label', `Frise de la course : ${cs.length} appuis en ${fmt(t1 - t0, 1)} secondes` + (hiddenSteps ? `, dont des passages où tu n'es pas visible` : ''));
-  $('railInfo').textContent = `${cs.length} appuis` + (hiddenSteps ? ` · ${hiddenSteps} pas estimés` : '');
+  track.setAttribute('aria-label', `Frise de la course : ${cs.length} appuis en ${fmt(t1 - t0, 1)} secondes` + (hiddenSteps ? `, avec des moments où tu n'es pas visible` : ''));
+  $('railInfo').textContent = `${cs.length} appuis vus`;
   $('railEnd').textContent = `${fmt(t1 - t0, 1)} s`;
   track.classList.toggle('clickable', !!video.videoWidth);
 }
@@ -2203,9 +2542,7 @@ $('railTrack').addEventListener('click', (e) => {
   const box = e.currentTarget.getBoundingClientRect();
   const t = cs[0].td + ((e.clientX - box.left) / box.width) * (cs[cs.length - 1].to - cs[0].td);
   const c = cs.reduce((a, b) => (Math.abs((b.td + b.to) / 2 - t) < Math.abs((a.td + a.to) / 2 - t) ? b : a));
-  video.pause();
-  video.currentTime = Math.min(video.duration - 1e-3, (c.tech ? c.tech.t : (c.td + c.to) / 2) * slow());
-  showView('video', { scroll: false });
+  reviewAt((c.tech ? c.tech.t : (c.td + c.to) / 2) * slow());
 });
 
 // ---------- Historique des séances (sur l'appareil) ----------
@@ -2352,7 +2689,7 @@ function renderReview() {
       ? `${doubt === 1 ? '1 vignette marquée' : `${doubt} vignettes marquées`} « à vérifier » : d'après la relecture du suivi, ce coureur était ailleurs que toi juste avant. Regarde-${doubt === 1 ? 'la' : 'les'} en premier.`
       : '',
     off === 1
-      ? "1 passage retiré : tu y es compté comme non visible, ses pas sont estimés d'après ceux d'avant et d'après."
+      ? "1 vignette retirée : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après."
       : off
         ? `${off} vignettes retirées : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après.`
         : '',
@@ -2385,7 +2722,7 @@ function toggleThumb(th) {
   if (!result.ok) {
     th.off = !th.off;
     $('reviewNote').hidden = false;
-    $('reviewNote').textContent = "Impossible de retirer ce passage : il ne resterait pas assez d'images pour mesurer la course.";
+    $('reviewNote').textContent = "Impossible de retirer cette vignette : il ne resterait pas assez d'images pour mesurer la course.";
     return;
   }
   state.frames = frames;
@@ -2646,11 +2983,11 @@ $('btnKinoSave').addEventListener('click', () => {
   c.width = W * figs.length;
   c.height = H + 44;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#14171a';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, c.width, c.height);
   figs.forEach((fig, i) => {
     ctx.drawImage(fig.querySelector('canvas'), i * W, 0);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#0b0c0e';
     ctx.font = '700 18px Barlow, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(fig.querySelector('figcaption').textContent, i * W + W / 2, H + 28);
@@ -2773,13 +3110,8 @@ function renderTable(r) {
       });
       const go = () => {
         if (!video.videoWidth) return;
-        video.pause();
         // Appui mesuré : image de la pose du pied (les angles affichés y correspondent au tableau).
-        const t = c.tech ? c.tech.t * slow() + 0.4 / (fps() || 30) : ((c.td + c.to) / 2) * slow();
-        video.currentTime = Math.min(video.duration - 1e-3, t);
-        showView('video', { scroll: false });
-        if (phone.matches) openFs('show');
-        else document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        reviewAt(c.tech ? c.tech.t * slow() + 0.4 / (fps() || 30) : ((c.td + c.to) / 2) * slow());
       };
       tr.addEventListener('click', go);
       tr.addEventListener('keydown', (e) => {
@@ -2791,12 +3123,10 @@ function renderTable(r) {
 }
 
 $('btnReplay').addEventListener('click', () => {
-  const c = state.result?.contacts?.[0];
+  const cs = state.result?.contacts || [];
+  const c = cs.find((k) => k.tech) || cs[0]; // le premier appui mesuré : sa fiche a des chiffres à montrer
   if (!c || !video.videoWidth) return;
-  video.pause();
-  video.currentTime = Math.min(video.duration - 1e-3, ((c.td + c.to) / 2) * slow());
-  showView('video');
-  openFs('show');
+  reviewAt((c.tech ? c.tech.t : (c.td + c.to) / 2) * slow());
 });
 
 $('btnCsv').addEventListener('click', () => {
@@ -3027,7 +3357,7 @@ async function openExport() {
   $('btnExportSave').lastChild.textContent = isTouch() ? 'Enregistrer ou partager' : 'Télécharger la vidéo';
   exportStage('setup');
   $('exportDialog').showModal();
-  // Les chiffres de la fiche sont dans la police du panneau : elle doit être chargée avant de dessiner.
+  // Les chiffres de la fiche sont dans la police du dossard : elle doit être chargée avant de dessiner.
   await Promise.all(['800 20px "Big Shoulders Display"', '700 20px "Big Shoulders Display"'].map((f) => document.fonts.load(f).catch(() => {})));
   await exportPreview();
 }
