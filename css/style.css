@@ -926,7 +926,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .player-actions {
-  flex: 1 0 auto;
+  flex: 1 1 auto; /* (rétrécit : sur téléphone, « Changer de vidéo » passe à la ligne au lieu d'élargir la page) */
 }
 
 .player-actions .link-btn {
