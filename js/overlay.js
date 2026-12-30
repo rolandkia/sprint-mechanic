@@ -2,21 +2,51 @@
 // Toutes les coordonnées reçues sont en pixels de la vidéo ; `k` convertit en pixels du canvas.
 // Quand on zoome, `k` grandit et le contexte est décalé : seule la partie visible apparaît.
 
+import { project } from './camera.js';
 import { applyH } from './geometry.js';
 
+// Bleu et orange : le couple de pieds qu'un daltonien distingue le mieux, plus clair ici que sur la page.
+// Tout trait posé sur l'image est bordé de noir : il reste visible sur la piste, l'herbe et un fond blanc.
 export const COLORS = {
-  G: '#3d8bf0', // pied / côté gauche (bleu)
-  D: '#22c58b', // pied / côté droit (vert d'eau ; l'orange est réservé aux actions)
+  G: '#4aa3ff', // pied / côté gauche
+  D: '#ff9a2e', // pied / côté droit
   unknown: '#b9b8b1',
-  calib: '#ffd34d',
-  grid: 'rgba(255, 255, 255, 0.55)',
+  calib: '#e3ff2b', // repères posés par l'utilisateur ou mesurés par l'app (le jaune fluo de l'interface)
+  badgeInk: '#0b0c0e',
   target: '#ffffff',
+  casing: 'rgba(11, 12, 14, 0.78)',
 };
 
 const BONES_LEFT = [[11, 13], [13, 15], [11, 23], [23, 25], [25, 27], [27, 29], [29, 31], [27, 31]];
 const BONES_RIGHT = [[12, 14], [14, 16], [12, 24], [24, 26], [26, 28], [28, 30], [30, 32], [28, 32]];
 const BONES_MID = [[11, 12], [23, 24]];
-const ACTION = '#d93a1e'; // couleur des actions de l'interface : ici, « touche ce cadre »
+
+/** Trace le chemin courant bordé de noir : le liseré d'abord, la couleur par-dessus. */
+function strokeCased(ctx, color, width, edge = 1.75) {
+  const dash = ctx.getLineDash();
+  ctx.setLineDash([]);
+  ctx.lineWidth = width + 2 * edge;
+  ctx.strokeStyle = COLORS.casing;
+  ctx.stroke();
+  ctx.setLineDash(dash);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+/** Pastille de couleur cerclée de blanc, l'ensemble bordé de noir. */
+function ringedDot(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = COLORS.casing;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+}
 
 /**
  * Zone visible du canvas, dans les coordonnées de dessin (tient compte du zoom). L'échelle du contexte est la
@@ -71,23 +101,25 @@ export function drawCalibration(ctx, k, { points, Hinv, d1, d2, width }) {
       ctx.lineTo(b[0] * k, b[1] * k);
       ctx.stroke();
     };
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = COLORS.grid;
-    for (let X = xMin; X <= xMax; X++) {
-      ctx.globalAlpha = X % 5 === 0 ? 0.9 : 0.4;
-      seg(X, 0, X, width);
+    // Deux passes, un bord noir puis le jaune : la grille se lit sur la piste claire comme dans l'ombre.
+    for (const [color, edge] of [[COLORS.casing, 2], [COLORS.calib, 0]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1 + edge;
+      for (let X = xMin; X <= xMax; X++) {
+        ctx.globalAlpha = X % 5 === 0 ? 0.9 : 0.45;
+        seg(X, 0, X, width);
+      }
+      ctx.globalAlpha = 0.9;
+      // Lignes de couloir, découpées en tronçons (la perspective peut couper loin de la caméra).
+      for (let X = xMin; X < xMax; X++) {
+        seg(X, 0, X + 1, 0);
+        seg(X, width, X + 1, width);
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2 + edge;
+      seg(d1, 0, d1, width);
+      seg(d2, 0, d2, width);
     }
-    ctx.globalAlpha = 0.8;
-    // Lignes de couloir, découpées en tronçons (la perspective peut couper loin de la caméra).
-    for (let X = xMin; X < xMax; X++) {
-      seg(X, 0, X + 1, 0);
-      seg(X, width, X + 1, width);
-    }
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = COLORS.calib;
-    seg(d1, 0, d1, width);
-    seg(d2, 0, d2, width);
     for (const X of [d1, d2]) {
       const p = worldToImage(Hinv, X, width, refSign);
       if (p) label(ctx, `${String(X).replace('.', ',')} m`, p[0] * k, p[1] * k - 16, { color: '#111', bg: COLORS.calib });
@@ -121,37 +153,95 @@ export function drawCalibration(ctx, k, { points, Hinv, d1, d2, width }) {
   });
 }
 
+/**
+ * Couloirs retrouvés par le calcul, redessinés sur l'image : ils doivent tomber sur les lignes de la piste.
+ * Sur le couloir de l'athlète, un trait par mètre depuis son premier appui, et la distance tous les 5 m.
+ * @param cam    caméra de cette image (voir js/camera.js)
+ * @param first, last  rangs des lignes, espacées de `lane` mètres
+ * @param run    { line, origin, sense } : ligne de course, premier appui et sens de la course ; null : pas de distances
+ */
+export function drawLanes(ctx, k, { cam, lane, first, last, run, length = 0 }) {
+  const v = visible(ctx);
+  const near = (p) => p && p[0] * k > v.x0 - 400 && p[0] * k < v.x1 + 400 && p[1] * k > v.y0 - 400 && p[1] * k < v.y1 + 400;
+  const path = (points) => {
+    ctx.beginPath();
+    let on = false;
+    for (const p of points) {
+      if (near(p)) {
+        if (on) ctx.lineTo(p[0] * k, p[1] * k);
+        else ctx.moveTo(p[0] * k, p[1] * k);
+        on = true;
+      } else on = false;
+    }
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = COLORS.calib;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.85;
+  // D'un bout à l'autre de la course, avec un peu de marge : au-delà, la ligne droite s'arrête peut-être.
+  const ends = run ? [run.origin - run.sense * 5, run.origin + run.sense * (length + 5)] : [cam.C[0] - 40, cam.C[0] + 40];
+  for (let j = first; j <= last; j++) {
+    const points = [];
+    for (let u = 0; u <= 60; u++) points.push(project(cam, ends[0] + ((ends[1] - ends[0]) * u) / 60, j * lane));
+    path(points);
+  }
+  if (run) {
+    const side = Math.floor(run.line / lane) * lane;
+    const at = (d, Y) => project(cam, run.origin + run.sense * d, Y);
+    for (let d = 0; d <= Math.ceil(length); d++) {
+      // (Tous les 5 m, le trait descend d'un couloir de plus : la distance ne tombe pas sur les numéros d'appui.)
+      const [a, b] = [at(d, side), at(d, side + (d % 5 ? 1 : 2) * lane)];
+      if (!near(a) || !near(b)) continue;
+      ctx.globalAlpha = d % 5 ? 0.45 : 1;
+      ctx.lineWidth = d % 5 ? 1 : 2;
+      path([a, b]);
+      // (Repère sorti de l'image : rien à écrire. L'étiquette serait ramenée au bord, par-dessus celles des autres.)
+      const seen = b[0] * k > v.x0 && b[0] * k < v.x1;
+      if (d % 5 === 0 && seen) label(ctx, `${d} m`, b[0] * k, b[1] * k + 12, { color: '#111', bg: COLORS.calib });
+    }
+  }
+  ctx.restore();
+}
+
+/** Lignes de couloir touchées par l'utilisateur, numérotées. */
+export function drawPicks(ctx, k, picks) {
+  picks.forEach((p, i) => {
+    ctx.strokeStyle = COLORS.calib;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x0 * k, p.y0 * k);
+    ctx.lineTo(p.x1 * k, p.y1 * k);
+    ctx.stroke();
+    label(ctx, String(i + 1), ((p.x0 + p.x1) / 2) * k, ((p.y0 + p.y1) / 2) * k, { color: '#111', bg: COLORS.calib });
+  });
+}
+
 export function drawSkeleton(ctx, k, pts) {
   if (!pts) return;
   const vis = (i) => pts[i * 3 + 2] > 0.2;
-  const line = (bones, color) => {
+  const line = (bones, color, width) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = width;
     ctx.lineCap = 'round';
+    ctx.beginPath();
     for (const [a, b] of bones) {
       if (!vis(a) || !vis(b)) continue;
-      ctx.beginPath();
       ctx.moveTo(pts[a * 3] * k, pts[a * 3 + 1] * k);
       ctx.lineTo(pts[b * 3] * k, pts[b * 3 + 1] * k);
-      ctx.stroke();
     }
+    ctx.stroke();
   };
-  ctx.globalAlpha = 0.95;
-  line(BONES_MID, 'rgba(255,255,255,0.85)');
-  line(BONES_LEFT, COLORS.G);
-  line(BONES_RIGHT, COLORS.D);
+  // Le liseré de tous les segments d'abord : il ne recouvre jamais une couleur là où deux segments se croisent.
+  line([...BONES_MID, ...BONES_LEFT, ...BONES_RIGHT], COLORS.casing, 7);
+  line(BONES_MID, '#ffffff', 3.5);
+  line(BONES_LEFT, COLORS.G, 3.5);
+  line(BONES_RIGHT, COLORS.D, 3.5);
   // Pointes de pied (le point utilisé pour détecter les appuis).
   for (const [i, c] of [[31, COLORS.G], [32, COLORS.D]]) {
-    if (!vis(i)) continue;
-    ctx.beginPath();
-    ctx.arc(pts[i * 3] * k, pts[i * 3 + 1] * k, 5, 0, Math.PI * 2);
-    ctx.fillStyle = c;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
+    if (vis(i)) ringedDot(ctx, pts[i * 3] * k, pts[i * 3 + 1] * k, 5, c);
   }
-  ctx.globalAlpha = 1;
 }
 
 /**
@@ -169,13 +259,7 @@ export function drawContacts(ctx, k, contacts, realTime, toImage = (x, y) => [x,
     const active = realTime >= c.td && realTime <= c.to;
     const past = realTime >= c.td;
     ctx.globalAlpha = active || past ? 1 : 0.35;
-    ctx.beginPath();
-    ctx.arc(x, y, active ? 9 : 6, 0, Math.PI * 2);
-    ctx.fillStyle = COLORS[c.foot] || COLORS.unknown;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
+    ringedDot(ctx, x, y, active ? 9 : 6, COLORS[c.foot] || COLORS.unknown);
     if (past || active) label(ctx, String(c.index), x, y + 20);
   }
   ctx.globalAlpha = 1;
@@ -185,8 +269,6 @@ export function drawTarget(ctx, k, p) {
   if (!p) return;
   const x = p[0] * k;
   const y = p[1] * k;
-  ctx.strokeStyle = COLORS.target;
-  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(x, y, 14, 0, Math.PI * 2);
   ctx.moveTo(x - 22, y);
@@ -197,16 +279,16 @@ export function drawTarget(ctx, k, p) {
   ctx.lineTo(x, y - 8);
   ctx.moveTo(x, y + 8);
   ctx.lineTo(x, y + 22);
-  ctx.stroke();
+  strokeCased(ctx, COLORS.target, 2);
 }
 
 /** Fenêtre de recherche de l'athlète pendant l'analyse (ou cadre tracé à la souris). */
 export function drawBox(ctx, k, x0, y0, x1, y1, { dashed = true, label: text } = {}) {
   ctx.save();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.rect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
   if (dashed) ctx.setLineDash([6, 4]);
-  ctx.strokeRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+  strokeCased(ctx, '#ffffff', 1.5, 1.25);
   ctx.restore();
   if (text) label(ctx, text, x0 * k, y0 * k - 12, { align: 'left' });
 }
@@ -223,25 +305,21 @@ export function drawPeople(ctx, k, people) {
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 6);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(20, 16, 12, 0.5)';
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
+    strokeCased(ctx, '#fff', 2, 1.5);
     // Pastille numérotée posée au-dessus du cadre, pour ne pas cacher le coureur
     // (gardée dans l'image s'il touche le bord).
-    const r = 11;
+    const r = 12;
     const bx = Math.max(v.x0 + r + 2, Math.min(v.x1 - r - 2, (x0 + x1) / 2));
     const by = Math.max(v.y0 + r + 2, Math.min(v.y1 - r - 2, y0 - r - 3));
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, Math.PI * 2);
-    ctx.fillStyle = ACTION;
+    ctx.fillStyle = COLORS.calib;
     ctx.fill();
-    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.badgeInk;
     ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.font = '800 13px Barlow, system-ui, sans-serif';
+    ctx.fillStyle = COLORS.badgeInk;
+    ctx.font = '700 14px Barlow, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), bx, by + 0.5);
@@ -286,16 +364,13 @@ export function drawTechnique(ctx, k, pts, { stance }) {
     ctx.lineTo(o[0], o[1] + (down ? 1 : -1) * 0.8 * L);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = ACCENT;
-    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(o[0], o[1]);
     ctx.lineTo(p[0], p[1]);
-    ctx.stroke();
-    ctx.lineWidth = 2;
+    strokeCased(ctx, ACCENT, 3);
     ctx.beginPath();
     ctx.arc(o[0], o[1], r, ref, ref + d, d < 0);
-    ctx.stroke();
+    strokeCased(ctx, ACCENT, 2, 1.25);
     ctx.restore();
   };
 
@@ -315,12 +390,10 @@ export function drawTechnique(ctx, k, pts, { stance }) {
   ctx.lineTo(hip[0], groundY);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.strokeStyle = ACCENT;
-  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(hip[0], groundY);
   ctx.lineTo(foot[0], groundY);
-  ctx.stroke();
+  strokeCased(ctx, ACCENT, 3);
   ctx.restore();
 }
 

@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { analyzeRun, stabilizeFrames } from '../js/analysis.js';
 import { computeHomography, applyH, invertH, isConvexQuad } from '../js/geometry.js';
 import { simulateRun, calibrationPoints } from '../js/simulate.js';
+import { onGround, project } from '../js/camera.js';
+import { knownRun } from './scene.js';
 
 const VERBOSE = process.env.VERBOSE === '1';
 
@@ -292,4 +294,61 @@ test('course sur piste, caméra qui pivote : vitesse suivie le long du tracé, o
   }
   // Dans tous les cas, temps et vitesse moyenne viennent des passages.
   assert.ok(Math.abs(r.summary.speed - 50 / (passages[2].t - passages[0].t)) < 1e-6);
+});
+
+test('couloirs : pas mesurés sur la piste, moyennes sur tous les pas dont la longueur est connue', () => {
+  const measure = (change = () => {}) => {
+    const { frames, truth, lanes } = knownRun({ simulateRun, fps: 60, wobble: 0.004, nSteps: 14, startX: 30 });
+    change(frames, truth, lanes);
+    const r = analyzeRun(stabilizeFrames(frames), { athleteHeight: 1.75, width: 1920, lanes });
+    assert.ok(r.ok, r.error);
+    assert.equal(r.summary.mode, 'couloirs');
+    return { r, s: r.summary, truth, real: truth.reduce((a, g) => a + g.len, 0) / truth.reduce((a, g) => a + g.time, 0) };
+  };
+  const close = (v, real, part, what) => assert.ok(Math.abs(v / real - 1) < part, `${what} : ${v.toFixed(2)} au lieu de ${real.toFixed(2)}`);
+
+  const { r, s, truth, real } = measure();
+  const e = evaluate(r, truth);
+  assert.equal(e.fauxPositifs, 0);
+  assert.ok(e.pasCompares >= 8 && e.errLongueur_m < 0.1, `longueur ${e.errLongueur_m} sur ${e.pasCompares} pas`);
+  close(s.speed, real, 0.02, 'vitesse');
+  // Vitesse de chaque pas, y compris ceux dont la durée est inconnue : au pire écart.
+  const mid = (c) => (c.td + c.to) / 2;
+  const stepSpeeds = ({ r, truth }) => {
+    const known = r.contacts.filter((c) => c.step?.lengthOk);
+    return known.map((c) => {
+      const k = truth.reduce((b, g, i) => (Math.abs(mid(g) - mid(c)) < Math.abs(mid(truth[b]) - mid(c)) ? i : b), 0);
+      return Math.abs(c.step.speed / truth[k - 1].speed - 1);
+    });
+  };
+  const off = stepSpeeds({ r, truth });
+  assert.ok(off.every((v) => v < 0.05), `vitesse de chaque pas : ${off.map((v) => (100 * v).toFixed(0)).join(' ')} % d'écart`);
+
+  // Une pose de pied sur deux mal vue : la durée de ces pas est inconnue, mais pas leur longueur. Tous comptent.
+  const hidden = measure((frames, contacts) => {
+    contacts.forEach((g, k) => {
+      if (k % 2) for (const f of frames) if (f.t > g.td - 0.1 && f.t < g.td + 0.02) f.pts = null;
+    });
+  });
+  assert.ok(hidden.s.validSteps < s.validSteps - 3, `${hidden.s.validSteps} durées connues`);
+  assert.ok(hidden.s.measuredLengths >= s.measuredLengths - 1, `${hidden.s.measuredLengths} longueurs sur ${s.measuredLengths}`);
+  close(hidden.s.speed, real, 0.03, 'vitesse, durées inconnues');
+  const blind = stepSpeeds(hidden);
+  assert.ok(blind.every((v) => v < 0.05), `vitesse de chaque pas, durées inconnues : ${blind.map((v) => (100 * v).toFixed(0)).join(' ')} % d'écart`);
+  close(hidden.s.frequency, s.frequency, 0.03, 'fréquence, durées inconnues');
+
+  // Faux appui en plein vol : l'autre pied reste 0,1 s au sol, 60 cm plus loin seulement. Ce pas est écarté des moyennes.
+  const extra = measure((frames, contacts, cams) => {
+    const g = contacts[7];
+    const [toe, other] = g.foot === 'G' ? [31, [28, 30, 32]] : [32, [27, 29, 31]];
+    const stance = frames.find((f) => f.t >= (g.td + g.to) / 2);
+    const [X, Y] = onGround(cams.get(stance.i), stance.pts[toe * 3], stance.pts[toe * 3 + 1], 0.03);
+    for (const f of frames) {
+      if (!f.pts || f.t <= g.to + 0.02 || f.t >= g.to + 0.12) continue;
+      other.forEach((k, q) => f.pts.set(project(cams.get(f.i), X - 0.6 + 0.12 * (2 - q), Y, [0.09, 0.05, 0.03][q]), k * 3));
+    }
+  });
+  assert.equal(extra.r.contacts.length, r.contacts.length + 1);
+  assert.equal(extra.r.contacts.filter((c) => c.step?.flags.includes('vitesse douteuse')).length, 1);
+  close(extra.s.speed, real, 0.03, 'vitesse, un appui en trop');
 });

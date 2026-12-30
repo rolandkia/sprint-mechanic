@@ -1,5 +1,5 @@
 // Graphiques des résultats (Chart.js, chargé globalement dans index.html).
-// Code couleur unique sur toute la page : bleu = pied gauche, vert d'eau = pied droit (l'orange est réservé aux actions).
+// Code couleur unique sur toute la page : bleu = pied gauche, orange = pied droit.
 
 const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const FOOT_NAME = { G: 'pied gauche', D: 'pied droit', '?': 'pied ?' };
@@ -121,7 +121,7 @@ export function renderCharts(result, els) {
   const unit = freqMode ? 'Hz' : 'm/s';
 
   // 1. Vitesse (ou fréquence) : valeur mesurée sur chaque pas + courbe continue des hanches.
-  const steps = contacts.filter((c) => c.step && c.step.valid && (freqMode || c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
+  const steps = contacts.filter((c) => c.step && (freqMode ? c.step.valid : c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
   const stepSeries = (foot) => ({
     type: 'line',
     label: `${freqMode ? 'Fréquence' : 'Vitesse'} du pas (${FOOT_NAME[foot]})`,
