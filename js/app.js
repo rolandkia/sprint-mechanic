@@ -673,7 +673,7 @@ function render() {
     drawBox(ctx, k, Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3]), { dashed: false });
   } else if (state.target && state.mode !== 'pick' && !state.frames && atStart()) {
     const t = state.target;
-    if (t.box) drawBox(ctx, k, t.box[0], t.box[1], t.box[2], t.box[3], { dashed: false, label: 'toi' });
+    if (t.box) drawBox(ctx, k, t.box[0], t.box[1], t.box[2], t.box[3], { dashed: false, label: inLang('toi', 'you') });
     else drawTarget(ctx, k, [t.x, t.y]);
   }
 }

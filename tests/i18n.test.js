@@ -12,7 +12,7 @@ const key = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+
 /** Textes de la page, étiquettes et bulles comprises, comme js/i18n.js les lit. */
 function texts() {
   const found = new Set();
-  const add = (s) => /\p{L}/u.test(s) && found.add(key(s));
+  const add = (s) => /\p{L}|\d,\d/u.test(s) && found.add(key(s)); // (un nombre à virgule se traduit aussi)
   const html = page.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|symbol)[\s\S]*?<\/\1>/g, '');
   for (const [part] of html.matchAll(/<[^>]*>|[^<]+/g)) {
     if (part[0] !== '<') add(part);
