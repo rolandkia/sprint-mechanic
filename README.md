@@ -114,7 +114,8 @@ composants) est dans [DESIGN.md](DESIGN.md).
    relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses. Un
    voisin a pris ta place ? « Refaire en « Peloton » », sous les vignettes, te laisse te désigner à nouveau.
 6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
-   suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur.
+   suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur : en
+   « Peloton », seul le passage en cause est refait, en quelques secondes.
 7. **Compare tes séances** : chaque analyse est gardée sur ton appareil (les chiffres, jamais la vidéo), avec
    l'écart par rapport à l'analyse affichée.
 
@@ -232,8 +233,10 @@ suivi « Peloton » (« Peloton serré » quand tu te désignes, ou « Suivi » 
   que la personne suivie, c'est qu'ils ont été confondus : les images passées sont corrigées.
 - **Le squelette est lu tous voisins masqués** (`js/peloton.js`) : MediaPipe ne voit que le cadre de l'athlète, le reste
   est gris. Au 60 m du banc, il trouve alors un squelette sur 90 % des images où le cadre est bon, au lieu de 35 %.
-- **Une correction vaut aussi pour le passé.** Toucher l'athlète dit que le suivi d'avant était faux : l'app remonte le
-  temps depuis ce toucher et corrige les images jusqu'à l'endroit où l'erreur a commencé.
+- **Une correction ne refait que ce qu'elle change.** Toucher l'athlète dit que le suivi était faux, mais ni depuis quand,
+  ni jusqu'à quand. L'app le suit donc à partir de ce toucher, dans les deux sens, parmi les personnes déjà vues ; la
+  vidéo n'est relue que s'il sort de la zone regardée la première fois. Puis elle compare les deux suivis à ce que tu as
+  désigné du doigt : le nouveau ne remplace l'ancien que là où il te ressemble plus. Le reste est gardé.
 - Les coureurs proposés quand tu te désignes viennent du même détecteur : il sépare des coureurs côte à côte que
   MediaPipe réunit parfois en un seul squelette (juste après le départ du 60 m, il montre les cinq coureurs du groupe là
   où MediaPipe donne deux cadres faux). Les obstacles peints suivent les mêmes règles que le suivi ordinaire.
@@ -260,10 +263,15 @@ réglages, elle a fait trouver trois défauts depuis : elle n'est plus tout à f
 
 | Touchers | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|---|
-| Suivi en peloton | 15 / 3 / 1 | 16 / 0 / 3 | 9 / 7 / 3 | 13 / 1 / 5 | 16 / 2 / 1 | 18 / 0 / 1 | |
+| Suivi en peloton | 15 / 3 / 1 | 16 / 2 / 1 | 19 / 0 / 0 | | | | |
+| Le même, désigné en pleine mêlée | 10 / 4 / 4 | 11 / 3 / 4 | 12 / 3 / 3 | 14 / 1 / 3 | 15 / 1 / 2 | 15 / 0 / 3 | 17 / 0 / 1 |
 | Suivi simple | 7 / 3 / 9 | 2 / 0 / 17 | 12 / 0 / 7 | 12 / 1 / 6 | 9 / 6 / 4 | 9 / 5 / 5 | 13 / 2 / 4 |
 
-Chaque toucher refait toute la suite : en plein croisement (le deuxième, ici), il peut d'abord la rendre moins bonne.
+En peloton, un toucher prend de 2 à 11 s sur un MacBook Pro M1 Pro, pour une analyse d'une minute : il ne refait que ce
+qu'il change. Avant, il refaisait toute la suite (15 à 65 s), et en plein croisement il pouvait remplacer un passage juste
+par un faux. Sur des centaines de courses rejouées avec des cadres légèrement bruités, les instants justes après 1, 2, 3 et
+4 touchers passent de 70, 58, 67 et 82 % à 80, 86, 92 et 97 % au 60 m, et de 68, 84, 95 et 96 % à 79, 91, 97 et 99 % à
+Enugu. Un toucher qui rend la suite moins bonne, c'était un sur trois au 60 m ; c'est un sur cent.
 
 Un seul essai dépend beaucoup de la chance : au 60 m, selon l'instant de départ, de 5 à 15 instants justes sur 20. Sur
 des centaines de départs rejoués avec des cadres légèrement bruités, la moyenne est de 67 % d'instants justes au 60 m (et
@@ -635,6 +643,7 @@ await bench.run(4, { mosaic: false })  // sans la reprise en mosaïque, pour com
 await bench.people(0, 12.3)            // personnes trouvées à 12,3 s, pour annoter la vérité
 await bench.correct(3)                 // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
 await bench.run(3, { pack: true })     // suivi en peloton (aussi pour bench.correct ; il faut WebGPU)
+await bench.fix(await bench.touch(3, 8, { x: 200, y: 205 }, { pack: true })) // puis une correction, à 8 s, comme dans l'app
 // Mur simulé (les vidéos du banc n'en ont pas) : après un passage sans mur du même cas, un rectangle opaque posé
 // sur le décor cache l'athlète de 8 à 8,8 s ; on le rejoue sans, puis avec ce mur peint comme obstacle.
 const wall = bench.wallFor(8)

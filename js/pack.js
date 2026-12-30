@@ -37,6 +37,10 @@ const GAIN = { x: 0.35, top: 0.45, speed: 0.07 };
 const SOFT = 2;
 const KEEP = 0.8; // s : durée d'une piste qui n'est plus vue
 const NOT_ME = 0.25; // s vues à côté de l'athlète pour être sûrement quelqu'un d'autre
+const MET = 2; // s : après une correction, deux suivis restés ensemble depuis ce temps ne se quitteront plus
+const CAUTION = 0.02; // ressemblance de plus qu'il faut au nouveau suivi pour changer une image : à égalité, rien ne bouge
+const STRANGER = 0.2; // ressemblance en dessous de l'habituelle à laquelle il ne comble pas un trou : ce n'est pas l'athlète
+const HOPELESS = 0.1; // ressemblance perdue sur l'ancien, cumulée (× s), après laquelle il ne le rattrapera plus
 const TOUCH = 0.3; // recouvrement au-delà duquel deux cadres sont mêlés : on ne sait plus qui est qui
 // Reprise après une perte : zone où l'athlète peut réapparaître (tailles, tailles par seconde, maximum).
 const REACH = [0.7, 1.6, 3.5];
@@ -511,48 +515,103 @@ export class Pack {
 }
 
 /**
- * Correction de l'utilisateur : à l'image n, l'athlète est `me`. Le suivi d'avant était donc sur quelqu'un d'autre, mais
- * depuis quand ? L'athlète est suivi en remontant le temps, parmi les personnes déjà vues. Puis on choisit l'image à
- * partir de laquelle cette remontée remplace l'ancien suivi : celle qui donne, au total, les personnes les plus
- * ressemblantes à celui qui vient d'être désigné. (Souvent, les deux se rejoignent : avant, il n'y a rien à changer. Et
- * si la remontée se trompe à son tour à un croisement, l'ancien suivi ressemble de nouveau plus, et reste.)
- * people, cams : personnes vues et caméra à chaque image ; path : qui l'ancien suivi prenait pour l'athlète (ou null) ;
- * first : première image à revoir.
- * @returns { from, path } : path[k] à remplacer pour from ≤ k < n
+ * Correction de l'utilisateur : à l'image n, l'athlète est `me`. L'ancien suivi (was : image → personne, ou null) y était donc
+ * sur quelqu'un d'autre, mais depuis quand, et jusqu'à quand ? L'athlète est suivi à partir de là, image par image, vers la
+ * fin (dir = 1) ou en remontant le temps (dir = −1). Ce nouveau suivi peut se tromper à son tour, au croisement suivant :
+ * il ne remplace donc pas tout, `until` dit jusqu'où il fait mieux que l'ancien.
  */
-export function traceBack(view, people, cams, path, n, me, first = 0) {
-  const back = new Pack(view, -n, me, people[n]);
-  const known = []; // la personne de l'ancien suivi est quelqu'un qu'on voit à côté de l'athlète
-  for (let k = n - 1; k >= first; k--) {
-    back.step(-k, cams[k], people[k]);
-    known[k] = back.folk.some((q) => q.det && q.det === path[k] && q.apart >= NOT_ME * view.fps);
+export class Retrace {
+  /** view, n, me, seen : voir Pack ; looks : ce que l'utilisateur a désigné (voir pointed). */
+  constructor(view, n, me, seen, was, dir, looks) {
+    this.fps = view.fps;
+    this.pack = new Pack(view, dir * n, me, seen);
+    this.was = was;
+    this.looks = looks;
+    this.n = n;
+    this.dir = dir;
+    this.end = n; // dernière image parcourue
+    this.old = []; // l'ancien suivi, parmi les personnes vues à chaque image parcourue
+    this.met = 0; // images depuis que les deux suivis sont sur la même personne
+    this.lead = 0; // avance du nouveau sur l'ancien, en ressemblance cumulée
+    this.peak = 0; // sa plus grande avance
   }
-  const mine = (k) => back.path.get(-k) || null;
-  // Mémoire sûre : la personne désignée, et la première seconde de remontée quand elle est seule dans son cadre.
-  const looks = new Looks();
-  if (me.e) looks.add(me.e, 0);
-  for (let k = n - 1; k >= Math.max(first, n - view.fps); k--) {
-    const p = mine(k);
-    if (p?.e && !people[k].some((q) => q !== p && iou(q.box, p.box) >= ALONE)) looks.add(p.e, (n - k) / view.fps);
+
+  /**
+   * Image k : cam, sa caméra ; seen, les personnes vues ; allow : voir Pack.step.
+   * @returns true quand il est inutile d'aller plus loin : les deux suivis sont ensemble depuis assez longtemps, ou le
+   *   nouveau est nettement moins ressemblant que l'ancien
+   */
+  step(k, cam, seen, { allow = null } = {}) {
+    const { pack, was } = this;
+    const mine = pack.step(this.dir * k, cam, seen, { allow });
+    // (Image relue : deux passages du détecteur ne donnent pas tout à fait le même cadre.)
+    const old = was[k] && (seen.includes(was[k]) ? was[k] : seen.find((p) => iou(p.raw, was[k].raw) > 0.6));
+    this.old[k] = old || null;
+    this.end = k;
+    this.met = mine && mine === old ? this.met + 1 : 0;
+    if (this.at(k) !== was[k]) this.lead += this.gain(mine, was[k]);
+    this.peak = Math.max(this.peak, this.lead);
+    return this.met >= MET * this.fps || this.peak - this.lead > HOPELESS * this.fps;
   }
-  const like = (p) => looks.sim(p.e) ?? 0.6;
-  let sum = 0;
-  let best = 0;
-  let from = n;
-  for (let k = n - 1; k >= first; k--) {
-    const a = mine(k);
-    const b = path[k];
-    if (a === b) continue;
-    if (a && b) sum += like(a) - like(b);
-    else if (a) sum += 0.02;
-    else sum += known[k] ? 0.05 : -0.05;
-    // (Juste avant la correction, c'est sûr : la personne suivie n'était pas l'athlète.)
-    if (sum > best || n - k <= NOT_ME * view.fps) {
-      best = sum;
-      from = k;
+
+  /** La personne suivie à l'image k, ou null. (Celle de l'ancien suivi si c'est la même : rien n'est alors à refaire.) */
+  at(k) {
+    const p = this.pack.path.get(this.dir * k);
+    if (!p || p.ghost) return null;
+    return p === this.old[k] ? this.was[k] : p;
+  }
+
+  like(p) {
+    return this.looks.sim(p.e) ?? 0.6;
+  }
+
+  /**
+   * Ce que rapporte une image à la personne a (ou null) contre b, celle de l'ancien suivi. Quand le nouveau a perdu
+   * l'athlète, il n'en sait pas plus que l'ancien : il ne l'efface pas. usual : ressemblance habituelle de l'athlète.
+   */
+  gain(a, b, usual = 0) {
+    if (a && b) return this.like(a) - this.like(b) - CAUTION;
+    if (a) return this.like(a) > usual - STRANGER ? 0.02 : -0.02;
+    return -0.05;
+  }
+
+  /**
+   * Dernière image, à partir de n, où ce suivi remplace l'ancien : celle qui donne, au total, les personnes les plus
+   * ressemblantes à celles que l'utilisateur a désignées. (Calculé à la fin : un échange reconnu plus loin a pu changer les
+   * images d'avant.)
+   */
+  until() {
+    const { n, dir, was } = this;
+    // Ressemblance habituelle de l'athlète : le haut de celles des deux suivis (l'un au moins est sur lui, à un moment).
+    const likes = [];
+    for (let k = n + dir; (this.end - k) * dir >= 0; k += dir) for (const p of [this.at(k), was[k]]) if (p) likes.push(this.like(p));
+    const usual = likes.sort((x, y) => x - y)[Math.floor(0.75 * likes.length)];
+    let sum = 0;
+    let best = 0;
+    let to = n;
+    for (let k = n + dir; (this.end - k) * dir >= 0; k += dir) {
+      const a = this.at(k);
+      const b = was[k];
+      if (a === b) continue;
+      sum += this.gain(a, b, usual);
+      // (Tout près de la correction, c'est sûr : la personne suivie n'était pas l'athlète.)
+      if (sum > best || (k - n) * dir <= NOT_ME * this.fps) {
+        best = sum;
+        to = k;
+      }
     }
+    return to;
   }
-  return { from, path: Array.from({ length: n }, (_, k) => (k >= from ? mine(k) : path[k])) };
+}
+
+/**
+ * Mémoire de ce que l'utilisateur a désigné du doigt, au départ et à chaque correction, et de rien d'autre : même juste
+ * après, dans une mêlée, le suivi peut déjà être passé sur un voisin.
+ */
+export function pointed(people) {
+  const looks = new Looks();
+  people.forEach((p, j) => p?.e && looks.add(p.e, j));
+  return looks;
 }
 
 /** Cadre supposé de l'athlète quand le détecteur ne voit personne au point touché : un rectangle autour de ce point. */

@@ -1412,10 +1412,10 @@ const inPack = () => packOk && $('suivi')?.value === 'peloton';
 
 /** Le code et les modèles du peloton. (Redemandés à chaque usage : la puce graphique a pu les perdre entre-temps.) */
 async function loadPack() {
-  const [{ detectRunners, extractPack }, { loadPeople }] = await Promise.all([import('./peloton.js'), import('./people.js')]);
+  const [{ detectRunners, extractPack, correctPack }, { loadPeople }] = await Promise.all([import('./peloton.js'), import('./people.js')]);
   const models = await loadPeople();
   packReady = true;
-  return { detectRunners, extractPack, models };
+  return { detectRunners, extractPack, correctPack, models };
 }
 
 function chooseSuivi(value) {
@@ -2581,7 +2581,8 @@ document.addEventListener('visibilitychange', () => {
 
 /**
  * Analyse de la zone choisie. Avec `from` (une correction faite après une analyse), les images d'avant
- * sont gardées et seule la suite est relue, en repartant de la personne touchée.
+ * sont gardées et seule la suite est relue, en repartant de la personne touchée. En peloton, seules les images que la
+ * correction change sont refaites, avant comme après (correctPack, js/peloton.js).
  */
 async function run({ from = null } = {}) {
   hideError();
@@ -2607,10 +2608,12 @@ async function run({ from = null } = {}) {
   const old = { frames: state.frames, rawFrames: state.rawFrames, thumbs: state.thumbs, result: state.result, stale: state.stale, lanes: { ...state.lanes }, lanesOnly: state.lanesOnly };
   const k0 = from && old.rawFrames?.length ? nearestFrame(old.rawFrames, from.mediaTime) : -1;
   const startFrame = k0 >= 0 ? old.rawFrames[k0] : null;
-  // Vignettes de l'athlète suivi, prises au fil de l'analyse (environ 40 sur la course).
-  const thumbs = startFrame ? old.thumbs.filter((th) => th.mediaTime < startFrame.mediaTime) : [];
-  const thumbEvery = Math.max(0.4 * slow(), (t1 - t0) / 40);
   const pack = inPack();
+  // (Un réglage changé depuis l'analyse, un obstacle peint par exemple : toute la suite est relue.)
+  const fix = pack && !!startFrame?.people && !old.stale;
+  // Vignettes de l'athlète suivi, prises au fil de l'analyse (environ 40 sur la course).
+  const thumbs = fix ? old.thumbs : startFrame ? old.thumbs.filter((th) => th.mediaTime < startFrame.mediaTime) : [];
+  const thumbEvery = Math.max(0.4 * slow(), (t1 - t0) / 40);
 
   video.pause();
   setRunning(true);
@@ -2629,6 +2632,7 @@ async function run({ from = null } = {}) {
   const bar = $('progressBar');
   const label = $('progressLabel');
   bar.style.width = '0%';
+  $('progress').querySelector('.progress-hint').hidden = fix; // (trop court pour qu'un toucher serve à quelque chose)
   label.textContent = 'Chargement du modèle de squelette (la première fois : 10 à 30 s)…';
   try {
     const landmarker = await loadPose($('model').value);
@@ -2637,11 +2641,13 @@ async function run({ from = null } = {}) {
     const packing = pack ? await loadPack() : null;
     const started = performance.now();
     const past = startFrame ? old.rawFrames.slice(0, k0) : [];
-    state.tracking = true;
-    const fresh = await (pack ? packing.extractPack : extractPoses)(video, {
+    state.tracking = !fix;
+    const track = fix ? packing.correctPack : pack ? packing.extractPack : extractPoses;
+    const fresh = await track(video, {
       landmarker,
       finder,
       models: packing?.models,
+      frames: old.rawFrames,
       past,
       fps: f,
       slow: slow(),
@@ -2668,8 +2674,15 @@ async function run({ from = null } = {}) {
           `Image ${done} / ${total}` +
           (done > 5 ? ` · encore ${Math.ceil(remaining)} s` : '');
       },
+      onTrace: (done, total, box) => {
+        state.liveBox = box;
+        render();
+        bar.style.width = `${((70 * done) / total).toFixed(1)}%`;
+        label.textContent = `Nouveau suivi à partir de là : image ${done} / ${total}`;
+      },
       onReread: (done, total, frame) => {
         state.tracking = false; // le suivi est fini : toucher la vidéo ne corrige plus rien
+        if (fix) bar.style.width = `${(70 + (30 * done) / total).toFixed(1)}%`;
         state.livePts = frame.pts;
         state.liveBox = null;
         render();

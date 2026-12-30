@@ -2,17 +2,19 @@
 // l'athlète, puis MediaPipe lit son squelette dans une image où tout le reste est masqué.
 //
 // Même rôle que extractPoses (js/pose.js), pour les courses où d'autres coureurs passent tout près. C'est plus lent et
-// il faut WebGPU (js/people.js) : le suivi simple reste celui par défaut.
+// il faut WebGPU (js/people.js) : le suivi simple reste celui par défaut. Une correction faite après coup ne refait que ce
+// qu'elle change (correctPack).
 
 import { seek, posesIn, clamp, spread, WALL_NEAR, WALL_EXIT, WALL_LEAVE, WALL_MAX } from './pose.js';
 import { toGray, estimateMotion } from './motion.js';
 import { wallsForRun, wallsDist } from './obstacles.js';
-import { Pack, boxToRef, cover, ghostAt, hiddenBy, iou, personAt, poseIn, toRaw, toRef, traceBack } from './pack.js';
+import { Pack, Retrace, boxToRef, cover, ghostAt, hiddenBy, iou, personAt, pointed, poseIn, toRaw, toRef } from './pack.js';
 
 // Fenêtre du détecteur, en tailles de l'athlète : ordinaire, et quand il est perdu depuis plus de 3 images. (Plus
 // large, les coureurs y deviennent trop petits pour lui ; plus étroite, un voisin n'est vu qu'en arrivant.)
 const WINDOW = 3.4;
 const WINDOW_LOST = 4.5;
+const ROOM = 0.8; // autour de l'athlète, en tailles : une fenêtre déjà lue qui en montre autant n'est pas relue
 // Lecture du squelette : fenêtre carrée (en hauteurs du cadre), et marge laissée visible autour du cadre. Le reste est
 // gris : sans cela, MediaPipe lit souvent un voisin, ou personne (au 60 m, un squelette sur 35 % des images où le cadre
 // était bon ; masqué, sur 90 %). À défaut, le cadre est relu à d'autres échelles, et en dernier sans masque.
@@ -148,40 +150,153 @@ const skeleton = (pose, cam) => ({
   dets: pose ? [{ pts: pose.pts, world: pose.world || null, ref: toRef(cam, pose.center), size: pose.size * cam.S, color: pose.color }] : [],
 });
 
-/**
- * Squelette de l'athlète image par image, de t0 à t1. Mêmes paramètres et mêmes images en sortie que extractPoses
- * (js/pose.js), avec en plus :
- *   models : détecteur et signature (loadPeople, js/people.js) ;
- *   past : images d'une analyse précédente à garder devant celles-ci, pour une reprise après une correction. Elles sont
- *     rendues en tête, corrigées là où un autre avait été pris pour l'athlète ;
- *   onReread(faites, total, image) : avancement de la relecture finale.
- * Chaque image porte aussi `box` (cadre de l'athlète, en pixels vidéo) et `people` (toutes les personnes vues) ; relinked :
- * squelette relu après coup, comme dans relinkTrack (js/relink.js).
- */
-export async function extractPack(video, options) {
-  const { landmarker, finder } = options;
-  // Une seule personne est visible dans chaque fenêtre : en chercher plusieurs serait trois fois plus long.
-  await landmarker.setOptions({ numPoses: 1 });
-  await finder.setOptions({ numPoses: 1 });
-  try {
-    return await track(video, options);
-  } finally {
-    await finder.setOptions({ numPoses: 6 }); // (partagé avec la recherche des coureurs, voir loadPose)
-  }
-}
-
-async function track(video, { landmarker, finder, models, fps, slow = 1, t0, t1, target, anchors = [], obstacles = [], startCam, past = [], signal, onFrame, onReread, debug }) {
+/** Fenêtre du détecteur pour un athlète de taille `size`, attendu en `at` et perdu depuis `lost` images. */
+function zoneAt(video, at, size, lost) {
   const W = video.videoWidth;
   const H = video.videoHeight;
+  const side = Math.min(W, H, Math.max(160, size * (lost > 3 ? WINDOW_LOST : WINDOW)));
+  return { sx: clamp(at[0] - side / 2, 0, W - side), sy: clamp(at[1] - side / 2, 0, H - side), side };
+}
+
+/**
+ * Personnes vues dans cette fenêtre de l'image affichée, avec leur signature. (Un cadre deux fois plus grand que l'athlète
+ * est au premier plan : inutile d'en lire une.)
+ */
+async function look(video, models, cam, { sx, sy, side }, size) {
+  const people = (await models.detect(video, sx, sy, side)).filter((p) => height(p.raw) > 0.35 * size);
+  for (const p of people) p.box = boxToRef(cam, p.raw);
+  const close = people.filter((p) => height(p.raw) < 2.2 * size);
+  const looks = await models.embed(video, close.map((p) => p.raw));
+  close.forEach((p, j) => (p.e = looks[j]));
+  return people;
+}
+
+/**
+ * Désigné d'un simple toucher, ou pas désigné du tout (le plus grand à l'image) : l'athlète est cherché sur l'image
+ * affichée. size : sa taille d'après le suivi, s'il y en a un.
+ */
+async function findTouched(video, models, touched, size) {
+  const all = (await detectRunners(video, models, null, 0.25)).map((p) => ({ ...p, raw: p.box }));
+  const q = touched.x == null ? all.filter((p) => p.score > 0.5).sort((a, b) => b.size - a.size)[0] : personAt(all, { ...touched, size });
+  const [x, y] = q ? q.center : touched.x == null ? [video.videoWidth / 2, video.videoHeight / 2] : [touched.x, touched.y];
+  return { x, y, size: q?.size || size || 0.35 * video.videoHeight, box: q?.box };
+}
+
+/**
+ * Obstacles peints, mêmes règles que dans extractPoses : perdu contre l'un d'eux, l'athlète est derrière et ne reparaît qu'à
+ * son bord, jusqu'à ce qu'il doive en être sorti.
+ */
+function createHiding(wallsAt, real) {
+  let since = null; // image où il est passé derrière
+  let walls;
+  let ahead;
+  let h;
+  return {
+    /** Avant l'image i : cadres où l'athlète peut être, ou null (partout). */
+    allow(pack, i, mediaTime, cam) {
+      h = pack.me.h;
+      walls = wallsAt(mediaTime, (p) => toRef(cam, p), cam.S);
+      ahead = toRef(cam, pack.spots(cam)[0]);
+      if (since != null && (wallsDist(walls, ahead) > WALL_LEAVE * h || Math.abs(i - since) > WALL_MAX * real)) since = null;
+      const here = walls;
+      return since != null ? (box) => wallsDist(here, middle(box)) <= WALL_EXIT * h : null;
+    },
+    /** Après l'image i. @returns true si l'athlète est derrière un obstacle */
+    note(pack, i) {
+      if (pack.me.det) since = null;
+      else if (since == null && Math.min(wallsDist(walls, middle(pack.me.last)), wallsDist(walls, ahead)) < WALL_NEAR * h) since = i;
+      return since != null;
+    },
+  };
+}
+
+/** Ce qui sert à la fois à l'analyse et aux corrections. */
+function setup(video, { landmarker, finder, models, fps, slow = 1, obstacles = [], signal, onReread }) {
   const real = fps * slow; // images par seconde réelle
-  const view = { fps: real, width: W, height: H };
-  const camera = createCamera(video, startCam);
+  const view = { fps: real, width: video.videoWidth, height: video.videoHeight };
   const reader = createReader(video, landmarker, finder);
   const wallsAt = wallsForRun(obstacles, { tolerance: 0.5 / fps });
   const seekTo = (mediaTime) => {
     if (signal?.aborted) throw new DOMException('Analyse annulée', 'AbortError');
     return seek(video, Math.min(mediaTime, video.duration - 1e-3));
   };
+  const hiding = () => createHiding(wallsAt, real);
+
+  /** Remonte le temps depuis l'image n, où l'athlète est `me`, parmi les personnes déjà vues, jusqu'à l'image `first`. */
+  const back = (frames, who, n, me, first) => {
+    const trace = new Retrace(view, n, me, frames[n].people, who, -1, pointedIn(frames, who));
+    const hid = hiding();
+    for (let k = n - 1; k >= first; k--) {
+      const { cam, mediaTime, people: seen } = frames[k];
+      const met = trace.step(k, cam, seen, { allow: hid.allow(trace.pack, k, mediaTime, cam) });
+      hid.note(trace.pack, k);
+      if (met) break;
+    }
+    return trace;
+  };
+
+  /** Met à jour les cadres des images à partir de `first`, et relit le squelette de celles où il a changé. */
+  const update = async (frames, boxes, first) => {
+    const filled = fillGaps(boxes, frames, Math.max(1, first), FILL * real);
+    const todo = [...frames.keys()].filter((k) => boxes[k] !== frames[k].box);
+    for (const [n, k] of todo.entries()) {
+      const f = frames[k];
+      const raw = boxes[k];
+      let pose = null;
+      if (raw && !hiddenBy(raw, f.people)) {
+        await seekTo(f.mediaTime);
+        pose = reader.reread(raw, f.people.filter((p) => p.score >= 0.4 && iou(p.raw, raw) < 0.6).map((p) => p.raw));
+      }
+      frames[k] = { ...f, ...skeleton(pose, f.cam), box: raw, relinked: !!pose, doubt: false };
+      onReread?.(n + 1, todo.length, frames[k]);
+    }
+    return { changed: todo.length, filled };
+  };
+  return { real, view, reader, seekTo, hiding, back, update, models };
+}
+
+/** Sur chaque image, la personne suivie, ou null. (Un cadre intermédiaire, tracé dans un trou, n'est la vue de personne.) */
+const followed = (frames) => frames.map((f) => f.people?.find((p) => p.raw === f.box) || null);
+/** Ce que l'utilisateur a désigné : au départ, puis à chaque correction. */
+const pointedIn = (frames, who) => pointed(who.filter((p, k) => p && (k === 0 || frames[k].fixed)));
+
+/** Une seule personne est visible dans chaque fenêtre de lecture : en chercher plusieurs serait trois fois plus long. */
+async function alone({ landmarker, finder }, work) {
+  await landmarker.setOptions({ numPoses: 1 });
+  await finder.setOptions({ numPoses: 1 });
+  try {
+    return await work();
+  } finally {
+    await finder.setOptions({ numPoses: 6 }); // (partagé avec la recherche des coureurs, voir loadPose)
+  }
+}
+
+/**
+ * Squelette de l'athlète image par image, de t0 à t1. Mêmes paramètres et mêmes images en sortie que extractPoses
+ * (js/pose.js), avec en plus :
+ *   models : détecteur et signature (loadPeople, js/people.js) ;
+ *   past : images d'une analyse précédente à garder devant celles-ci. Elles sont rendues en tête, corrigées là où un autre
+ *     avait été pris pour l'athlète (celles d'un suivi simple restent telles quelles) ;
+ *   onReread(faites, total, image) : avancement de la relecture finale.
+ * Chaque image porte aussi `box` (cadre de l'athlète, en pixels vidéo), `people` (toutes les personnes vues) et `zone` (la
+ * fenêtre où elles ont été cherchées) ; relinked : squelette relu après coup, comme dans relinkTrack (js/relink.js).
+ */
+export const extractPack = (video, options) => alone(options, () => track(video, options));
+
+/**
+ * Correction après coup d'une analyse faite par extractPack : l'athlète est `target` (désigné comme au départ) à l'instant
+ * target.mediaTime. Il est suivi à partir de là dans les deux sens, jusqu'aux désignations voisines, en reprenant les
+ * personnes déjà vues ; seules les images où ce nouveau suivi fait mieux que l'ancien changent, et sont relues.
+ *   frames : les images de l'analyse. Les autres paramètres sont ceux d'extractPack ;
+ *   onTrace(faites, total, fenêtre) : avancement du nouveau suivi.
+ * @returns les images, corrigées
+ */
+export const correctPack = (video, options) => alone(options, () => correct(video, options));
+
+async function track(video, options) {
+  const { models, fps, slow = 1, t0, t1, target, anchors = [], startCam, past = [], onFrame, debug } = options;
+  const { real, view, reader, seekTo, hiding, back, update } = setup(video, options);
+  const camera = createCamera(video, startCam);
   const i0 = Math.max(0, Math.ceil(t0 * fps - 1e-6));
   const i1 = Math.min(Math.floor(t1 * fps), Math.floor(video.duration * fps) - 1);
   const applied = new Set();
@@ -189,7 +304,7 @@ async function track(video, { landmarker, finder, models, fps, slow = 1, t0, t1,
   const start = frames.length;
   const runs = []; // suivis successifs { pack, from, me } : chaque correction en commence un
   let pack = null;
-  let wall = null; // athlète caché derrière un obstacle peint : { since }
+  let hid = hiding();
   let boxes = []; // personnes de l'image précédente, à ignorer pour mesurer la caméra
 
   for (let i = i0; i <= i1; i++) {
@@ -199,98 +314,131 @@ async function track(video, { landmarker, finder, models, fps, slow = 1, t0, t1,
     const anchor = anchors.find((a) => !applied.has(a) && a.mediaTime >= t0 - 1 / fps && a.mediaTime <= mediaTime + 0.5 / fps);
     if (anchor) applied.add(anchor);
     let touched = anchor || (pack ? null : target || {});
-    // Désigné d'un simple toucher (à peu près de la taille suivie jusque-là), ou pas désigné du tout (le plus grand à
-    // l'image) : on le cherche.
-    if (touched && !touched.size) {
-      const all = (await detectRunners(video, models, null, 0.25)).map((p) => ({ ...p, raw: p.box }));
-      const q =
-        touched.x == null
-          ? all.filter((p) => p.score > 0.5).sort((a, b) => b.size - a.size)[0]
-          : personAt(all, { ...touched, size: pack && pack.me.h / cam.S });
-      const [x, y] = q ? q.center : touched.x == null ? [W / 2, H / 2] : [touched.x, touched.y];
-      touched = { x, y, size: q?.size || (pack ? pack.me.h / cam.S : 0.35 * H), box: q?.box };
-    }
+    if (touched && !touched.size) touched = await findTouched(video, models, touched, pack && pack.me.h / cam.S);
 
-    // 1. Personnes autour de l'endroit où l'athlète est attendu, avec leur signature. (Un cadre deux fois plus grand
-    // que lui est au premier plan : inutile d'en lire une.)
+    // 1. Personnes autour de l'endroit où l'athlète est attendu, avec leur signature.
     const size = touched ? touched.size : pack.me.h / cam.S;
     const at = touched ? [touched.x, touched.y] : pack.expect(cam);
-    const lost = pack && !anchor ? pack.me.miss : 0;
-    const side = Math.min(W, H, Math.max(160, size * (lost > 3 ? WINDOW_LOST : WINDOW)));
-    const sx = clamp(at[0] - side / 2, 0, W - side);
-    const sy = clamp(at[1] - side / 2, 0, H - side);
-    const people = (await models.detect(video, sx, sy, side)).filter((p) => height(p.raw) > 0.35 * size);
-    for (const p of people) p.box = boxToRef(cam, p.raw);
-    const close = people.filter((p) => height(p.raw) < 2.2 * size);
-    const looks = await models.embed(video, close.map((p) => p.raw));
-    close.forEach((p, j) => (p.e = looks[j]));
+    const zone = zoneAt(video, at, size, pack && !anchor ? pack.me.miss : 0);
+    const people = await look(video, models, cam, zone, size);
 
     // 2. L'athlète : désigné sur cette image, sinon suivi.
-    const walls = wallsAt(mediaTime, (p) => toRef(cam, p), cam.S);
     let mine;
+    let behind = false;
     if (touched) {
       const me = personAt(people, touched) || ghostAt(cam, touched.tap || at, size);
       pack = new Pack(view, i, me, people);
       runs.push({ pack, from: frames.length, me });
       mine = me.ghost ? null : me;
-      wall = null;
+      hid = hiding();
     } else {
-      // Obstacle peint, mêmes règles que dans extractPoses : perdu contre lui, l'athlète est derrière et ne reparaît
-      // qu'à son bord, jusqu'à ce qu'il doive en être sorti.
-      const ahead = toRef(cam, pack.spots(cam)[0]);
-      const { h } = pack.me;
-      if (wall && (wallsDist(walls, ahead) > WALL_LEAVE * h || i - wall.since > WALL_MAX * real)) wall = null;
-      mine = pack.step(i, cam, people, { allow: wall && ((box) => wallsDist(walls, middle(box)) <= WALL_EXIT * h) });
-      if (mine) wall = null;
-      else if (!wall && Math.min(wallsDist(walls, middle(pack.me.last)), wallsDist(walls, ahead)) < WALL_NEAR * h) wall = { since: i };
+      mine = pack.step(i, cam, people, { allow: hid.allow(pack, i, mediaTime, cam) });
+      behind = hid.note(pack, i);
     }
 
     // 3. Son squelette, sauf si quelqu'un passe devant lui.
     const others = pack.folk.filter((k) => k.det).map((k) => k.det.raw);
     const pose = mine && !hiddenBy(mine.raw, people) ? reader.read(mine.raw, others, mediaTime) : null;
     boxes = people.filter((p) => p.score > 0.3).map((p) => p.raw);
-    const frame = { i, mediaTime, t: mediaTime / slow, ...skeleton(pose, cam), cam, fixed: !!anchor, box: mine ? mine.raw : null, people };
+    const frame = { i, mediaTime, t: mediaTime / slow, ...skeleton(pose, cam), cam, fixed: !!anchor, box: mine ? mine.raw : null, people, zone };
     frames.push(frame);
-    debug?.push({ t: mediaTime, ok: !!pose, why: mine ? (pose ? '' : 'squelette') : wall ? 'obstacle' : 'perdu', people: people.length, missed: pack.me.miss, like: pack.me.like });
-    onFrame?.(frame, frames.length - start, i1 - i0 + 1, { sx, sy, side });
+    debug?.push({ t: mediaTime, ok: !!pose, why: mine ? (pose ? '' : 'squelette') : behind ? 'obstacle' : 'perdu', people: people.length, missed: pack.me.miss, like: pack.me.like });
+    onFrame?.(frame, frames.length - start, i1 - i0 + 1, zone);
   }
 
   // 4. Après coup : qui était l'athlète à chaque image ? Un échange reconnu plus tard a pu changer la réponse.
-  const who = frames.map((f) => f.people?.find((p) => p.raw === f.box) || null);
+  const who = followed(frames);
   runs.forEach(({ pack: { path }, from }, j) => {
     for (let k = from; k < (runs[j + 1]?.from ?? frames.length); k++) {
       const p = path.get(frames[k].i);
       who[k] = p && !p.ghost ? p : null;
     }
   });
-  // Une correction dit aussi que le suivi d'avant était faux : on remonte le temps depuis elle, jusqu'à la correction
-  // précédente. (Les images d'un suivi simple n'ont pas les personnes vues : là, c'est l'app qui efface.)
+  // Une correction faite pendant l'analyse dit aussi que le suivi d'avant était faux : on remonte le temps depuis elle,
+  // jusqu'à la désignation précédente. (Les images d'un suivi simple n'ont pas les personnes vues : là, c'est l'app qui
+  // efface.)
   let first = start; // première image à revoir
   for (const { from: n, me } of runs) {
     let a = n;
     while (a > 1 && frames[a - 1].people && !frames[a - 1].fixed) a--;
     if (!frames[n]?.fixed || a === n) continue;
-    const back = traceBack(view, frames.map((f) => f.people), frames.map((f) => f.cam), who, n, me, a);
-    for (let k = back.from; k < n; k++) who[k] = back.path[k];
-    first = Math.min(first, back.from);
+    const trace = back(frames, who, n, me, a);
+    const to = trace.until();
+    for (let k = to; k < n; k++) who[k] = trace.at(k);
+    first = Math.min(first, to);
   }
-  const raws = who.map((p, k) => (k < first ? frames[k].box : p?.raw || null));
-  const filled = fillGaps(raws, frames, Math.max(1, first), FILL * real);
+  const done = await update(frames, who.map((p, k) => (k < first ? frames[k].box : p?.raw || null)), first);
+  if (debug) debug.pack = { events: runs.flatMap((r) => r.pack.events), ...done, stats: { ...models.stats } };
+  return frames;
+}
 
-  // 5. Les images dont le cadre a changé sont relues.
-  const todo = frames.map((_, k) => k).filter((k) => raws[k] !== frames[k].box);
-  for (const [n, k] of todo.entries()) {
+async function correct(video, options) {
+  const { models, target, frames: before, signal, onTrace, debug } = options;
+  const { view, seekTo, hiding, back, update } = setup(video, options);
+  const W = video.videoWidth;
+  const H = video.videoHeight;
+  const frames = before.slice();
+  const who = followed(frames);
+  const far = (f) => Math.abs(f.mediaTime - target.mediaTime);
+  const n = frames.reduce((best, f, k) => (far(f) < far(frames[best]) ? k : best), 0);
+
+  // 1. La personne touchée, sur son image.
+  const { cam } = frames[n];
+  await seekTo(frames[n].mediaTime);
+  const touched = target.size ? target : await findTouched(video, models, target, who[n] && height(who[n].raw));
+  const at = [touched.x, touched.y];
+  const zone = zoneAt(video, at, touched.size, 0);
+  const people = await look(video, models, cam, zone, touched.size);
+  const me = personAt(people, touched) || ghostAt(cam, touched.tap || at, touched.size);
+  frames[n] = { ...frames[n], people, zone, fixed: true };
+  who[n] = me.ghost ? null : me;
+
+  // 2. Le nouveau suivi, vers la fin. Il s'écarte souvent de l'ancien : une fenêtre déjà lue ne suffit alors plus, et la
+  // vidéo est relue autour de lui.
+  let stop = n + 1;
+  while (frames[stop]?.people && !frames[stop].fixed) stop++;
+  const next = new Retrace(view, n, me, people, who, 1, pointedIn(frames, who));
+  const { pack } = next;
+  const seen = []; // personnes relues : image → { people, zone }
+  const hid = hiding();
+  for (let k = n + 1; k < stop; k++) {
+    if (signal?.aborted) throw new DOMException('Analyse annulée', 'AbortError');
     const f = frames[k];
-    const raw = raws[k];
-    let pose = null;
-    if (raw && !hiddenBy(raw, f.people)) {
+    const [x, y] = pack.expect(f.cam);
+    const size = pack.me.h / f.cam.S;
+    const { sx, sy, side } = f.zone;
+    const [mx, my] = [ROOM * size, 0.7 * ROOM * size];
+    const shown = Math.max(0, x - mx) >= sx - 1 && Math.min(W, x + mx) <= sx + side + 1 && Math.max(0, y - my) >= sy - 1 && Math.min(H, y + my) <= sy + side + 1;
+    if (!shown) {
       await seekTo(f.mediaTime);
-      pose = reader.reread(raw, f.people.filter((p) => p.score >= 0.4 && iou(p.raw, raw) < 0.6).map((p) => p.raw));
+      const z = zoneAt(video, [x, y], size, pack.me.miss);
+      seen[k] = { people: await look(video, models, f.cam, z, size), zone: z };
     }
-    frames[k] = { ...f, ...skeleton(pose, f.cam), box: raw, relinked: !!pose };
-    onReread?.(n + 1, todo.length, frames[k]);
+    const met = next.step(k, f.cam, (seen[k] || f).people, { allow: hid.allow(pack, k, f.mediaTime, f.cam) });
+    hid.note(pack, k);
+    onTrace?.(k - n, stop - n, (seen[k] || f).zone);
+    if (met) break;
   }
-  if (debug) debug.pack = { events: runs.flatMap((r) => r.pack.events), changed: todo.length, filled, stats: { ...models.stats } };
+
+  // 3. Vers le début, parmi les personnes déjà vues : relire la vidéo à reculons serait très lent, et n'apporte rien.
+  let a = n;
+  while (a > 1 && frames[a - 1].people && !frames[a - 1].fixed) a--;
+  const prev = back(frames, who, n, me, a);
+
+  // 4. Là où il fait mieux que l'ancien, il le remplace.
+  const [from, to] = [prev.until(), next.until()];
+  for (let k = from; k <= to; k++) {
+    if (k === n) continue;
+    const p = (k < n ? prev : next).at(k);
+    if (p !== who[k] && seen[k]) frames[k] = { ...frames[k], ...seen[k] };
+    who[k] = p;
+  }
+  // Images que cette désignation confirme : si la relecture les disait douteuses, elles ne le sont plus.
+  for (let k = prev.end; k <= next.end; k++) {
+    if (frames[k].doubt && who[k] === (k < n ? prev : next).at(k)) frames[k] = { ...frames[k], doubt: false };
+  }
+  const done = await update(frames, frames.map((f, k) => (k < from || k > to ? f.box : who[k]?.raw || null)), from);
+  if (debug) debug.pack = { events: [prev, next].flatMap((r) => r.pack.events), ...done, n, from, to, traced: [prev.end, next.end], reread: seen.filter(Boolean).length, stats: { ...models.stats } };
   return frames;
 }
 

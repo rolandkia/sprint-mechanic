@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Pack, assign, boxToRef, ghostAt, hiddenBy, iou, personAt, poseIn, traceBack, unit } from '../js/pack.js';
+import { Pack, Retrace, assign, boxToRef, ghostAt, hiddenBy, iou, personAt, pointed, poseIn, unit } from '../js/pack.js';
 
 const FPS = 50;
 const VIEW = { fps: FPS, width: 1280, height: 720 };
@@ -208,45 +208,116 @@ test('sorti de l’image : attendu par le même bord, et au milieu si celui qui 
   assert.deepEqual([...looked].sort((a, b) => a - b), [0, VIEW.width / 2]);
 });
 
-test('correction : le passage où un autre était suivi est repris en remontant le temps, pas plus', () => {
-  const cross = 90;
-  const scene = film(
+/**
+ * Correction comme dans js/peloton.js : l'athlète (coureur 0) est touché à l'image n. was : qui était suivi à chaque image
+ * (numéro du coureur, ou null) ; first, last : images où s'arrêter ; all : tous les coureurs, si le nouveau suivi ne les voit pas
+ * tous. Rend le coureur suivi ensuite, et les images parcourues et remplacées de chaque côté.
+ */
+function fix({ images, who, all = images }, was, n, { first = 1, last = images.length - 1, marks = [0] } = {}) {
+  const of = (k, j) => all[k].find((p) => who(p) === j) || null;
+  const path = was.map((j, k) => (j == null ? null : of(k, j)));
+  const me = of(n, 0);
+  const looks = pointed([...marks.map((k) => of(k, 0)), me]);
+  const out = [...was];
+  out[n] = 0;
+  const ends = [-1, 1].map((dir) => {
+    const trace = new Retrace(VIEW, n, me, images[n], path, dir, looks);
+    for (let k = n + dir; k >= first && k <= last; k += dir) if (trace.step(k, STILL, images[k])) break;
+    const to = trace.until();
+    for (let k = n + dir; (to - k) * dir >= 0; k += dir) out[k] = who(trace.at(k));
+    return { end: trace.end, to };
+  });
+  return { out, before: ends[0], after: ends[1] };
+}
+// Deux coureurs qui se croisent à l'image `cross` ; le coureur 1 ressemble à l'athlète à `like`.
+const crossing = (cross, n, { like = 0.8, hidden = () => false } = {}) =>
+  film(
     [
-      { x: (k) => 150 + 4 * k, y: () => 350, h: 160, look: outfit(1, 1) },
-      { x: (k) => 150 + 4 * cross + 5.5 * (k - cross), y: () => 368, h: 166, look: outfit(0.8, 2) },
+      { x: (k) => 150 + 4 * k, y: () => 350, h: 160, look: outfit(1, 1), seen: (k) => !hidden(k) },
+      { x: (k) => 150 + 4 * cross + 5.5 * (k - cross), y: () => 368, h: 166, look: outfit(like, 2) },
     ],
-    200
+    n
   );
-  const of = (k, j) => scene.images[k].find((p) => scene.who(p) === j);
-  // L'ancien suivi : l'athlète, puis son voisin depuis le croisement. Touché à l'image 180.
-  const n = 180;
-  const path = Array.from({ length: n }, (_, k) => of(k, k < cross ? 0 : 1));
-  const cams = scene.images.map(() => STILL);
-  const back = traceBack(VIEW, scene.images, cams, path, n, of(n, 0));
-  assert.ok(Math.abs(back.from - cross) <= 6, `corrigé depuis l'image ${back.from}`);
-  assert.deepEqual([...new Set(back.path.slice(cross + 6).map(scene.who))], [0]);
-  assert.ok(back.path.slice(0, cross - 6).every((p, k) => p === path[k]));
+const range = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+
+test('correction : le passage où un autre était suivi est repris des deux côtés, pas plus', () => {
+  // L'ancien suivi : l'athlète, son voisin entre les images 90 (croisement) et 200, puis de nouveau l'athlète.
+  const scene = crossing(90, 330);
+  const was = range(330, (k) => (k >= 90 && k < 200 ? 1 : 0));
+  const { out, before, after } = fix(scene, was, 150);
+  assert.ok(Math.abs(before.to - 90) <= 6, `corrigé depuis l'image ${before.to}`);
+  assert.deepEqual(out.slice(96), range(330 - 96, () => 0));
+  assert.deepEqual(out.slice(0, 84), was.slice(0, 84));
+  // Les deux suivis se sont rejoints : inutile d'aller jusqu'au bout.
+  assert.ok(after.end >= 200 + 2 * FPS - 2 && after.end <= 200 + 2 * FPS + 2, `arrêté à l'image ${after.end}`);
   // Un suivi déjà juste n'est pas modifié.
-  const good = Array.from({ length: n }, (_, k) => of(k, 0));
-  assert.deepEqual(traceBack(VIEW, scene.images, cams, good, n, of(n, 0)).path, good);
+  const good = range(330, () => 0);
+  assert.deepEqual(fix(scene, good, 150).out, good);
 });
 
-test('correction : images où l’athlète était compté comme perdu, retrouvées ; première image à revoir respectée', () => {
+test('correction : le nouveau suivi se trompe plus loin, la suite de l’ancien est gardée', () => {
+  // Au croisement (image 150), l'athlète est caché une seconde : le nouveau suivi repart avec son voisin, très ressemblant.
+  // L'ancien, lui, avait retrouvé l'athlète.
+  const hidden = (k) => k >= 146 && k < 196;
+  const scene = crossing(150, 420, { like: 0.9, hidden });
+  const was = range(420, (k) => (k < 60 ? 1 : hidden(k) ? null : 0));
+  const alone = new Retrace(VIEW, 40, scene.images[40].find((p) => scene.who(p) === 0), scene.images[40], range(420, () => null), 1, pointed([]));
+  for (let k = 41; k < 420; k++) alone.step(k, STILL, scene.images[k]);
+  assert.equal(scene.who(alone.at(300)), 1, 'sans cela, ce test ne prouve rien');
+  const { out, after } = fix(scene, was, 40);
+  assert.deepEqual(out.slice(1, 140), range(139, () => 0));
+  assert.deepEqual(out.slice(200), range(220, () => 0));
+  // Il ne rattrapera plus l'ancien : inutile de le suivre jusqu'au bout.
+  assert.ok(after.end < 280, `arrêté à l'image ${after.end}`);
+});
+
+test('correction : le nouveau suivi a perdu l’athlète, l’ancien n’est pas effacé', () => {
+  // Touché à l'image 210 ; avant l'image 150, le nouveau suivi ne voit plus personne. L'ancien était alors sur l'athlète.
+  const scene = crossing(150, 220);
+  const was = range(220, (k) => (k < 150 ? 0 : 1));
+  const { out, before } = fix({ ...scene, images: scene.images.map((seen, k) => (k < 150 ? [] : seen)), all: scene.images }, was, 210);
+  assert.deepEqual(out.slice(0, 150), was.slice(0, 150));
+  assert.ok(before.end > 1, 'inutile de le chercher jusqu’au bout');
+  assert.deepEqual(out.slice(156), range(64, () => 0));
+});
+
+test('correction : un trou n’est pas comblé par quelqu’un qui ne lui ressemble pas', () => {
+  // L'athlète sort de la vue à l'image 100, exactement là où passe un inconnu : le nouveau suivi continue sur lui.
+  const path = { x: (k) => 150 + 4 * k, y: () => 350, h: 160 };
+  const scene = film([{ ...path, look: outfit(1, 1), seen: (k) => k < 100 }, { ...path, look: outfit(0.3, 2), seen: (k) => k >= 100 }], 200);
+  const was = range(200, (k) => (k < 60 ? 0 : null));
+  const trace = new Retrace(VIEW, 40, scene.images[40][0], scene.images[40], range(200, () => null), 1, pointed([]));
+  for (let k = 41; k < 200; k++) trace.step(k, STILL, scene.images[k]);
+  assert.equal(scene.who(trace.at(150)), 1, 'sans cela, ce test ne prouve rien');
+  assert.deepEqual(fix(scene, was, 40).out, range(200, (k) => (k < 100 ? 0 : null)));
+});
+
+test('correction : à ressemblance égale, l’ancien suivi reste', () => {
+  // Deux maillots identiques, côte à côte et mêlés d'un bout à l'autre : rien ne dit lequel est l'athlète. L'ancien suivi,
+  // perdu jusque-là, est sur l'autre coureur depuis l'image 100.
+  const pair = [0, 26].map((dx, j) => ({ x: (k) => 150 + 3 * k + dx, y: () => 350, h: 160, look: outfit(1, 1 + j) }));
+  const was = range(300, (k) => (k < 100 ? null : 1));
+  for (let seed = 1; seed <= 12; seed++) {
+    const { out } = fix(film(pair, 300, { seed }), was, 40);
+    assert.ok(out.slice(1, 90).every((v) => v != null), 'images perdues retrouvées');
+    assert.deepEqual(out.slice(115), was.slice(115), `tirage ${seed}`);
+  }
+});
+
+test('correction : images où l’athlète était compté comme perdu, retrouvées ; désignations voisines respectées', () => {
   const scene = film(
     [
       { x: (k) => 150 + 4 * k, y: () => 350, h: 160, look: outfit(1, 1) },
       { x: (k) => 300 + 4 * k, y: () => 340, h: 160, look: outfit(0.7, 2) },
     ],
-    120
+    160
   );
-  const n = 100;
-  const of = (k) => scene.images[k].find((p) => scene.who(p) === 0);
-  const path = Array.from({ length: n }, (_, k) => (k < 40 ? of(k) : null));
-  const cams = scene.images.map(() => STILL);
-  assert.deepEqual(traceBack(VIEW, scene.images, cams, path, n, of(n)).path.map(scene.who), new Array(n).fill(0));
-  const late = traceBack(VIEW, scene.images, cams, path, n, of(n), 70);
-  assert.equal(late.from, 70);
-  assert.equal(late.path[69], null);
+  const was = range(160, (k) => (k < 40 ? 0 : null));
+  assert.deepEqual(fix(scene, was, 100).out, range(160, () => 0));
+  const { out, before, after } = fix(scene, was, 100, { first: 70, last: 130 });
+  assert.equal(before.to, 70);
+  assert.equal(after.to, 130);
+  assert.deepEqual([out[69], out[131]], [null, null]);
 });
 
 test('personne désignée : son cadre, sinon celui qui contient le point touché, à la bonne taille', () => {

@@ -2,7 +2,7 @@
 // S'utilise depuis la console (ou un outil d'automatisation) : await bench.run(0)
 
 import { loadPose, extractPoses, detectPeople } from '../../js/pose.js';
-import { detectRunners, extractPack } from '../../js/peloton.js';
+import { correctPack, detectRunners, extractPack } from '../../js/peloton.js';
 import { loadPeople } from '../../js/people.js';
 import { relinkTrack } from '../../js/relink.js';
 import { strokeDabs } from '../../js/obstacles.js';
@@ -156,23 +156,46 @@ const bench = {
   },
   /**
    * Combien de corrections faut-il ? Rejoue le cas i, touche l'athlète (d'après la vérité) au premier instant
-   * annoté où le suivi est faux, sinon perdu, puis rejoue, jusqu'à `max` touches. pack : suivi en peloton.
+   * annoté où le suivi est faux, sinon perdu, puis rejoue, jusqu'à `max` touches. pack : suivi en peloton, où une
+   * correction ne refait que ce qu'elle change (bench.fix), comme dans l'app.
    */
   async correct(i, { max = 6, model = 'full', pack = false } = {}) {
     const c = await load(i);
     const anchors = [];
     const steps = [];
     for (;;) {
-      const r = await bench.run(i, { model, anchors, pack });
-      steps.push({ touches: anchors.length, at: anchors.map((a) => a.mediaTime), ok: r.relu.ok, wrong: r.relu.wrongAt, missed: r.relu.missedAt, coverage: r.relu.coverage });
+      const r = pack && anchors.length ? await bench.fix(anchors[anchors.length - 1], { model }) : await bench.run(i, { model, anchors, pack });
+      steps.push({ touches: anchors.length, at: anchors.map((a) => a.mediaTime), ok: r.relu.ok, wrong: r.relu.wrongAt, missed: r.relu.missedAt, coverage: r.relu.coverage, seconds: r.seconds });
       log(JSON.stringify(steps, null, 1));
       const done = new Set(anchors.map((a) => a.mediaTime));
       const next = [...r.relu.wrongAt, ...r.relu.missedAt].find((t) => !done.has(t));
       if (next === undefined || anchors.length >= max) return steps;
       const g = c.truth.find((p) => p.t === next);
       anchors.push(await bench.touch(i, g.t, g, { model, pack }));
-      anchors.sort((a, b) => a.mediaTime - b.mediaTime);
+      if (!pack) anchors.sort((a, b) => a.mediaTime - b.mediaTime);
     }
+  },
+  /** Correction après coup du dernier suivi en peloton, comme dans l'app. anchor : rendu par bench.touch. */
+  async fix(anchor, { model = 'full', obstacles = [], wall = null } = {}) {
+    const { c, relinked, report: last } = bench.last;
+    const [landmarker, finder, models] = [await loadPose(model), await loadPose(model, 'IMAGE'), await loadPeople()];
+    const debug = [];
+    const t0 = performance.now();
+    fake = wall;
+    compAt = -1;
+    let frames;
+    try {
+      frames = await correctPack(video, { landmarker, finder, models, fps: c.fps, slow: 1, frames: relinked, target: anchor, obstacles, debug });
+    } finally {
+      fake = null;
+    }
+    const seconds = +((performance.now() - t0) / 1000).toFixed(1);
+    const re = relinkTrack(frames, { fps: c.fps });
+    const truth = (c.truth || []).filter((g) => g.t >= frames[0].mediaTime - 1 / c.fps);
+    const report = { ...last, seconds, brut: score(frames, truth, wall), relu: score(re.frames, truth, wall) };
+    bench.last = { c, frames, relinked: re.frames, debug, report };
+    log(JSON.stringify(report, null, 1));
+    return report;
   },
   /**
    * Mur simulé devant l'athlète, d'après un suivi sans mur (bench.last, même cas) : il couvre, sur toute sa hauteur,
