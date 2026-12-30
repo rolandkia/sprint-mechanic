@@ -50,7 +50,7 @@ export async function loadPose(model = 'full', mode = 'VIDEO') {
   return lm;
 }
 
-function seek(video, time) {
+export function seek(video, time) {
   return new Promise((resolve, reject) => {
     if (Math.abs(video.currentTime - time) < 1e-6) {
       resolve();

@@ -2,6 +2,7 @@
 // Toutes les coordonnées reçues sont en pixels de la vidéo ; `k` convertit en pixels du canvas.
 // Quand on zoome, `k` grandit et le contexte est décalé : seule la partie visible apparaît.
 
+import { project } from './camera.js';
 import { applyH } from './geometry.js';
 
 export const COLORS = {
@@ -118,6 +119,71 @@ export function drawCalibration(ctx, k, { points, Hinv, d1, d2, width }) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), x, y + 0.5);
+  });
+}
+
+/**
+ * Couloirs retrouvés par le calcul, redessinés sur l'image : ils doivent tomber sur les lignes de la piste.
+ * Sur le couloir de l'athlète, un trait par mètre depuis son premier appui, et la distance tous les 5 m.
+ * @param cam    caméra de cette image (voir js/camera.js)
+ * @param first, last  rangs des lignes, espacées de `lane` mètres
+ * @param run    { line, origin, sense } : ligne de course, premier appui et sens de la course ; null : pas de distances
+ */
+export function drawLanes(ctx, k, { cam, lane, first, last, run, length = 0 }) {
+  const v = visible(ctx);
+  const near = (p) => p && p[0] * k > v.x0 - 400 && p[0] * k < v.x1 + 400 && p[1] * k > v.y0 - 400 && p[1] * k < v.y1 + 400;
+  const path = (points) => {
+    ctx.beginPath();
+    let on = false;
+    for (const p of points) {
+      if (near(p)) {
+        if (on) ctx.lineTo(p[0] * k, p[1] * k);
+        else ctx.moveTo(p[0] * k, p[1] * k);
+        on = true;
+      } else on = false;
+    }
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = COLORS.calib;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.85;
+  // D'un bout à l'autre de la course, avec un peu de marge : au-delà, la ligne droite s'arrête peut-être.
+  const ends = run ? [run.origin - run.sense * 5, run.origin + run.sense * (length + 5)] : [cam.C[0] - 40, cam.C[0] + 40];
+  for (let j = first; j <= last; j++) {
+    const points = [];
+    for (let u = 0; u <= 60; u++) points.push(project(cam, ends[0] + ((ends[1] - ends[0]) * u) / 60, j * lane));
+    path(points);
+  }
+  if (run) {
+    const side = Math.floor(run.line / lane) * lane;
+    const at = (d, Y) => project(cam, run.origin + run.sense * d, Y);
+    for (let d = 0; d <= Math.ceil(length); d++) {
+      // (Tous les 5 m, le trait descend d'un couloir de plus : la distance ne tombe pas sur les numéros d'appui.)
+      const [a, b] = [at(d, side), at(d, side + (d % 5 ? 1 : 2) * lane)];
+      if (!near(a) || !near(b)) continue;
+      ctx.globalAlpha = d % 5 ? 0.45 : 1;
+      ctx.lineWidth = d % 5 ? 1 : 2;
+      path([a, b]);
+      // (Repère sorti de l'image : rien à écrire. L'étiquette serait ramenée au bord, par-dessus celles des autres.)
+      const seen = b[0] * k > v.x0 && b[0] * k < v.x1;
+      if (d % 5 === 0 && seen) label(ctx, `${d} m`, b[0] * k, b[1] * k + 12, { color: '#111', bg: COLORS.calib });
+    }
+  }
+  ctx.restore();
+}
+
+/** Lignes de couloir touchées par l'utilisateur, numérotées. */
+export function drawPicks(ctx, k, picks) {
+  picks.forEach((p, i) => {
+    ctx.strokeStyle = COLORS.calib;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x0 * k, p.y0 * k);
+    ctx.lineTo(p.x1 * k, p.y1 * k);
+    ctx.stroke();
+    label(ctx, String(i + 1), ((p.x0 + p.x1) / 2) * k, ((p.y0 + p.y1) / 2) * k, { color: '#111', bg: COLORS.calib });
   });
 }
 

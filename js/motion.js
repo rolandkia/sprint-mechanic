@@ -12,7 +12,8 @@ export function toGray(img) {
   return g;
 }
 
-function half(g, w, h) {
+/** Image réduite de moitié (moyenne par blocs de 2 × 2). */
+export function half(g, w, h) {
   const w2 = w >> 1;
   const h2 = h >> 1;
   const out = new Float32Array(w2 * h2);
@@ -26,7 +27,7 @@ function half(g, w, h) {
 }
 
 /** Plus petite valeur propre du tenseur de structure : élevée = bloc texturé dans les 2 directions. */
-function cornerScore(g, w, cx, cy, r) {
+export function cornerScore(g, w, cx, cy, r) {
   let a = 0;
   let b = 0;
   let c = 0;
@@ -45,7 +46,7 @@ function cornerScore(g, w, cx, cy, r) {
 }
 
 /** Différence absolue entre blocs, centrée (insensible aux variations de luminosité). */
-function zsad(gc, gp, w, h, cx, cy, px, py, r) {
+export function zsad(gc, gp, w, h, cx, cy, px, py, r) {
   if (px - r < 0 || py - r < 0 || px + r >= w || py + r >= h) return Infinity;
   let mc = 0;
   let mp = 0;

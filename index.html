@@ -157,7 +157,7 @@
             <label class="chip"><input type="checkbox" id="showSkeleton" checked><span>Squelette</span></label>
             <label class="chip"><input type="checkbox" id="showContacts" checked><span>Appuis</span></label>
             <label class="chip"><input type="checkbox" id="showAngles" checked><span>Mesures</span></label>
-            <label class="chip" id="showCalibChip" hidden><input type="checkbox" id="showCalib" checked><span>Repères</span></label>
+            <label class="chip" id="showCalibChip" hidden><input type="checkbox" id="showCalib" checked><span id="showCalibText">Repères</span></label>
           </div>
           <div class="player-actions" role="group" aria-label="Actions sur la vidéo">
             <button id="btnExport" class="pill-btn" type="button" hidden title="Enregistrer la vidéo avec le squelette, les appuis et les mesures dessinés dessus"><svg aria-hidden="true"><use href="#i-film"/></svg>Exporter la vidéo</button>
@@ -224,12 +224,13 @@
             <div class="step-body">
             <div class="segmented" role="radiogroup" aria-label="Façon de mesurer les distances">
               <label><input type="radio" name="calmode" value="taille" checked><span>Caméra libre</span></label>
+              <label><input type="radio" name="calmode" value="couloirs"><span>Couloirs</span></label>
               <label><input type="radio" name="calmode" value="plots"><span>Caméra fixe</span></label>
             </div>
 
             <div id="calTaille">
-              <p class="hint">Téléphone à la main, panoramique et zoom acceptés : le mouvement de la caméra est compensé.</p>
-              <label class="field"><span>Ta taille (m)</span><input id="height" type="number" value="1.75" step="0.01" min="1" max="2.3" inputmode="decimal"></label>
+              <p class="hint">Téléphone à la main, panoramique et zoom acceptés : le mouvement de la caméra est compensé. En ligne droite, si les lignes des couloirs se voient, <strong>« Couloirs »</strong> mesure bien plus juste.</p>
+              <div data-slot="height"><label class="field" id="heightField"><span>Ta taille (m)</span><input id="height" type="number" value="1.75" step="0.01" min="1" max="2.3" inputmode="decimal"></label></div>
               <div class="field-row">
                 <label class="field"><span>Course sur piste</span>
                   <select id="race">
@@ -252,6 +253,25 @@
               </div>
               <button class="btn btn-secondary btn-block fs-open" type="button" data-fs-tab="dist"><svg aria-hidden="true"><use href="#i-expand"/></svg>Marquer les passages sur la vidéo</button>
               <ul class="passages" id="passages"></ul>
+            </div>
+
+            <div id="calLanes" hidden>
+              <p class="hint">Pour une ligne droite filmée de côté : le téléphone reste au même endroit et pivote pour te suivre, sans zoomer. Les lignes blanches des couloirs servent de règle, tu n'as rien à mesurer.</p>
+              <div class="field-row">
+                <div data-slot="height"></div>
+                <label class="field"><span>Largeur d'un couloir (m)</span><input id="laneGap" type="number" value="1.22" step="0.01" min="0.8" max="1.5" inputmode="decimal"></label>
+              </div>
+              <p class="status" id="lanesLabel" role="status"></p>
+              <details class="more" id="lanesHelp" hidden>
+                <summary><svg aria-hidden="true"><use href="#i-chevron"/></svg><span id="lanesHelpTitle">Les lignes jaunes tombent à côté&nbsp;?</span></summary>
+                <p id="lanesHelpDashes">Là où le virage rejoint la ligne droite, ses lignes sont continues et celles de la ligne droite en <strong>tirets</strong> : les lignes jaunes doivent passer sur les tirets, pas sur les courbes.</p>
+                <p>Pour montrer les couloirs toi-même : mets la vidéo sur une image où les couloirs se voient bien, touche « Toucher 4 lignes », puis 4 lignes blanches <strong>qui se suivent</strong>, sans en sauter. L'ordre ne compte pas ; retoucher une ligne l'enlève. Évite la ligne de départ et les couloirs du virage.</p>
+              </details>
+              <div class="btn-row mark-ctl" id="lanesBtns" hidden>
+                <button id="btnLanes" class="btn btn-secondary" type="button" aria-pressed="false">Toucher 4 lignes</button>
+                <button id="btnLanesClear" class="btn btn-quiet" type="button" hidden>Calage automatique</button>
+              </div>
+              <button id="lanesFs" class="btn btn-secondary btn-block fs-open" type="button" data-fs-tab="dist" hidden><svg aria-hidden="true"><use href="#i-expand"/></svg><span id="lanesFsText">Voir les lignes sur la vidéo</span></button>
             </div>
 
             <div id="calPlots" hidden>
@@ -498,6 +518,15 @@
           <li>Envoie le fichier d'origine (AirDrop, câble, Drive) : WhatsApp réduit beaucoup la qualité.</li>
         </ul>
 
+        <h2>Ligne droite et couloirs, sans rien poser</h2>
+        <ul>
+          <li>Reste <strong>au même endroit</strong>, de côté, et pivote pour te faire suivre. Un trépied aide, mais tenir le téléphone à la main suffit.</li>
+          <li><strong>Ne zoome pas</strong> pendant la course : choisis ton cadrage avant.</li>
+          <li>On doit voir <strong>au moins 4 lignes</strong> de couloirs. En hauteur (tribune, talus), elles se distinguent bien mieux qu'au ras du sol.</li>
+          <li>Après l'analyse, vérifie que les lignes jaunes suivent celles de la piste, du début à la fin. Là où le virage rejoint la ligne droite, elles passent sur les tirets.</li>
+          <li>En virage, ce mode ne marche pas : donne des temps de passage.</li>
+        </ul>
+
         <h2>Caméra fixe et plots, le plus précis</h2>
         <ul>
           <li>Téléphone posé ou sur trépied, de profil, à 8 à 15 m du couloir, sans bouger ni zoomer.</li>
@@ -531,6 +560,7 @@
         <h2>Ce que valent les chiffres</h2>
         <ul>
           <li>Caméra fixe et plots : longueur de pas à ±3 à 5 cm, vitesse par pas à ±3 à 5 %.</li>
+          <li>Couloirs : longueur de pas à ±3 à 9 cm, distance à ±2,5 % (une vraie vidéo vérifiée appui par appui, le reste sur des images de synthèse).</li>
           <li>Caméra libre avec temps de passage : vitesse par tronçon exacte si les passages le sont ; longueur de pas à ±5 à 10 %.</li>
           <li>Temps de contact : ±15 à 25 ms à 240 images par seconde, approximatifs sous 100.</li>
           <li>Technique : tronc à ±2° et part de l'appui devant le bassin à ±4 points ; tibia et cuisse libre à ±5 à 6° à 120 images par seconde et plus, ±10° en dessous.</li>
@@ -576,7 +606,7 @@
           <label class="chip"><input type="checkbox" id="exportSkeleton" checked><span>Squelette</span></label>
           <label class="chip"><input type="checkbox" id="exportContacts" checked><span>Appuis</span></label>
           <label class="chip"><input type="checkbox" id="exportAngles" checked><span>Mesures</span></label>
-          <label class="chip" id="exportCalibChip"><input type="checkbox" id="exportCalib" checked><span>Repères</span></label>
+          <label class="chip" id="exportCalibChip"><input type="checkbox" id="exportCalib" checked><span id="exportCalibText">Repères</span></label>
         </div>
       </div>
       <p class="export-info" id="exportInfo"></p>

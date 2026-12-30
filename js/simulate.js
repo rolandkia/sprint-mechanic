@@ -278,7 +278,7 @@ export function simulateRun({
         S *= m.s;
       }
       prevYaw = yaw;
-      camInfo = { S, Ux: U[0], Uy: U[1] };
+      camInfo = { S, Ux: U[0], Uy: U[1], yaw };
     }
 
     const world3 = bodyAt(t);

@@ -121,7 +121,7 @@ export function renderCharts(result, els) {
   const unit = freqMode ? 'Hz' : 'm/s';
 
   // 1. Vitesse (ou fréquence) : valeur mesurée sur chaque pas + courbe continue des hanches.
-  const steps = contacts.filter((c) => c.step && c.step.valid && (freqMode || c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
+  const steps = contacts.filter((c) => c.step && (freqMode ? c.step.valid : c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
   const stepSeries = (foot) => ({
     type: 'line',
     label: `${freqMode ? 'Fréquence' : 'Vitesse'} du pas (${FOOT_NAME[foot]})`,

@@ -91,6 +91,8 @@ composants) est dans [DESIGN.md](DESIGN.md).
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
      passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ». Pour un 100,
      200 ou 400 m, choisis la course et ton couloir : départ, sortie de virage et arrivée se marquent d'un toucher.
+   - *Couloirs* (ligne droite filmée de côté, téléphone qui pivote sans se déplacer ni zoomer) : rien à mesurer, les
+     lignes blanches de la piste servent de règle. Elles sont redessinées en jaune sur la vidéo pour que tu vérifies.
    - *Caméra fixe* : 4 plots au sol à deux distances connues, touchés sur la vidéo. C'est le plus précis.
 4. **Lance l'analyse** avec le bouton rouge, toujours sous le pouce. La vue suit l'athlète de près pendant l'analyse
    et l'écran reste allumé. Les résultats s'ouvrent sur le panneau.
@@ -119,7 +121,7 @@ flowchart LR
     P --> S
     S --> A[Appuis<br>pied immobile au sol]
     A --> R[Pas, fréquence,<br>contact, vol]
-    D[Temps de passage<br>ou plots au sol] --> R
+    D[Temps de passage,<br>lignes des couloirs<br>ou plots au sol] --> R
     R --> U[Résultats,<br>graphiques, CSV,<br>vidéo annotée]
 ```
 
@@ -135,8 +137,8 @@ flowchart LR
    corrige les inversions de jambes fréquentes quand on est filmé de profil. Pour les temps de contact et de vol,
    la pose et le décollage sont ensuite placés entre deux images : juste avant la pose, le pied descend vers le sol
    à vitesse à peu près constante ; on prolonge cette descente jusqu'au sol (et la remontée, au décollage).
-5. **Les distances** viennent soit des plots au sol (une homographie convertit les pixels en mètres sur la piste),
-   soit des temps de passage, complétés par la taille de l'athlète.
+5. **Les distances** viennent des plots au sol (une homographie convertit les pixels en mètres sur la piste), des lignes
+   des couloirs (la caméra est retrouvée à chaque image), ou des temps de passage, complétés par la taille de l'athlète.
 
 **Désigner l'athlète** : toutes les personnes de l'image sont cherchées par fenêtres de deux tailles (les grandes
 pour les coureurs proches, les petites pour les lointains), dans la partie affichée si l'on a zoomé. Toucher son
@@ -214,6 +216,42 @@ sur des courses aux repères connus.
 Quand les distances d'après la taille sortent des longueurs humaines (pas de 5 m, vitesse au-delà de 12,5 m/s),
 elles ne sont plus affichées du tout : l'app demande des temps de passage plutôt que de montrer des chiffres faux.
 
+### Ligne droite : la caméra calée sur les couloirs
+
+La taille de l'athlète donne une échelle approximative : sur la première vidéo vérifiée appui par appui, la longueur
+d'un pas s'y trompait de 28 cm en général, et jusqu'à 94 cm. En ligne droite, la piste offre mieux : des lignes blanches
+parallèles, tous les 1,22 m. `js/lanes.js` en déduit où est la caméra, sa focale et où elle regarde à chaque image. La
+position d'un pied posé se lit alors en mètres sur la piste.
+
+- **Pendant l'analyse**, chaque image est comparée à la précédente (une centaine de blocs du décor) et, tous les
+  150 px de panoramique, les lignes blanches sont relevées. `js/lanefeed.js` relit seulement les images si l'analyse a
+  déjà été faite dans un autre mode : le squelette n'est pas recalculé.
+- **La focale** se lit dans le décor : quand la caméra pivote, les bords de l'image défilent plus vite que le centre.
+- **La distance et la hauteur** viennent de l'écart entre les lignes. Plusieurs solutions peuvent s'en approcher ; la
+  bonne explique le plus de lignes, au plus près, avec un athlète de taille normale.
+- **Rien d'assez sûr : pas de réponse.** Les distances viennent alors de la taille, et l'app dit pourquoi : caméra fixe,
+  zoom de plus de 8 % (avec l'instant où il change), pas assez de lignes, caméra déplacée. Chaque partie de la course
+  doit être expliquée par la caméra trouvée, pas seulement l'ensemble : sinon un déplacement au départ passerait
+  inaperçu.
+- **Les lignes sont redessinées** en jaune sur la vidéo, avec un repère tous les mètres. Là où le virage rejoint la
+  ligne droite, elles suivent les tirets, pas les courbes.
+- **À la main** : si elles tombent à côté, quatre lignes de couloir touchées sur une image remplacent la recherche.
+
+Dans ce mode, les moyennes comptent tous les pas dont la longueur est mesurée, même si la pose ou le décollage est mal
+vu (chaque pas va alors d'un milieu d'appui au suivant). La vitesse affichée pour un pas est celle du bassin pendant ce
+pas, bien plus régulière que « longueur ÷ durée », et la vitesse max est celle tenue pendant une seconde.
+
+| Essai | Résultat |
+|---|---|
+| Vraie course de 43 m, 60 i/s, vérifiée appui par appui | toute la course : longueur de pas à 3 cm près en général, 9 cm au pire, distance à −0,9 % ; extrait de 3 s : 6 cm en général, 13 cm au pire, distance à −2,3 % |
+| Un extrait de cette course dans le moteur de Safari (celui de l'iPhone) | même caméra que dans Chrome, distances à 1 % près entre les deux |
+| Images de synthèse : grand angle, zoom ×3, portrait, ralenti, caméra basse, deux sens de course | échelle à 0,1 % près |
+| Ligne droite du 200 m du banc (autre piste, caméscope) | refusée à cause du zoom au départ ; sans cette demi-seconde, 5 couloirs retrouvés à 0,3 pixel près (distances non vérifiées) |
+| 60 m en salle, fin du 300 m, finale télévisée, course sur terre battue | refusées : zoom, incrustations de la télévision, lignes tracées à la main |
+
+Limites : une ligne droite, au moins 4 lignes visibles, une caméra qui pivote sans se déplacer ni zoomer. Un extrait de
+3 s se trompe jusqu'à 5 % sur la distance.
+
 ### Technique en 3D et mesures complémentaires
 
 Le modèle de squelette fournit aussi une estimation en 3D. Elle sert à orienter le plan de la course : les angles
@@ -260,17 +298,17 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-Le moteur est testé sur **52 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+Le moteur est testé sur **84 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
-course sur piste vue d'une caméra qui pivote, technique en 2D et en 3D.
+course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D.
 
-| Mesure | Caméra fixe + plots, 240 i/s | Caméra libre + temps de passage |
-|---|---|---|
-| Appuis détectés | tous, sans fausse détection | tous de côté ; vue de face plus fragile |
-| Longueur de pas | ±1 à 3 cm | ±5 à 10 % |
-| Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | exacte par tronçon si les passages le sont |
-| Temps de contact | ±8 à 14 ms | ±10 à 20 ms de 30 à 60 i/s, sans biais |
+| Mesure | Caméra fixe + plots, 240 i/s | Couloirs, téléphone qui pivote | Caméra libre + temps de passage |
+|---|---|---|---|
+| Appuis détectés | tous, sans fausse détection | tous de côté | tous de côté ; vue de face plus fragile |
+| Longueur de pas | ±1 à 3 cm | ±3 à 9 cm (une vraie vidéo entière) | ±5 à 10 % |
+| Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | ±1 à 3 % en moyenne | exacte par tronçon si les passages le sont |
+| Temps de contact | ±8 à 14 ms | comme en caméra libre | ±10 à 20 ms de 30 à 60 i/s, sans biais |
 
 Essai réel : un 200 m filmé des tribunes à 50 i/s, avec panoramique, zoom ×9 et quatre coureurs, dont deux avec
 le même maillot de club. Sur le banc d'essai (45 instants annotés à l'œil) :
@@ -472,6 +510,8 @@ ligne et installation non essayés sur un vrai téléphone.
 - Le coureur **assez grand** à l'image, le moins souvent caché.
 - Pas besoin d'être seul : un **maillot d'une couleur différente** des coureurs voisins aide beaucoup le suivi.
 - **Au moins deux temps de passage** connus : le départ et l'arrivée suffisent.
+- **En ligne droite**, pour le mode « Couloirs » : reste au même endroit, pivote sans zoomer, avec au moins 4 lignes de
+  couloirs à l'image ; en hauteur, elles se distinguent bien mieux.
 - Le **fichier d'origine** (AirDrop, câble, Drive) plutôt que WhatsApp, qui dégrade la vidéo.
 
 ## Lancer le projet en local
@@ -536,6 +576,9 @@ js/
   history.js          historique des séances, sur l'appareil
   slowmo.js           vidéo ralentie : facteur retrouvé d'après la cadence des pas
   geometry.js         homographie pixels ↔ mètres
+  camera.js           caméra en perspective : piste → image, image → piste
+  lanes.js            calage de la caméra sur les lignes des couloirs (sans dépendance, testé)
+  lanefeed.js         images de la vidéo données à ce calage
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
   export.js           vidéo annotée : images retenues, cadrage qui suit, fiche du pas, encodage WebCodecs
   mux.js              fichier MP4 (H.264) écrit en mémoire, sans dépendance
@@ -545,7 +588,7 @@ js/
 sw.js                 service worker : app installable, utilisable sans réseau
 manifest.webmanifest  nom, couleurs et icônes de l'app installée
 icons/                icônes
-tests/                tests du moteur (npm test)
+tests/                tests du moteur (npm test) ; scene.js : images de synthèse d'une piste vue par une caméra connue
 tests/bench/          banc d'essai du suivi sur de vraies vidéos (voir plus bas)
 tests/validation/     écarts entre l'app et une référence de terrain (npm run validation, docs/validation.md)
 docs/                 captures d'écran du README et script qui les refait (captures.sh), protocole de validation
@@ -571,6 +614,9 @@ chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer c
 - Valider les mesures contre un chronométrage de référence ([protocole](docs/validation.md)), et le modèle de piste
   sur des courses aux repères connus.
 - Tenir compte du zoom dans le modèle de piste (aujourd'hui supposé modéré).
+- Couloirs : accepter un zoom pendant la course (il est déjà mesuré à chaque image, et c'est la première cause de refus
+  sur les vidéos du banc), puis le virage.
+- Couloirs : vérifier les distances sur une deuxième course aux repères connus.
 - Au-delà de 3 s de perte (longue occultation), l'erreur de la prévision n'est plus mesurable : l'athlète y est
   encore cherché là où il était à l'écran. Et la zone de reprise ne borne ni les pertes de moins de 8 images, ni
   un suivi erratique (60 m), où se font encore les reprises sur un voisin.

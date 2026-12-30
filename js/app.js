@@ -4,13 +4,16 @@ import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
 import { mp4Fps } from './mp4.js';
-import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
+import { drawCalibration, drawLanes, drawPicks, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
 import { strokeDabs } from './obstacles.js';
 import { renderCharts } from './charts.js';
 import { REPERES, REPERES_INDICATIFS, MESURES, postureAt, stanceLeg, keyFrames } from './technique.js';
 import { listSessions, saveSession, deleteSession, summarize } from './history.js';
 import { relinkTrack } from './relink.js';
 import { racePath } from './track.js';
+import { project } from './camera.js';
+import { LaneFeed } from './lanefeed.js';
+import { LANE_WIDTH, checkPicks, laneCameras, solveLanes } from './lanes.js';
 import { diagnoseSlow } from './slowmo.js';
 import { canEncode, speedChoices, planFrames, holdFrames, followCrop, layout, composeFrame, encoderConfig, encodeVideo } from './export.js';
 
@@ -19,6 +22,9 @@ const video = $('video');
 const overlay = $('overlay');
 const ctx = overlay.getContext('2d');
 const videoWrap = $('videoWrap');
+
+/** Calage sur les couloirs : images lues, lignes touchées à la main (et en train de l'être), calcul, caméra de chaque image. */
+const noLanes = () => ({ feed: null, picks: [], draft: [], sol: null, cams: null });
 
 const state = {
   url: null,
@@ -38,11 +44,14 @@ const state = {
   brushAt: null, // pinceau sous la souris (pixels vidéo)
   passages: [], // temps de passage : { mediaTime, d }
   calib: { points: [], H: null, Hinv: null, time: 0 },
-  mode: null, // 'calib' | 'pick' | 'wall' | null
+  lanes: noLanes(),
+  lanesOnly: false, // résultats à refaire, mais seulement parce que la caméra n'est pas encore calée sur les couloirs
+  mode: null, // 'calib' | 'pick' | 'wall' | 'lanes' | null
   drag: -1,
   frames: null,
   result: null,
   running: false,
+  tracking: false, // le squelette est en cours de recherche : toucher la vidéo corrige le suivi
   exporting: false, // export de la vidéo annotée en cours
   livePts: null,
   abort: null,
@@ -92,16 +101,18 @@ document.querySelectorAll('[data-view-target]').forEach((b) =>
 
 // ---------- Préférences (confort uniquement, facultatif) ----------
 
-const PREFS = ['d1', 'd2', 'laneW', 'height', 'model'];
+const PREFS = ['d1', 'd2', 'laneW', 'laneGap', 'height', 'model'];
 try {
   const saved = JSON.parse(localStorage.getItem('sprint-video-prefs') || '{}');
   for (const k of PREFS) if (saved[k] != null) $(k).value = saved[k];
+  if (saved.couloirs) document.querySelector('input[name="calmode"][value="couloirs"]').checked = true;
 } catch {
   /* stockage indisponible : on garde les valeurs par défaut */
 }
 function savePrefs() {
   try {
-    localStorage.setItem('sprint-video-prefs', JSON.stringify(Object.fromEntries(PREFS.map((k) => [k, $(k).value]))));
+    const values = Object.fromEntries(PREFS.map((k) => [k, $(k).value]));
+    localStorage.setItem('sprint-video-prefs', JSON.stringify({ ...values, couloirs: calMode() === 'couloirs' }));
   } catch {
     /* ignoré */
   }
@@ -140,6 +151,9 @@ function loadFile(file) {
   resetView();
   renderSlowHint({ kind: 'ok' });
   state.calib = { points: [], H: null, Hinv: null, time: 0 };
+  state.lanes = noLanes();
+  state.lanesOnly = false;
+  renderLanes();
   state.stale = false;
   renderPassages();
   $('resultsEmpty').hidden = false;
@@ -475,8 +489,17 @@ function renderStepBoard(c) {
   );
 }
 
-/** Plots et grille au sol de la calibration (caméra fixe). */
-function drawCalib(c, k) {
+/** Repères de distance à l'instant `mediaTime` : plots et grille au sol (caméra fixe), ou couloirs retrouvés. */
+function drawCalib(c, k, mediaTime) {
+  if (calMode() === 'couloirs') {
+    const { cams, sol } = state.lanes;
+    const frame = cams && state.frames ? frameAt(mediaTime) : null;
+    const cam = frame && cams.get(frame.i);
+    if (!cam) return;
+    const s = state.result?.ok && state.result.summary.lanes ? state.result.summary : null;
+    drawLanes(c, k, { cam, lane: sol.lane, first: sol.best.first, last: sol.best.last, run: s?.lanes ?? null, length: s?.distance ?? 0 });
+    return;
+  }
   drawCalibration(c, k, {
     points: state.calib.points,
     Hinv: state.calib.Hinv,
@@ -495,7 +518,13 @@ function drawAnalysis(c, k, mediaTime, show) {
   if (frame && show.skeleton) drawSkeleton(c, k, frame.pts);
   const r = state.result?.ok ? state.result : null;
   const now = mediaTime / slow();
-  if (frame?.cam && r && show.contacts) {
+  const cam = r?.summary.lanes && frame ? state.lanes.cams?.get(frame.i) : null;
+  if (cam && show.contacts) {
+    // Couloirs : la place de chaque appui sur la piste est connue ; il y reste, quel que soit le cadrage.
+    const { origin, sense } = r.summary.lanes;
+    const placed = r.contacts.map((q) => [q, project(cam, origin + sense * q.X, q.Y)]).filter(([, p]) => p);
+    drawContacts(c, k, placed.map(([q, p]) => ({ ...q, px: p[0], py: p[1] })), now);
+  } else if (frame?.cam && r && show.contacts) {
     const { S, Ux, Uy } = frame.cam;
     // Appuis proches de l'instant affiché : avec une caméra qui bouge, les plus anciens sortent de l'image.
     const near = r.contacts.filter((q) => Math.abs(q.td - now) < 1.5);
@@ -503,7 +532,7 @@ function drawAnalysis(c, k, mediaTime, show) {
   }
   // Pas affiché : ses mesures dans la fiche sous la vidéo et, pendant l'appui, ses angles sur le squelette.
   const step = frame?.cam && r && show.angles ? currentStep(r, now) : null;
-  if (step?.tech && frame.pts && now <= step.to) {
+  if (step?.tech && frame.pts && now <= step.to && !show.bare) {
     const { S, Ux, Uy } = frame.cam;
     drawTechnique(c, k, frame.pts, { stance: stanceLeg(frame.pts, [(step.px - Ux) / S, (step.py - Uy) / S]) });
   }
@@ -524,6 +553,7 @@ function render() {
   const { kz: k, ox, oy } = viewMetrics();
   ctx.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr);
   if (calMode() === 'plots' && ($('showCalib').checked || state.mode === 'calib')) drawCalib(ctx, k);
+  if (calMode() === 'couloirs' && $('showCalib').checked && state.mode !== 'lanes' && !state.running) drawCalib(ctx, k, video.currentTime);
   if (state.running) {
     if (state.liveBox) {
       const { sx, sy, side } = state.liveBox;
@@ -532,10 +562,12 @@ function render() {
     drawSkeleton(ctx, k, state.livePts);
     return;
   }
+  const bare = state.mode === 'lanes'; // rien ne doit cacher les lignes qu'on touche
   const step = drawAnalysis(ctx, k, video.currentTime, {
-    skeleton: $('showSkeleton').checked,
-    contacts: $('showContacts').checked,
+    skeleton: !bare && $('showSkeleton').checked,
+    contacts: !bare && $('showContacts').checked,
     angles: $('showAngles').checked,
+    bare, // (la fiche du pas reste, mais pas ses traits sur l'image)
   });
   renderStepBoard(step);
   const zones = obstaclesNow();
@@ -543,6 +575,10 @@ function render() {
   if (zones.length || state.mode === 'wall') {
     const b = state.mode === 'wall' && !state.paint && state.brushAt;
     drawObstacles(ctx, k, zones, { brush: b ? { x: b[0], y: b[1], r: brushRadius() } : null });
+  }
+  if (calMode() === 'couloirs' && (bare || !state.lanes.cams)) {
+    const { draft, picks } = state.lanes;
+    drawPicks(ctx, k, (bare ? draft : picks).filter((q) => q.i === imageNow()));
   }
   if (state.mode === 'pick' && state.people && !state.pickBox) drawPeople(ctx, k, state.people);
   if (state.pickBox) {
@@ -554,6 +590,9 @@ function render() {
     else drawTarget(ctx, k, [t.x, t.y]);
   }
 }
+
+/** Numéro de l'image affichée. */
+const imageNow = () => Math.floor(video.currentTime * (fps() || 30) + 1e-6);
 
 /** La vidéo est-elle sur l'image où l'athlète a été désigné ? */
 const atStart = () => Math.abs(video.currentTime - state.start) < 0.6 / (fps() || 30);
@@ -571,13 +610,14 @@ const CALIB_STEPS = [
 
 function setMode(mode) {
   // Sur téléphone, on se désigne et on place les plots sur la vidéo en grand.
-  if (mode && !fs.open && phone.matches) openFs(mode === 'calib' ? 'dist' : state.fixing ? 'show' : 'zone');
+  if (mode && !fs.open && phone.matches) openFs(mode === 'calib' || mode === 'lanes' ? 'dist' : state.fixing ? 'show' : 'zone');
   state.mode = mode;
   if (mode) video.pause();
   $('btnCalib').setAttribute('aria-pressed', String(mode === 'calib'));
   $('btnPick').setAttribute('aria-pressed', String(mode === 'pick' && !state.fixing));
   $('btnFix').setAttribute('aria-pressed', String(mode === 'pick' && state.fixing));
   $('btnWall').setAttribute('aria-pressed', String(mode === 'wall'));
+  $('btnLanes').setAttribute('aria-pressed', String(mode === 'lanes'));
   labelWallBtn();
   videoWrap.classList.toggle('clickable', !!mode);
   videoWrap.classList.toggle('painting', mode === 'wall');
@@ -605,6 +645,9 @@ function updateClickHint() {
     if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection…';
     else if (n) hint.textContent = `${n === 1 ? '1 coureur trouvé' : `${n} coureurs trouvés`} : touche ${state.fixing ? 'le bon' : 'le tien'}, ici ou sur sa vignette`;
     else hint.textContent = 'Aucun coureur trouvé : touche-toi, ou trace un cadre autour de toi';
+  } else if (state.mode === 'lanes') {
+    const n = state.lanes.draft.length;
+    hint.textContent = `Ligne ${n + 1}/${LANE_PICKS} : touche ${n ? 'la ligne blanche voisine' : 'une ligne blanche de couloir'}`;
   } else if (state.mode === 'wall') {
     hint.textContent = 'Peins le mur, le tapis ou le panneau derrière lequel tu passes (zoome pour plus de précision)';
   }
@@ -903,6 +946,7 @@ function endPointer(e) {
   }
   if (g.kind === 'drag') state.drag = -1;
   else if (g.kind === 'tap' && state.running) {
+    if (!state.tracking) return; // calcul sur un suivi déjà fait
     // Pendant l'analyse : toucher un coureur corrige le suivi à partir de cette image.
     state.anchors.push({ mediaTime: video.currentTime, x: g.p[0], y: g.p[1] });
     flash('Suivi corrigé : il repart du coureur touché');
@@ -924,6 +968,8 @@ function endPointer(e) {
     }
     updateCalibration();
     updateClickHint();
+  } else if (g.kind === 'tap' && !state.running && state.mode === 'lanes') {
+    pickLane(g.p);
   } else if (g.kind === 'tap' && !state.running && !state.mode && !fs.open && phone.matches) {
     openFs(); // téléphone : un toucher sur la petite vidéo l'ouvre en grand
   }
@@ -1218,7 +1264,13 @@ for (const id of ['d1', 'd2', 'laneW']) {
     remeasure();
   });
 }
-$('height').addEventListener('change', () => (savePrefs(), remeasure()));
+$('height').addEventListener('change', () => {
+  savePrefs();
+  // (Couloirs refusés : la taille aide à les reconnaître, on retente.)
+  if (calMode() === 'couloirs' && !state.lanes.cams) relane();
+  else remeasure();
+});
+$('laneGap').addEventListener('change', () => (savePrefs(), relane()));
 $('model').addEventListener('change', () => (savePrefs(), markStale()));
 $('fps').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
 // Le facteur de ralenti ne change que l'échelle du temps : pas besoin de relire la vidéo.
@@ -1226,16 +1278,236 @@ $('slow').addEventListener('input', () => (updateZone(), updateTime(), renderPas
 
 document.querySelectorAll('input[name="calmode"]').forEach((r) =>
   r.addEventListener('change', () => {
-    const plots = calMode() === 'plots';
-    $('calPlots').hidden = !plots;
-    $('calTaille').hidden = plots;
-    $('showCalibChip').hidden = !plots; // repères au sol : seulement avec la caméra fixe et ses plots
-    if (!plots && state.mode === 'calib') setMode(null);
+    savePrefs();
+    showCalMode();
+    if (state.mode === 'calib' || state.mode === 'lanes') setMode(null);
     if (fs.open) fillMarkBar();
     remeasure();
     render();
   })
 );
+
+/** Réglages du mode choisi à l'étape 3. */
+function showCalMode() {
+  const mode = calMode();
+  $('calTaille').hidden = mode !== 'taille';
+  $('calLanes').hidden = mode !== 'couloirs';
+  $('calPlots').hidden = mode !== 'plots';
+  // « Ta taille » sert aux deux modes sans plots : le même champ passe de l'un à l'autre.
+  $(mode === 'couloirs' ? 'calLanes' : 'calTaille').querySelector('[data-slot="height"]').append($('heightField'));
+  $('showCalibText').textContent = $('exportCalibText').textContent = mode === 'couloirs' ? 'Couloirs' : 'Repères';
+  renderLanes();
+}
+
+// ---------- Couloirs : caméra calée sur les lignes blanches (js/lanes.js) ----------
+
+const LANE_PICKS = 4; // lignes à toucher pour le réglage à la main
+
+const LANE_REFUSALS = {
+  hors: 'les lignes ont été touchées sur une image hors de la zone analysée',
+  panne: 'le calcul a échoué',
+  fixe: 'la caméra ne pivote pas assez pour retrouver sa position. Téléphone posé ? Choisis « Caméra fixe »',
+  zoom: 'le zoom change{quand}. Choisis un départ et une fin entre lesquels il ne bouge pas',
+  perdue: 'la caméra a bougé, ou l’image est trop floue{quand}. Choisis un départ et une fin qui évitent ce moment',
+  decor: 'le décor est trop flou ou trop uni pour suivre la caméra',
+  lignes: 'aucune ligne de couloir droite et parallèle à ta course',
+  doute: 'des lignes sont trouvées, mais pas assez pour être sûr du résultat',
+  touches: 'les lignes touchées ne vont pas avec le reste de la vidéo. Vérifie qu’elles se suivent, ou choisis une autre image',
+};
+
+/** Pourquoi la caméra n'a pas été calée (phrase sans majuscule ni point), ou null. */
+function laneRefusal() {
+  const { sol, picks } = state.lanes;
+  if (!sol || sol.ok) return null;
+  if (sol.reason === 'corps') {
+    const size = `avec ${picks.length ? 'ces lignes' : 'des couloirs de ' + fmt(sol.lane, 2) + ' m'}, tu mesurerais ${fmt(sol.best.body, 1)} m`;
+    return `${size}. ${picks.length ? 'Touche 4 lignes qui se suivent, sans en sauter, et vérifie' : 'Vérifie'} la largeur d’un couloir`;
+  }
+  const byHand = picks.length && ['lignes', 'doute'].includes(sol.reason);
+  const text = LANE_REFUSALS[byHand ? 'touches' : sol.reason] || LANE_REFUSALS.lignes;
+  const at = state.frames?.find((f) => f.i === sol.at)?.mediaTime;
+  return text.replace('{quand}', Number.isFinite(at) ? ` vers ${fmt(at, 1)} s` : ' pendant la course');
+}
+
+/** État du calage, sous les réglages de l'étape 3. */
+function renderLanes() {
+  const { sol, cams, picks } = state.lanes;
+  const label = $('lanesLabel');
+  const run = state.result?.ok ? state.result.summary.lanes : null;
+  let text;
+  if (cams) {
+    const { y, h, gap } = sol.best;
+    text =
+      `Caméra retrouvée${picks.length ? ' avec tes lignes' : ''}${run ? ` : à ${fmt(y - run.line, 1)} m de ta course, ${fmt(h, 1)} m au-dessus de la piste` : ''}. ` +
+      `Lignes à ${fmt(gap, 1)} pixel près. Vérifie sur la vidéo que les lignes jaunes suivent celles de la piste, du début à la fin.`;
+  } else if (sol) {
+    text = `Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille.`;
+  } else if (state.lanesOnly) {
+    text = "Relance l'analyse : ton suivi est gardé, la vidéo est seulement relue pour trouver les couloirs.";
+  } else if (picks.length) {
+    text = "Tes lignes sont notées : elles serviront pendant l'analyse.";
+  } else {
+    text = "Les couloirs sont cherchés pendant l'analyse.";
+  }
+  label.textContent = text;
+  label.classList.toggle('ok', !!cams);
+  $('btnLanesClear').hidden = !picks.length;
+  // Le réglage à la main n'apparaît que s'il y a des lignes à vérifier, ou s'il peut aider (rien à faire contre un zoom).
+  const byHand = !!sol && !cams && ['lignes', 'doute', 'corps', 'hors'].includes(sol.reason);
+  for (const id of ['lanesHelp', 'lanesBtns', 'lanesFs']) $(id).hidden = !cams && !byHand && !picks.length;
+  $('lanesHelp').open ||= byHand;
+  $('lanesHelpTitle').textContent = cams ? 'Les lignes jaunes tombent à côté\u00a0?' : 'Montrer les couloirs toi-même';
+  $('lanesHelpDashes').hidden = !cams;
+  $('lanesFsText').textContent = cams ? 'Voir les lignes sur la vidéo' : 'Ouvrir la vidéo en grand';
+  $('showCalibChip').hidden = !(calMode() === 'plots' || (calMode() === 'couloirs' && cams));
+}
+
+/** Cet instant de la vidéo est-il dans la zone analysée ? */
+const inZone = (t) => t >= state.start - 1e-3 && t <= (state.end ?? video.duration) + 1e-3;
+
+/** Une ligne de couloir touchée au point p : on garde la ligne blanche la plus proche. La toucher de nouveau l'enlève. */
+function pickLane(p) {
+  const lanes = state.lanes;
+  const say = (text) => (fs.open ? toast(text, { error: true }) : ($('clickHint').textContent = text));
+  if (!inZone(video.currentTime)) return say('Choisis une image de la zone analysée, entre ton départ et la fin');
+  lanes.feed ??= new LaneFeed(video, fps() * slow());
+  const line = lanes.feed.lineAt(p[0], p[1], 26 / viewMetrics().kz);
+  if (!line) return say('Pas de ligne blanche ici : touche bien la ligne, zoome, ou choisis une autre image');
+  const i = imageNow();
+  if (lanes.draft[0]?.i !== i) lanes.draft = []; // les lignes se touchent toutes sur la même image
+  const twice = lanes.draft.findIndex((q) => sameLine(q, line));
+  if (twice >= 0) lanes.draft.splice(twice, 1);
+  else lanes.draft.push({ i, ...line });
+  const done = lanes.draft.length === LANE_PICKS;
+  const wrong = done ? checkPicks(lanes.draft) : null;
+  if (done && !wrong) {
+    lanes.picks = lanes.draft;
+    setMode(null);
+    relane();
+    return;
+  }
+  // Une ligne transversale (départ, arrivée), une ligne du virage ou un couloir sauté fausseraient tout : on le dit ici.
+  if (wrong) lanes.draft = wrong.odd == null ? [] : lanes.draft.filter((_, k) => k !== wrong.odd);
+  updateClickHint();
+  if (wrong?.gap) say('Une ligne a été sautée. On recommence : touche 4 lignes qui se suivent');
+  else if (wrong?.odd != null) say(`La ligne ${wrong.odd + 1} ne va pas avec les autres, elle est enlevée : touche-en une autre`);
+  else if (wrong) say('Ces lignes ne sont pas parallèles sur la piste. On recommence : touche 4 lignes de couloir');
+  render();
+}
+
+/** Deux morceaux de la même ligne ? */
+function sameLine(a, b) {
+  const slope = (l) => Math.atan2(l.y1 - l.y0, l.x1 - l.x0);
+  const [x, y] = [(b.x0 + b.x1) / 2 - a.x0, (b.y0 + b.y1) / 2 - a.y0];
+  const off = Math.abs(x * Math.sin(slope(a)) - y * Math.cos(slope(a)));
+  return Math.abs(Math.sin(slope(a) - slope(b))) < 0.06 && off < 0.006 * Math.max(video.videoWidth, video.videoHeight);
+}
+
+$('btnLanes').addEventListener('click', () => {
+  if (state.mode === 'lanes') return setMode(null);
+  if (!video.videoWidth || state.running) return;
+  state.lanes.draft = [];
+  setMode('lanes');
+});
+
+// Retour au calage automatique.
+$('btnLanesClear').addEventListener('click', () => {
+  if (state.mode === 'lanes') setMode(null);
+  state.lanes.picks = [];
+  relane();
+  render();
+});
+
+/** Réglage du calage changé (lignes touchées, largeur d'un couloir) : la caméra est à recalculer. */
+function relane() {
+  const tracked = state.frames && !state.running && (!state.stale || state.lanesOnly);
+  if (tracked && state.lanes.feed?.covers(state.frames)) return runLanes(); // images déjà lues : deux secondes de calcul
+  Object.assign(state.lanes, { sol: null, cams: null });
+  remeasure();
+  renderLanes();
+  render();
+}
+
+/**
+ * Cherche la caméra d'après les couloirs, sur le suivi en cours. Les images sont relues si l'analyse ne les a pas
+ * montrées (faite dans un autre mode). report(part faite, texte) : avancement.
+ */
+async function findLanes({ signal, report }) {
+  const lanes = state.lanes;
+  const frames = state.frames;
+  if (!lanes.feed?.covers(frames)) {
+    const feed = new LaneFeed(video, fps() * slow());
+    await feed.scan(frames, { signal, onProgress: (done, total) => report((0.9 * done) / total, `Lecture des lignes : image ${done} / ${total}`) });
+    lanes.feed = feed;
+  }
+  const lane = num('laneGap') || LANE_WIDTH;
+  const picks = lanes.picks.length ? lanes.picks : null;
+  let sol = { ok: false, reason: 'hors' }; // (départ ou fin déplacés depuis que les lignes ont été touchées)
+  try {
+    if (!picks || picks.every((q) => q.i >= frames[0].i && q.i <= frames[frames.length - 1].i)) {
+      sol = await solveLanes(lanes.feed.watch, {
+        poses: frames,
+        height: num('height') || 1.75,
+        lane,
+        picks,
+        pause: async (u) => {
+          report(0.9 + 0.1 * u, 'Calage sur les couloirs…');
+          await new Promise((resolve) => setTimeout(resolve)); // laisse la page s'afficher et répondre
+          if (signal.aborted) throw new DOMException('Analyse annulée', 'AbortError');
+        },
+      });
+    }
+    lanes.cams = sol.ok ? laneCameras(lanes.feed.watch, sol.keys, sol.best) : null;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    console.error(err); // le suivi, lui, est bon : les distances viendront de la taille
+    sol = { ok: false, reason: 'panne' };
+    lanes.cams = null;
+  }
+  lanes.sol = { ...sol, lane };
+  if (new URLSearchParams(location.search).has('debug')) window.__svLanes = { ...lanes, frames };
+}
+
+/** Suivi déjà fait : seule la caméra est cherchée, sans refaire le squelette. */
+async function runLanes() {
+  hideError();
+  if (state.mode) setMode(null);
+  const at = video.currentTime;
+  const quick = !!state.lanes.feed?.covers(state.frames); // images déjà lues : la vidéo en grand peut rester ouverte
+  video.pause();
+  setRunning(true, { keepFs: quick });
+  if (fs.open) toast('Calage sur les couloirs…');
+  keepAwake(true);
+  state.abort = new AbortController();
+  $('progressBar').style.width = '0%';
+  let found = false;
+  try {
+    await findLanes({
+      signal: state.abort.signal,
+      report: (part, text) => {
+        $('progressBar').style.width = `${(100 * part).toFixed(1)}%`;
+        $('progressLabel').textContent = text;
+      },
+    });
+    found = true;
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      console.error(err);
+      showError(`Problème pendant le calage sur les couloirs : ${err.message || err}.`);
+    }
+  } finally {
+    keepAwake(false);
+    if (!found) Object.assign(state.lanes, { sol: null, cams: null });
+    setRunning(false);
+    video.currentTime = at;
+  }
+  if (found) state.stale = state.lanesOnly = false;
+  remeasure();
+  renderLanes();
+  if (fs.open) fillMarkBar();
+  render();
+  if (found) flash(state.lanes.cams ? 'Couloirs retrouvés : vérifie les lignes jaunes' : 'Couloirs non retrouvés');
+}
 
 // ---------- Temps de passage ----------
 
@@ -1358,6 +1630,9 @@ function fillMarkBar() {
   if (calMode() === 'plots') {
     portal($('calibBtns'), $('markDist'));
     portal($('calibLabel'), $('markDist'));
+  } else if (calMode() === 'couloirs') {
+    if (!state.lanes.cams) portal($('lanesLabel'), $('markDist')); // (retrouvés : les lignes jaunes parlent d'elles-mêmes)
+    portal($('lanesBtns'), $('markDist'));
   } else {
     portal($('passPresets'), $('markDist'));
     portal($('passageAdd'), $('markDist'));
@@ -1492,7 +1767,7 @@ function updateSteps() {
   $('stepZone').classList.toggle('done', !!state.target);
   $('stepCalib').classList.toggle(
     'done',
-    calMode() === 'taille' ? state.passages.length >= 2 : !!state.calib.H
+    calMode() === 'taille' ? state.passages.length >= 2 : calMode() === 'couloirs' ? !!state.lanes.cams : !!state.calib.H
   );
   $('stepRun').classList.toggle('done', !!state.result?.ok && !state.stale);
   // Résumé de chaque étape, lisible sans la déplier.
@@ -1504,6 +1779,12 @@ function updateSteps() {
     ? ''
     : calMode() === 'taille'
       ? [race ? `${race.race} m, couloir ${race.lane}` : '', n ? `${n} passage${n > 1 ? 's' : ''}` : 'sans passage'].filter(Boolean).join(' · ')
+      : calMode() === 'couloirs'
+        ? state.lanes.cams
+          ? 'couloirs retrouvés'
+          : state.lanes.sol
+            ? 'couloirs non retrouvés'
+            : 'couloirs'
       : state.calib.H
         ? '4 plots placés'
         : 'plots à placer';
@@ -1511,7 +1792,7 @@ function updateSteps() {
   // Onglets de la vidéo en grand : une coche quand c'est repéré.
   $('markTabZone').classList.toggle('done', !!state.target);
   $('markTabDist').classList.toggle('done', $('stepCalib').classList.contains('done'));
-  $('markTabDistText').textContent = calMode() === 'plots' ? 'Plots' : 'Passages';
+  $('markTabDistText').textContent = { plots: 'Plots', couloirs: 'Couloirs' }[calMode()] || 'Passages';
   focusStep();
   updateRunButton();
 }
@@ -1539,8 +1820,13 @@ function updateRunButton() {
   btn.textContent = fresh ? 'Voir mes résultats' : state.result ? "Relancer l'analyse" : "Lancer l'analyse";
 }
 
-function markStale() {
-  if (state.result) state.stale = true;
+/** Résultats dépassés. lanes : seulement parce que la caméra n'est pas calée sur les couloirs (le suivi reste bon). */
+function markStale({ lanes = false } = {}) {
+  if (state.result) {
+    state.stale = true;
+    state.lanesOnly = lanes;
+    renderLanes();
+  }
   updateSteps();
 }
 
@@ -1549,7 +1835,11 @@ function markStale() {
  * et le calcul est refait tout de suite, sans relire la vidéo.
  */
 function remeasure() {
-  if (!state.frames || state.running || state.stale || (calMode() === 'plots' && !state.calib.H)) return markStale();
+  const lanes = calMode() === 'couloirs';
+  // Il ne manquait que le calage sur les couloirs : un autre mode s'en passe.
+  if (state.lanesOnly && !lanes) state.stale = state.lanesOnly = false;
+  if (!state.frames || state.running || (state.stale && !state.lanesOnly) || (calMode() === 'plots' && !state.calib.H)) return markStale();
+  if (lanes && !state.lanes.sol) return markStale({ lanes: true });
   const wasOk = !!state.result?.ok;
   const result = computeResult(state.frames);
   renderSlowHint(checkSlow(result));
@@ -1559,7 +1849,8 @@ function remeasure() {
   }
   hideError();
   state.result = result;
-  state.stale = false;
+  state.stale = state.lanesOnly = false;
+  renderLanes();
   showResults(result, { open: !wasOk });
   flash('Résultats recalculés');
 }
@@ -1774,6 +2065,7 @@ function withoutRejected(frames, thumbs) {
 /** Calcul des appuis et des mesures sur les images suivies (caméra mobile compensée). */
 function computeResult(frames, { slowFactor = slow() } = {}) {
   const plots = calMode() === 'plots';
+  const lanes = calMode() === 'couloirs';
   // Temps réel de chaque image = temps de la vidéo ÷ facteur de ralenti (qui peut changer après l'analyse).
   frames = frames.map((f) => (f.t === f.mediaTime / slowFactor ? f : { ...f, t: f.mediaTime / slowFactor }));
   let H = null;
@@ -1783,16 +2075,19 @@ function computeResult(frames, { slowFactor = slow() } = {}) {
     const { S, Ux, Uy } = ref.cam;
     H = mul3(state.calib.H, [1 / S, 0, -Ux / S, 0, 1 / S, -Uy / S, 0, 0, 1]);
   }
-  return analyzeRun(stabilizeFrames(frames), {
+  const result = analyzeRun(stabilizeFrames(frames), {
     H,
+    lanes: lanes ? state.lanes.cams : null,
     athleteHeight: num('height'),
     laneY: num('laneW') / 2,
     zone: plots ? [num('d1'), num('d2')] : null,
-    passages: plots ? [] : state.passages.map((p) => ({ t: p.mediaTime / slowFactor, d: p.d })),
+    passages: plots || lanes ? [] : state.passages.map((p) => ({ t: p.mediaTime / slowFactor, d: p.d })),
     // Course sur piste (caméra qui pivote d'un point fixe) : position suivie le long du couloir.
-    track: plots ? null : trackChoice(),
+    track: plots || lanes ? null : trackChoice(),
     width: video.videoWidth,
   });
+  if (lanes && result.ok && !state.lanes.cams) result.warnings.unshift(`Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille, elles sont moins justes.`);
+  return result;
 }
 
 /** Message bref par-dessus la vidéo. */
@@ -1809,12 +2104,12 @@ function flash(text) {
   }, 3500);
 }
 
-function setRunning(on) {
-  if (on) closeFs(); // l'avancement et « Annuler » sont dans la page
+function setRunning(on, { keepFs = false } = {}) {
+  if (on && !keepFs) closeFs(); // l'avancement et « Annuler » sont dans la page
   state.running = on;
   $('progress').hidden = !on;
   $('btnRun').hidden = on;
-  for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
+  for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnLanes', 'btnLanesClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
     $(id).disabled = on;
   }
   updateSteps();
@@ -1852,6 +2147,7 @@ async function run({ from = null } = {}) {
   if (plots && !state.calib.H) {
     return showError('Place les 4 plots sur la vidéo, ou choisis « Caméra libre ».');
   }
+  if (!from && state.lanesOnly && state.frames && calMode() === 'couloirs') return runLanes(); // suivi déjà fait
   const t0 = state.start;
   const t1 = state.end ?? video.duration;
   const n = Math.round((t1 - t0) * f);
@@ -1863,7 +2159,7 @@ async function run({ from = null } = {}) {
   }
 
   // Reprise : on repart de l'image corrigée, avec la position de la caméra à cet instant.
-  const old = { frames: state.frames, rawFrames: state.rawFrames, thumbs: state.thumbs, result: state.result, stale: state.stale };
+  const old = { frames: state.frames, rawFrames: state.rawFrames, thumbs: state.thumbs, result: state.result, stale: state.stale, lanes: { ...state.lanes }, lanesOnly: state.lanesOnly };
   const k0 = from && old.rawFrames?.length ? nearestFrame(old.rawFrames, from.mediaTime) : -1;
   const startFrame = k0 >= 0 ? old.rawFrames[k0] : null;
   // Vignettes de l'athlète suivi, prises au fil de l'analyse (environ 40 sur la course).
@@ -1879,6 +2175,11 @@ async function run({ from = null } = {}) {
   state.abort = new AbortController();
   state.frames = null;
   state.result = null;
+  state.lanesOnly = false;
+  // Couloirs : les images de l'analyse sont montrées au passage à la recherche des lignes blanches. (Reprise après une
+  // correction : elles ont déjà été lues.)
+  Object.assign(state.lanes, { sol: null, cams: null });
+  const feed = calMode() === 'couloirs' && !startFrame ? new LaneFeed(video, f * slow()) : null;
   const bar = $('progressBar');
   const label = $('progressLabel');
   bar.style.width = '0%';
@@ -1887,6 +2188,7 @@ async function run({ from = null } = {}) {
     const landmarker = await loadPose($('model').value);
     const finder = await loadPose($('model').value, 'IMAGE');
     const started = performance.now();
+    state.tracking = true;
     const fresh = await extractPoses(video, {
       landmarker,
       finder,
@@ -1905,6 +2207,7 @@ async function run({ from = null } = {}) {
         if (frame.pts && (!lastThumb || frame.mediaTime - lastThumb.mediaTime >= thumbEvery)) {
           thumbs.push({ mediaTime: frame.mediaTime, canvas: thumbnail(frame.pts), off: false });
         }
+        feed?.add(frame.i, frame.pts);
         state.livePts = frame.pts;
         state.liveBox = box;
         render();
@@ -1916,6 +2219,7 @@ async function run({ from = null } = {}) {
           ' · pas toi ? Touche-toi sur la vidéo';
       },
     });
+    state.tracking = false;
     // Relecture dans les deux sens : les trous où l'athlète était visible sont comblés de proche en proche
     // depuis l'image où il a été retrouvé, et les reprises contredites par cette remontée sont signalées.
     label.textContent = 'Relecture du suivi…';
@@ -1928,6 +2232,10 @@ async function run({ from = null } = {}) {
     state.frames = withoutRejected(state.rawFrames, state.thumbs);
     state.livePts = null;
     state.liveBox = null;
+    if (calMode() === 'couloirs') {
+      if (feed) state.lanes.feed = feed;
+      await findLanes({ signal: state.abort.signal, report: (_, text) => (label.textContent = text) });
+    }
     label.textContent = 'Calcul des appuis…';
     const result = computeResult(state.frames);
     renderSlowHint(checkSlow(result));
@@ -1953,6 +2261,7 @@ async function run({ from = null } = {}) {
       state.thumbs = [];
     }
   } finally {
+    state.tracking = false;
     state.livePts = null;
     state.liveBox = null;
     keepAwake(false);
@@ -1961,6 +2270,7 @@ async function run({ from = null } = {}) {
       resetView();
     }
     setRunning(false);
+    renderLanes();
     render();
   }
 }
@@ -2036,13 +2346,15 @@ function showResults(r, { open = true } = {}) {
   const source =
     s.mode === 'repères'
       ? 'calibration au sol'
+      : s.mode === 'couloirs'
+        ? 'distances mesurées sur les couloirs'
       : s.mode === 'piste'
         ? `suivi le long de la piste (${s.track.race} m, couloir ${s.track.lane})`
         : s.mode === 'passages'
           ? 'calé sur tes temps de passage'
           : "échelle d'après ta taille";
   // (Le nom de la course est déjà en tête du panneau.)
-  $('resultsMeta').textContent = `${s.contacts} appuis, ${s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
+  $('resultsMeta').textContent = `${s.contacts} appuis, ${s.lanes ? s.measuredLengths : s.validSteps} pas mesurés · ${fmt(s.fps, 0)} images/s · ${source}`;
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
@@ -2061,7 +2373,7 @@ function showResults(r, { open = true } = {}) {
   } else if (noDist) {
     rows.push(freq(true));
   } else {
-    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.distance, 1)} m mesurés`, true, cf.distance));
+    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.lanes ? s.measuredDistance : s.distance, 1)} m mesurés`, true, cf.distance));
   }
   if (Number.isFinite(s.vmax)) {
     rows.push(
@@ -2069,7 +2381,7 @@ function showResults(r, { open = true } = {}) {
         'Vitesse max',
         approx + fmt(s.vmax, 2),
         'm/s',
-        s.track ? `tenue sur 1 s${s.track.vmaxAt ? `, vers ${fmt(s.track.vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : '',
+        s.track || s.lanes?.vmaxAt ? `tenue sur 1 s${(s.track || s.lanes).vmaxAt ? `, vers ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : '',
         false,
         cf.vmax
       )
@@ -2731,7 +3043,7 @@ function renderTable(r) {
       const st = c.step;
       const tr = document.createElement('tr');
       tr.tabIndex = 0;
-      if (st && !st.valid) tr.classList.add('flagged');
+      if (st && !st.valid && !st.lengthOk) tr.classList.add('flagged');
       const cells = [
         String(c.index),
         null,
@@ -2757,8 +3069,8 @@ function renderTable(r) {
           td.append(span);
         } else if (i === cells.length - 1) {
           const notes = [...(st?.flags || [])];
-          if (!c.tdKnown) notes.push('début hors vidéo');
-          else if (!c.toKnown) notes.push('fin hors vidéo');
+          if (!c.tdKnown) notes.push(c === r.contacts[0] ? 'début hors vidéo' : 'pose mal vue');
+          else if (!c.toKnown) notes.push(c === r.contacts[r.contacts.length - 1] ? 'fin hors vidéo' : 'décollage mal vu');
           if (notes.length) {
             const span = document.createElement('span');
             span.className = 'flag';
@@ -2842,7 +3154,7 @@ const exportShow = () => ({
   skeleton: $('exportSkeleton').checked,
   contacts: $('exportContacts').checked,
   angles: $('exportAngles').checked,
-  calib: calMode() === 'plots' && $('exportCalib').checked,
+  calib: (calMode() === 'plots' || (calMode() === 'couloirs' && !!state.lanes.cams)) && $('exportCalib').checked,
 });
 
 /**
@@ -2935,7 +3247,7 @@ function drawExportFrame(c, setup, j, mediaTime, frozen = false) {
     crop: setup.crops[j],
     lay,
     overlays: (cc, k) => {
-      if (show.calib) drawCalib(cc, k);
+      if (show.calib) drawCalib(cc, k, mediaTime);
       drawAnalysis(cc, k, mediaTime, show);
     },
     info: lay.band ? bandInfo(mediaTime) : null,
@@ -3021,7 +3333,7 @@ async function openExport() {
   $('exportContacts').checked = $('showContacts').checked;
   $('exportAngles').checked = $('showAngles').checked;
   $('exportCalib').checked = $('showCalib').checked;
-  $('exportCalibChip').hidden = calMode() !== 'plots';
+  $('exportCalibChip').hidden = $('showCalibChip').hidden;
   $('exportError').hidden = true;
   $('btnExportSave').querySelector('use').setAttribute('href', isTouch() ? '#i-upload' : '#i-download');
   $('btnExportSave').lastChild.textContent = isTouch() ? 'Enregistrer ou partager' : 'Télécharger la vidéo';
@@ -3192,6 +3504,7 @@ document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('clic
 // Lien direct vers l'exemple : …/?demo (sert aussi aux captures d'écran du README).
 if (new URLSearchParams(location.search).has('demo')) showDemo();
 
+showCalMode();
 updateSteps();
 renderHistory();
 

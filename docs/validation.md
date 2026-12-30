@@ -107,6 +107,10 @@ Pour le clap, place la vidéo B sur l'image du clap et lis le temps affiché sou
 vidéo est en ralenti). Sinon, après l'analyse, lis le numéro « appui N » que l'app affiche sur la première pose
 de pied annotée dans la zone.
 
+Analyse aussi chaque vidéo B en mode « Couloirs », si le téléphone a pivoté sans se déplacer ni zoomer, et exporte un
+second CSV. Il fait une entrée de plus dans `essais.json`, avec `sync` et sans `passages_app` : les longueurs de pas
+viennent alors des lignes de la piste.
+
 En bonus, la vidéo A peut s'analyser en mode « caméra fixe + plots », avec les quatre coins de la zone. C'est le
 cas le plus favorable de l'app.
 
