@@ -128,7 +128,8 @@ flowchart LR
    petit à l'image, reste détectable.
 2. **Le mouvement de la caméra** (panoramique, zoom, main qui tremble) est mesuré sur le décor : des blocs
    d'image texturés, hors des coureurs, sont retrouvés d'une image à l'autre, puis un ajustement robuste écarte
-   ceux qui bougent pour de vrai.
+   ceux qui bougent pour de vrai. Quand ils ne s'accordent plus (panoramique très rapide, arrêt net), la recherche
+   repart de zéro, jusqu'à un quart d'image dans chaque sens.
 3. **La stabilisation** ramène chaque squelette dans le repère de la première image : le pied d'appui redevient
    immobile, même si le téléphone a suivi la course.
 4. **Les appuis** sont les périodes où la pointe d'un pied ne bouge plus. Ils alternent gauche / droite, ce qui
