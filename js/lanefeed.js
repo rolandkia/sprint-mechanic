@@ -5,6 +5,7 @@
 
 import { LaneWatch } from './lanes.js';
 import { seek } from './pose.js';
+import { toeWindows } from './toe.js';
 
 function surface(w, h) {
   const canvas = document.createElement('canvas');
@@ -35,6 +36,8 @@ export class LaneFeed {
     this.watch = new LaneWatch(video.videoWidth, video.videoHeight, fps);
     this.small = surface(this.watch.w / 2, this.watch.h / 2);
     this.large = surface(this.watch.w, this.watch.h);
+    this.cut = surface(8, 8);
+    this.toes = new Map(); // image → morceaux autour des pieds, pour y lire la pointe des chaussures (js/toe.js)
     this.box = null; // dernier cadre connu de l'athlète : il masque le décor même quand le squelette est perdu
   }
 
@@ -60,9 +63,22 @@ export class LaneFeed {
     return g;
   }
 
+  /** Morceaux de l'image affichée autour des deux pieds. */
+  feet(pts) {
+    const { video, cut } = this;
+    return toeWindows(pts, video.videoWidth, video.videoHeight).map((p) => {
+      const [cols, rows] = [Math.round(p.w * p.k), Math.round(p.h * p.k)];
+      if (cut.canvas.width < cols) cut.canvas.width = cols;
+      if (cut.canvas.height < rows) cut.canvas.height = rows;
+      cut.drawImage(video, p.x, p.y, p.w, p.h, 0, 0, cols, rows);
+      return { x: p.x, y: p.y, w: p.w, h: p.h, cols, rows, data: cut.getImageData(0, 0, cols, rows).data };
+    });
+  }
+
   /** L'image i est affichée par la vidéo ; pts : squelette de l'athlète, ou null. */
   add(i, pts) {
     if (pts) this.box = boxOf(pts);
+    if (pts && this.watch.wants(i)) this.toes.set(i, this.feet(pts));
     this.watch.add(i, () => this.gray(), () => this.green(), this.box);
   }
 

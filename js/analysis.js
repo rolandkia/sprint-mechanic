@@ -5,6 +5,7 @@
 import { onGround, onRunPlane, project as seenAt } from './camera.js';
 import { applyH, groundBelow } from './geometry.js';
 import { measureTechnique } from './technique.js';
+import { placeToes } from './toe.js';
 import { racePath, solveTrackPositions } from './track.js';
 import { inLang, LANG } from './i18n.js';
 
@@ -595,8 +596,10 @@ export function analyzeRun(frames, opts = {}) {
 
   // Couloirs : la pointe d'un pied posé est à 3 cm du sol, ce qui donne sa place exacte sur la piste, même s'il est posé
   // à côté de la ligne de course. Les distances partent du premier appui, dans le sens de la course.
+  let tipsRead = 0;
   if (lanes) {
     for (const c of moving) Object.assign(c, lanes.foot(c));
+    tipsRead = opts.toes ? lanes.tips(moving, opts.toes) : 0;
     lanes.orient(moving);
     for (const c of moving) c.X = lanes.along(c.X);
   }
@@ -954,7 +957,8 @@ export function analyzeRun(frames, opts = {}) {
       ? { ...opts.track, quality: trackFit.quality, camera: trackFit.camera, residual: trackFit.residual, hint: trackFit.hint || null, vmaxAt, passages: passages.length }
       : null,
     // Couloirs : où passe la course (m, dans le repère de la caméra), pour dessiner les distances sur la vidéo.
-    lanes: lanes ? { ...lanes.run(), vmaxAt } : null,
+    // tips : nombre d'appuis placés à la pointe de la chaussure, lue dans l'image.
+    lanes: lanes ? { ...lanes.run(), vmaxAt, tips: tipsRead } : null,
     frontal,
     fps,
     frames: n,
@@ -1234,6 +1238,8 @@ function bodyFrame(frames, t, fps, hipL, hipR, height, panning) {
   return { scale, u, HX, project, frontal };
 }
 
+const tipsKnown = new WeakMap(); // morceaux d'image d'une analyse → pointes déjà lues
+
 /**
  * Repère de la piste, quand la caméra est calée sur les couloirs (js/lanes.js) : X le long de la course, Y vers la caméra,
  * Z vers le haut, en mètres. Un point du squelette est lu dans le plan vertical de la course (à `line` mètres de la
@@ -1281,6 +1287,18 @@ function laneFrame(frames, cams) {
   return {
     project,
     foot,
+    /** De la pointe du squelette à celle de la chaussure, lue dans l'image : nombre de pointes lues (voir js/toe.js). */
+    tips(contacts, toes) {
+      if (!tipsKnown.has(toes)) tipsKnown.set(toes, new Map());
+      return placeToes(contacts, (c) => {
+        const seen = [];
+        for (let i = c.s; i <= c.e; i++) {
+          const patches = toes.get(frames[i].i);
+          if (cam[i] && patches) seen.push({ cam: cam[i], patches });
+        }
+        return seen;
+      }, tipsKnown.get(toes));
+    },
     /** La course passe au milieu des appuis trouvés. */
     settle(contacts) {
       const y = median(contacts.map((c) => foot(c).Y));
