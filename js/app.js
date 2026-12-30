@@ -123,6 +123,9 @@ function savePrefs() {
 
 // ---------- Chargement de la vidéo ----------
 
+let openingTimer = 0;
+const tagline = $('appbarSub').textContent; // sous le nom de l'app, tant qu'aucune vidéo n'est ouverte
+
 function loadFile(file) {
   if (!file) return;
   if (!file.type.startsWith('video/') && !/\.(mov|mp4|m4v|webm|mkv)$/i.test(file.name)) {
@@ -165,9 +168,13 @@ function loadFile(file) {
   $('fps').value = '';
   pendingSeek = null;
   video.src = state.url;
+  clearTimeout(openingTimer);
+  openingTimer = setTimeout(cannotOpen, 10000); // (Safari attend parfois sans fin, sans signaler d'erreur)
 }
 
 video.addEventListener('loadedmetadata', async () => {
+  clearTimeout(openingTimer);
+  hideError();
   // Certaines vidéos (WebM enregistrées dans un navigateur) n'annoncent pas leur durée :
   // on la force en demandant d'aller très loin, puis on revient au début.
   if (!Number.isFinite(video.duration)) {
@@ -228,31 +235,40 @@ async function showFirstImage() {
     ctx.drawImage(video, 0, 0, 1, 1); // (sans image à montrer, Safari ne dessine rien : le pixel reste transparent)
     return ctx.getImageData(0, 0, 1, 1).data[3] > 0;
   };
-  // (L'image met un instant à arriver ; un iPhone peut aussi l'attendre jusqu'au premier déplacement.)
+  // (L'image met un instant à arriver, bien moins une fois la vidéo prête ; un iPhone peut aussi attendre le premier
+  // déplacement pour la charger.)
   const arrives = async () => {
-    for (let wait = 0; wait < 8; wait++) {
-      if (video.readyState >= 2 && seen()) return true;
-      await new Promise((resolve) => setTimeout(resolve, 60));
+    for (let wait = 0, blank = 0; wait < 16 && blank < 5; wait++) {
+      if (video.readyState >= 2 && !video.seeking) {
+        if (seen()) return true;
+        blank++;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30));
     }
     return false;
   };
-  for (let i = 0; i < 6; i++) {
+  // Deux essais par image, à un millième de seconde d'écart : Safari ne montre parfois rien au premier.
+  for (let i = 0; i < 12; i++) {
     if ((await arrives()) || state.url !== url || !video.paused || state.running) return;
-    video.currentTime = (i + 0.5) / (fps() || 30);
+    video.currentTime = (Math.floor(i / 2) + 0.5) / (fps() || 30) + (i % 2) / 1000;
   }
 }
 
-video.addEventListener('error', () => {
-  if (!state.url) return;
+video.addEventListener('error', () => state.url && cannotOpen());
+function cannotOpen() {
+  clearTimeout(openingTimer);
   closeFs();
   $('dropzone').hidden = false;
   $('player').hidden = true;
   $('stage').classList.remove('has-video');
+  document.body.classList.remove('has-video');
   $('stageOptions').hidden = true;
+  $('appbarSub').textContent = tagline;
   showError(
     "Ton navigateur ne sait pas lire ce format de vidéo. Sur iPhone : Réglages › Appareil photo › Formats › « Le plus compatible », ou essaie avec Safari ou Chrome."
   );
-});
+  updateSteps();
+}
 
 $('file').addEventListener('change', (e) => loadFile(e.target.files[0]));
 $('btnChangeVideo').addEventListener('click', () => $('file').click());
@@ -1615,10 +1631,13 @@ async function runLanes() {
 
 // Marquer ou retirer un repère, se désigner ou lancer l'analyse change ce qui est sous le doigt (« Lancer l'analyse »
 // peut arriver à la place d'« Arrivée ») : le second toucher d'un double toucher est ignoré, sauf sur la lecture.
-// (`timeStamp` : l'instant du toucher ; quand l'analyse démarre, il est traité bien plus tard.)
+// Seul compte l'instant où le doigt s'est posé : quand l'analyse démarre, un téléphone lent traite le toucher bien
+// plus tard, et Safari date alors le clic de ce moment-là. (Au clavier, pas de doigt : `detail` vaut 0.)
 let quietUntil = -Infinity;
+let touchedAt = -Infinity;
+document.addEventListener('pointerdown', (e) => (touchedAt = e.timeStamp), true);
 const ignoreTaps = (ms = 400) => (quietUntil = performance.now() + ms);
-const tooSoon = (e) => e.timeStamp < quietUntil;
+const tooSoon = (e) => (e.detail && e.timeStamp - touchedAt < 5000 ? touchedAt : e.timeStamp) < quietUntil;
 document.addEventListener(
   'click',
   (e) => {
@@ -1676,8 +1695,11 @@ function renderPassages() {
 function addPassage(d) {
   if (!video.videoWidth || state.running) return;
   if (!Number.isFinite(d)) return showError('Indique la distance du repère (en mètres).');
+  // Deux repères au même instant : la vidéo n'a pas avancé. Le premier ne s'efface pas sans rien dire.
+  const here = state.passages.find((p) => p.d !== d && Math.abs(p.mediaTime - video.currentTime) < 0.5 / (fps() || 30));
+  if (here) return flash(`Tu es encore sur «\u00a0${markName(here.d)}\u00a0» : avance d'abord la vidéo.`);
   hideError();
-  state.passages = state.passages.filter((p) => Math.abs(p.mediaTime - video.currentTime) > 1e-3 && p.d !== d);
+  state.passages = state.passages.filter((p) => p.d !== d);
   state.passages.push({ mediaTime: video.currentTime, d });
   state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
   renderPassages();
@@ -1733,6 +1755,7 @@ function trackMarks() {
   return marks;
 }
 const sameMark = (a, b) => Math.abs(a - b) < 0.011; // (distances gardées au centimètre)
+const markName = (d) => trackMarks().find((m) => sameMark(m.d, d))?.name || `${fmt(d, d % 1 ? 1 : 0)} m`;
 
 /** Boutons des repères pas encore marqués ; ceux qui le sont passent dans la liste, d'où on les retire. */
 function renderPresets() {
@@ -1951,7 +1974,7 @@ function toast(text, { error = false } = {}) {
   el.textContent = text;
   el.classList.toggle('error', error);
   el.hidden = false;
-  toastTimer = setTimeout(hideToast, error ? 4500 : 2500);
+  toastTimer = setTimeout(hideToast, error ? 4500 : Math.max(2500, text.length * 70)); // le temps de le lire
 }
 
 function hideToast() {
@@ -2243,13 +2266,16 @@ function renderSlowHint(d) {
 // ---------- Analyse ----------
 
 function showError(msg) {
-  $('runError').textContent = msg;
-  $('runError').hidden = false;
+  // (Sans vidéo ouverte, la barre du bas est cachée : le message va sous « Choisir une vidéo ».)
+  const el = $(document.body.classList.contains('has-video') ? 'runError' : 'fileError');
+  el.textContent = msg;
+  el.hidden = false;
+  if (el === $('fileError')) el.scrollIntoView({ block: 'nearest' }); // (au-dessus des onglets, sur un petit écran)
   if (fs.open) toast(msg, { error: true });
 }
 
 function hideError() {
-  $('runError').hidden = true;
+  $('runError').hidden = $('fileError').hidden = true;
 }
 
 /** Image analysée la plus proche d'un instant de la vidéo. */

@@ -75,6 +75,11 @@ body {
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
 }
 
+/* Deux touchers rapprochés n'agrandissent pas la page, sur un bouton ou dans la vue Vidéo (pincer reste possible). */
+:where(a, button, label, summary, input, select, #viewVideo, #viewVideo *) {
+  touch-action: manipulation;
+}
+
 ::selection {
   background: var(--lit);
   color: var(--ink);
@@ -295,6 +300,7 @@ body.has-video .intro {
 
 .layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* (jamais plus large que l'écran, quel que soit le contenu) */
   gap: 12px;
 }
 
@@ -329,6 +335,13 @@ body.has-video .intro {
 .dropzone .btn-block {
   max-width: 360px;
   margin-inline: auto;
+}
+
+.dropzone .error {
+  max-width: 360px;
+  margin: 0;
+  color: var(--critical-ink);
+  text-align: left;
 }
 
 .dropzone .btn:has(:focus-visible) {
@@ -2270,6 +2283,7 @@ body:not(.has-video) .run-bar {
 
 .charts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* (un graphique dessiné couché rétrécit quand on redresse le téléphone) */
   gap: 22px;
 }
 
@@ -3663,6 +3677,88 @@ td {
   .stage.fs .step-value {
     font-size: 18px;
   }
+
+  /* Pendant l'analyse : la vidéo prend la hauteur libre, l'avancement se range à sa droite. */
+  body.running .layout {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+  }
+
+  body.running .video-wrap {
+    width: min(100vw - 2 * var(--gutter) - 270px, (100svh - 150px) * var(--ar, 1.7778));
+  }
+
+  body.running .steps {
+    padding: 0;
+  }
+
+  body.running .run-bar {
+    position: static;
+    padding: 0;
+  }
+
+  /* Export : la feuille garde sa hauteur pour les réglages. */
+  .sheet-head {
+    padding: 4px 0;
+  }
+
+  .sheet-foot {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .sheet-foot .error {
+    grid-column: 1 / -1;
+  }
+}
+
+/* iPhone SE en « Affichage agrandi » (320 px de large) : le couloir passe sous les courses, le zoom perd son chiffre. */
+@media (max-width: 340px) {
+  .steps .race-row {
+    flex-wrap: wrap;
+  }
+
+  .steps .race-row .segmented {
+    flex-basis: 100%;
+  }
+
+  .steps .race-row #lane {
+    flex: 1;
+  }
+
+  .stage.fs.tall .zoom-level {
+    display: none;
+  }
+
+  .stage.fs:not(.tall) .mark-panel .race-row .segmented span {
+    padding: 0 2px;
+    font-size: 14px;
+  }
+
+  .stage.fs:not(.tall) .mark-panel .race-row #lane {
+    width: 92px;
+    padding: 0 22px 0 7px;
+    background-position: right 3px center;
+    background-size: 18px;
+    font-size: 14px;
+  }
+}
+
+/* Le même, dans Safari : l'image, ou la fiche du pas, cède la place aux boutons de lecture. */
+@media (max-width: 959px) and (orientation: portrait) and (max-height: 500px) {
+  .stage.fs:not(.tall) .player:not([hidden]) {
+    grid-template-rows: auto minmax(110px, 1fr) auto auto minmax(0, auto);
+  }
+}
+
+@media (max-width: 959px) and (orientation: landscape) and (max-height: 270px) {
+  .stage.fs .step-board {
+    display: none;
+  }
 }
 
 /* =====================================================================================================
@@ -3797,7 +3893,7 @@ td {
   }
 
   .charts {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .chart-wide {
@@ -3816,6 +3912,14 @@ td {
     border-radius: var(--r-bib);
   }
 }
+
+/* Petite fenêtre : le dossard est plus haut qu'elle, il défile avec la page (sinon son bouton d'export reste dessous). */
+@media (min-width: 960px) and (max-height: 804px) {
+  .results-side {
+    position: static;
+  }
+}
+
 
 /* Vidéo en hauteur : elle prend toute la hauteur de l'écran, le reste se range à sa droite. */
 @media (min-width: 1180px) {

@@ -335,9 +335,9 @@ Rien sous 12 px.
 
 ## Layout
 
-Téléphone d'abord, et d'abord un petit : l'écran de référence est un iPhone SE dans Safari (375 × 548). Gouttière de 16 px (12 px sous 380 px, 24 px sur ordinateur). La page n'a pas de boîtes : une suite de lignes séparées par des filets.
+Téléphone d'abord, et d'abord un petit : l'écran de référence est un iPhone SE dans Safari (375 × 548). Gouttière de 16 px (12 px sous 380 px, 24 px sur ordinateur). La page n'a pas de boîtes : une suite de lignes séparées par des filets. Rien ne déborde dès 320 px de large, la largeur du même iPhone en « Affichage agrandi ». Les colonnes d'une grille sont en `minmax(0, …)` : un graphique dessiné téléphone couché doit pouvoir rétrécir quand on le redresse, sinon il élargit la page.
 
-**Téléphone, la page.** Barre d'app, aperçu de la vidéo, bouton de la prochaine étape fixé au-dessus des onglets. L'aperçu ne sert qu'à se repérer : le toucher l'ouvre en grand. Les étapes numérotées sont dessous, celle à faire est dépliée. Pendant l'analyse, il ne reste que la vidéo, l'avancement et « Annuler ».
+**Téléphone, la page.** Barre d'app, aperçu de la vidéo, bouton de la prochaine étape fixé au-dessus des onglets. L'aperçu ne sert qu'à se repérer : le toucher l'ouvre en grand. Les étapes numérotées sont dessous, celle à faire est dépliée. Pendant l'analyse, il ne reste que la vidéo, l'avancement et « Annuler », côte à côte si le téléphone est couché.
 
 **Téléphone, la vidéo en grand** (`.stage.fs`). C'est là que tout se fait. En haut, fermer et les onglets « Toi », « Passages » (ou « Plots »), « Affichage » ; quand on pointe, la consigne prend leur place et la lecture s'efface devant le zoom. L'image, le curseur, la molette. En bas, une seule suite de boutons, et « Lancer l'analyse » dès que c'est possible. Trois agencements :
 - vidéo en largeur, téléphone debout : l'image en haut, les commandes dessous ;
@@ -346,7 +346,7 @@ Téléphone d'abord, et d'abord un petit : l'écran de référence est un iPhone
 
 Une liste de boutons plus longue que l'écran s'estompe sur ses 14 derniers pixels pour montrer qu'elle continue, et seulement dans ce cas.
 
-**Ordinateur** (dès 960 px). Onglets dans la barre d'app collante. Vidéo collante à gauche, étapes sur 360 à 440 px à droite, le bouton de la prochaine étape collé en bas de la colonne. À 1280 × 800, la vidéo, la fiche du pas, la lecture, les options et le bouton tiennent sans défiler (`--rest` réserve leur place). Pendant qu'on se désigne, les vignettes de 72 px prennent la place des options ; pendant l'analyse, la lecture est grisée. Dès 1180 px, une vidéo en hauteur prend toute la hauteur et ses commandes se rangent à sa droite. Contenu jusqu'à 1560 px de large. Résultats : dossard collant à gauche (380 à 440 px), parties repliées à droite.
+**Ordinateur** (dès 960 px). Onglets dans la barre d'app collante. Vidéo collante à gauche, étapes sur 360 à 440 px à droite, le bouton de la prochaine étape collé en bas de la colonne. À 1280 × 800, la vidéo, la fiche du pas, la lecture, les options et le bouton tiennent sans défiler (`--rest` réserve leur place). Pendant qu'on se désigne, les vignettes de 72 px prennent la place des options ; pendant l'analyse, la lecture est grisée. Dès 1180 px, une vidéo en hauteur prend toute la hauteur et ses commandes se rangent à sa droite. Contenu jusqu'à 1560 px de large. Résultats : dossard collant à gauche (380 à 440 px), parties repliées à droite. Dans une fenêtre de moins de 805 px de haut, il est plus haut qu'elle : il défile avec la page.
 
 **Résultats.** Le dossard, « Revoir mes appuis » et « Exporter la vidéo annotée », la frise des appuis, les mesures secondaires, les remarques, puis les parties repliées (62 px de haut au minimum, titre et résumé, chevron).
 
@@ -393,7 +393,7 @@ Pendant qu'on pointe sur la vidéo, il devient la consigne (`.cue`) : fluo cern�
 - **Quiet:** sans fond ni bordure, texte encre 2, 44 px.
 - **Lien-bouton:** texte encre 700 à 14 px, souligné de 1,5 px, 44 px de haut au doigt.
 - **Boutons ronds de lecture:** cercles de 44 px sur gris doux ; « lecture » plein encre. ◀ et ▶ maintenus font défiler les images.
-- **Double toucher:** un repère marqué ou retiré, une désignation ou un lancement change les boutons sous le doigt ; les touchers sont alors ignorés 400 ms (1 s au lancement), sauf sur la lecture.
+- **Double toucher:** un repère marqué ou retiré, une désignation ou un lancement change les boutons sous le doigt ; les touchers sont alors ignorés 400 ms (1 s au lancement), sauf sur la lecture. C'est l'instant où le doigt se pose qui compte : un téléphone lent peut traiter le toucher bien plus tard. Deux touchers rapprochés n'agrandissent pas la page, sur un bouton ou dans la vue Vidéo ; pincer reste possible.
 - **Appui:** `scale(0.97)` en 80 ms, retour en ressort `cubic-bezier(0.34, 1.4, 0.5, 1)` sur 400 ms.
 - **Survol:** à la souris seulement (`@media (hover: hover)`) ; au doigt il resterait allumé.
 - **Focus:** anneau encre de 3 px, décalé de 2 px.
@@ -404,10 +404,10 @@ Pendant qu'on pointe sur la vidéo, il devient la consigne (`.cue`) : fluo cern�
 - **Verdict:** étiquette de 28 px avec icône : vert, brun ou rouge sur son voile.
 
 ### Repères de passage
-À marquer : bouton cerné de noir, nom et distance (« Arrivée, 200 m ») ; le prochain est plein noir (`.next`). Marqué : le même en fluo, avec son temps ; le toucher y ramène la vidéo, la croix le retire. Un repère garde sa place une fois marqué. Seuls les repères qui restent à marquer sont proposés, le départ, puis l'arrivée, puis la sortie du virage. Sans course choisie, on tape la distance : le champ à remplir est cerné de 2 px sur voile fluo, et le bouton dit ce qu'il marque (« Marquer 60 m ici »).
+À marquer : bouton cerné de noir, nom et distance (« Arrivée, 200 m ») ; le prochain est plein noir (`.next`). Marqué : le même en fluo, avec son temps ; le toucher y ramène la vidéo, la croix le retire. Un repère garde sa place une fois marqué. Deux repères ne se marquent pas au même instant : un message dit d'avancer la vidéo, et le premier reste. Seuls les repères qui restent à marquer sont proposés, le départ, puis l'arrivée, puis la sortie du virage. Sans course choisie, on tape la distance : le champ à remplir est cerné de 2 px sur voile fluo, et le bouton dit ce qu'il marque (« Marquer 60 m ici »).
 
 ### La molette
-Une règle graduée, un trait par image, qui glisse sous un repère noir sur fond fluo ; 10 px de doigt pour une image, un trait plus haut toutes les 5 et 10 images, le temps écrit au-dessus. Au doigt seulement. À la souris, les raccourcis du clavier sont écrits à cet endroit (← → image par image, Espace lecture, + − zoom).
+Une règle graduée, un trait par image, qui glisse sous un repère noir sur fond fluo ; 10 px de doigt pour une image, un trait plus haut toutes les 5 et 10 images, le temps écrit au-dessus. Elle a des crans : l'image change à 8 px du cran précédent, et pas à 5, pour qu'un pouce qui tremble ou se lève n'en change pas ; entre deux, la règle résiste, puis saute avec l'image. Au doigt seulement. À la souris, les raccourcis du clavier sont écrits à cet endroit (← → image par image, Espace lecture, + − zoom).
 
 ### Lignes repliées (étapes et parties)
 Pas de carte : un `details` entre deux filets appuyés. En-tête d'étape : pastille de 30 px (numéro blanc sur encre ; faite : coche noire sur fluo cerné), titre, résumé gris tronqué à droite, chevron. En-tête de partie : titre et résumé empilés.
