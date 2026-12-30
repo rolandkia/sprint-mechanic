@@ -2443,6 +2443,7 @@ function computeResult(frames, { slowFactor = slow() } = {}) {
   const result = analyzeRun(stabilizeFrames(frames), {
     H,
     lanes: lanes ? state.lanes.cams : null,
+    toes: lanes ? state.lanes.feed?.toes : null,
     athleteHeight: num('height'),
     laneY: num('laneW') / 2,
     zone: plots ? [num('d1'), num('d2')] : null,
