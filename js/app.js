@@ -3,6 +3,8 @@
 import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
+import { detectRunners, extractPack } from './peloton.js';
+import { canPack, loadPeople } from './people.js';
 import { mp4Fps } from './mp4.js';
 import { drawCalibration, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
 import { strokeDabs } from './obstacles.js';
@@ -626,7 +628,10 @@ async function findPeople({ keep = false } = {}) {
   updateClickHint();
   let people = [];
   try {
-    people = await detectPeople(video, { model: $('model').value, region: visibleRegion() });
+    const region = visibleRegion();
+    // En peloton, le même détecteur que l'analyse : il sépare des coureurs côte à côte. À défaut (hors ligne), l'autre.
+    const inside = inPack() && (await loadPeople().then((models) => detectRunners(video, models, region)).catch((err) => console.error(err)));
+    people = inside || (await detectPeople(video, { model: $('model').value, region }));
     peopleReady = true;
   } catch (err) {
     console.error(err); // modèle indisponible (hors ligne) : on désigne l'athlète à la main
@@ -729,7 +734,7 @@ function pickAthlete() {
   } else {
     // Simple toucher : le cadre touché, sinon la position seulement (la taille sera trouvée par la détection).
     const q = personAt([x0, y0]);
-    target = q ? { ...fromPerson(q), others: othersThan(q) } : { x: x0, y: y0, size: null };
+    target = q ? { ...fromPerson(q), others: othersThan(q), tap: [x0, y0] } : { x: x0, y: y0, size: null };
   }
   applyTarget(target);
 }
@@ -1220,6 +1225,38 @@ for (const id of ['d1', 'd2', 'laneW']) {
 }
 $('height').addEventListener('change', () => (savePrefs(), remeasure()));
 $('model').addEventListener('change', () => (savePrefs(), markStale()));
+
+// Suivi en peloton (js/peloton.js) : il lui faut la puce graphique, que tous les navigateurs ne donnent pas.
+const inPack = () => $('suivi').value === 'peloton';
+const SUIVI_PREF = 'sprint-video-suivi';
+$('suivi').addEventListener('change', () => {
+  try {
+    localStorage.setItem(SUIVI_PREF, $('suivi').value);
+  } catch {
+    /* ignoré */
+  }
+  renderSuivi();
+  markStale();
+  if (inPack()) loadPeople().catch(() => {}); // téléchargé dès maintenant ; en cas d'échec, l'analyse le redemandera
+});
+function renderSuivi() {
+  $('suiviHint').textContent = $('suivi').querySelector('[value="peloton"]').disabled
+    ? `Le suivi « Peloton », pour ne pas te confondre avec un coureur tout proche, ne marche pas ici : ${
+        window.isSecureContext ? 'il lui faut un navigateur plus récent (Chrome, Edge ou Safari 26, avec WebGPU).' : "il faut ouvrir l'app par son adresse en https."
+      }`
+    : inPack()
+      ? "L'app suit aussi les coureurs autour de toi, pour ne pas te confondre avec eux. Jusqu'à deux fois plus lent, et 18 Mo à télécharger la première fois."
+      : "Si d'autres coureurs passent tout près de toi, choisis « Peloton » : l'app les suit aussi, pour ne pas te confondre avec eux.";
+}
+canPack().then((ok) => {
+  $('suivi').querySelector('[value="peloton"]').disabled = !ok;
+  try {
+    if (ok && localStorage.getItem(SUIVI_PREF) === 'peloton') $('suivi').value = 'peloton';
+  } catch {
+    /* stockage indisponible */
+  }
+  renderSuivi();
+});
 $('fps').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
 // Le facteur de ralenti ne change que l'échelle du temps : pas besoin de relire la vidéo.
 $('slow').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), remeasure()));
@@ -1659,6 +1696,7 @@ function dropWrongPerson(frames) {
     floor = k;
     const before = out[k - 1];
     if (!before?.pts || !fr.pts) return;
+    if (before.people && fr.people) return; // en peloton, ce passage vient d'être revu personne par personne
     const [x0, y0] = hip(before.pts);
     const [x1, y1] = hip(fr.pts);
     if (Math.hypot(x1 - x0, y1 - y0) < 0.5 * poseHeight(fr.pts)) return; // c'était déjà la bonne personne
@@ -1694,7 +1732,7 @@ async function thumbsForRecovered(frames, thumbs, every) {
     for (const j of picks) {
       if (thumbs.some((th) => Math.abs(th.mediaTime - frames[j].mediaTime) < every / 2)) continue;
       await seekTo(frames[j].mediaTime);
-      thumbs.push({ mediaTime: frames[j].mediaTime, canvas: thumbnail(frames[j].pts), off: false, recovered: true });
+      thumbs.push({ mediaTime: frames[j].mediaTime, canvas: thumbnail(frames[j].pts), off: false, recovered: true, pts: frames[j].pts });
     }
     k = end;
   }
@@ -1817,6 +1855,7 @@ function setRunning(on) {
   for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
     $(id).disabled = on;
   }
+  $('suivi').disabled = on;
   updateSteps();
   updateFollowButton();
 }
@@ -1869,6 +1908,7 @@ async function run({ from = null } = {}) {
   // Vignettes de l'athlète suivi, prises au fil de l'analyse (environ 40 sur la course).
   const thumbs = startFrame ? old.thumbs.filter((th) => th.mediaTime < startFrame.mediaTime) : [];
   const thumbEvery = Math.max(0.4 * slow(), (t1 - t0) / 40);
+  const pack = inPack();
 
   video.pause();
   setRunning(true);
@@ -1886,10 +1926,15 @@ async function run({ from = null } = {}) {
   try {
     const landmarker = await loadPose($('model').value);
     const finder = await loadPose($('model').value, 'IMAGE');
+    if (pack) label.textContent = 'Chargement du suivi en peloton (18 Mo la première fois)…';
+    const models = pack ? await loadPeople() : null;
     const started = performance.now();
-    const fresh = await extractPoses(video, {
+    const past = startFrame ? old.rawFrames.slice(0, k0) : [];
+    const fresh = await (pack ? extractPack : extractPoses)(video, {
       landmarker,
       finder,
+      models,
+      past,
       fps: f,
       slow: slow(),
       t0: startFrame ? startFrame.i / f : t0,
@@ -1903,7 +1948,7 @@ async function run({ from = null } = {}) {
       onFrame: (frame, done, total, box) => {
         const lastThumb = thumbs[thumbs.length - 1];
         if (frame.pts && (!lastThumb || frame.mediaTime - lastThumb.mediaTime >= thumbEvery)) {
-          thumbs.push({ mediaTime: frame.mediaTime, canvas: thumbnail(frame.pts), off: false });
+          thumbs.push({ mediaTime: frame.mediaTime, canvas: thumbnail(frame.pts), off: false, pts: frame.pts });
         }
         state.livePts = frame.pts;
         state.liveBox = box;
@@ -1915,15 +1960,23 @@ async function run({ from = null } = {}) {
           (done > 5 ? ` · environ ${Math.ceil(remaining)} s restantes` : '') +
           ' · pas toi ? Touche-toi sur la vidéo';
       },
+      onReread: (done, total, frame) => {
+        state.livePts = frame.pts;
+        state.liveBox = null;
+        render();
+        label.textContent = `Relecture des passages corrigés : ${done} / ${total}`;
+      },
     });
     // Relecture dans les deux sens : les trous où l'athlète était visible sont comblés de proche en proche
     // depuis l'image où il a été retrouvé, et les reprises contredites par cette remontée sont signalées.
     label.textContent = 'Relecture du suivi…';
-    const relinked = relinkTrack(dropWrongPerson(startFrame ? old.rawFrames.slice(0, k0).concat(fresh) : fresh), { fps: f });
+    // (En peloton, une correction peut aussi changer les images d'avant : elles sont rendues avec les autres.)
+    const relinked = relinkTrack(dropWrongPerson(pack ? fresh : past.concat(fresh)), { fps: f });
     state.rawFrames = relinked.frames;
-    await thumbsForRecovered(state.rawFrames, thumbs, thumbEvery);
-    state.thumbs = thumbs
-      .filter((th) => state.rawFrames[nearestFrame(state.rawFrames, th.mediaTime)]?.pts)
+    // Une vignette dont le squelette a changé depuis montre peut-être quelqu'un d'autre : elle est refaite.
+    const kept = thumbs.filter((th) => state.rawFrames[nearestFrame(state.rawFrames, th.mediaTime)]?.pts === th.pts);
+    await thumbsForRecovered(state.rawFrames, kept, thumbEvery);
+    state.thumbs = kept
       .map((th) => ({ ...th, doubt: !!state.rawFrames[nearestFrame(state.rawFrames, th.mediaTime)].doubt }));
     state.frames = withoutRejected(state.rawFrames, state.thumbs);
     state.livePts = null;
@@ -1943,7 +1996,10 @@ async function run({ from = null } = {}) {
       label.textContent = 'Analyse annulée.';
     } else {
       console.error(err);
-      showError(`Problème pendant l'analyse : ${err.message || err}. Vérifie ta connexion (le modèle se télécharge au premier lancement).`);
+      showError(
+        `Problème pendant l'analyse : ${err.message || err}. ${err.advice || 'Vérifie ta connexion (le modèle se télécharge au premier lancement)'}` +
+          (pack ? ", ou choisis le suivi « Simple » à l'étape 4." : '.')
+      );
     }
     // Correction abandonnée : l'analyse précédente reste valable.
     if (from) Object.assign(state, old);

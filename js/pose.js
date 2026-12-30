@@ -50,7 +50,7 @@ export async function loadPose(model = 'full', mode = 'VIDEO') {
   return lm;
 }
 
-function seek(video, time) {
+export function seek(video, time) {
   return new Promise((resolve, reject) => {
     if (Math.abs(video.currentTime - time) < 1e-6) {
       resolve();
@@ -114,7 +114,7 @@ function shirtColor(ctx, pts, sx, sy, side, cropSize) {
  * Personnes trouvées par MediaPipe dans la fenêtre (sx, sy, côté), dessinée dans `ctx` : squelette en pixels vidéo,
  * maillot, squelette 3D et score (visibilité moyenne des points).
  */
-function posesIn(res, ctx, sx, sy, side, cropSize) {
+export function posesIn(res, ctx, sx, sy, side, cropSize) {
   return (res.landmarks || []).map((l, j) => {
     const p = toPixels(l, sx, sy, side);
     p.color = shirtColor(ctx, p.pts, sx, sy, side, cropSize);
@@ -192,10 +192,11 @@ const LOST_ZONE = [1.5, 0.8];
 // (sa dernière position vue ou sa position prévue), l'athlète est derrière : il n'est repris qu'à moins de WALL_EXIT
 // d'un obstacle, en plus des règles ordinaires. Quand sa position prévue s'éloigne des obstacles de plus de
 // WALL_LEAVE, ou après WALL_MAX secondes, il devrait en être sorti et les règles ordinaires reviennent seules.
-const WALL_NEAR = 0.75;
-const WALL_EXIT = 1;
-const WALL_LEAVE = 2;
-const WALL_MAX = 4;
+// (Le suivi en peloton, js/peloton.js, suit les mêmes.)
+export const WALL_NEAR = 0.75;
+export const WALL_EXIT = 1;
+export const WALL_LEAVE = 2;
+export const WALL_MAX = 4;
 
 /**
  * Position de l'athlète (repère stabilisé) à l'image i, prolongée depuis l'observation n de `trail` : droite des
@@ -361,10 +362,10 @@ function pickPose(poses, pred, track, toRef, why = [], out = {}) {
   return best;
 }
 
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** Positions régulièrement espacées de fenêtres de taille `side` couvrant [from, to]. */
-function spread(from, to, side, overlap = 0.4) {
+export function spread(from, to, side, overlap = 0.4) {
   const span = to - from;
   if (span <= side) return [from + (span - side) / 2];
   const n = Math.ceil((span - side) / (side * (1 - overlap))) + 1;

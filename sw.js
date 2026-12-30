@@ -1,6 +1,6 @@
 // Service worker : l'app s'ouvre et analyse sans réseau, une fois chargée une première fois en ligne.
 //  - Fichiers de l'app : réseau d'abord (toujours la dernière version), copie locale si le réseau manque.
-//  - Bibliothèques, modèle de squelette et police (versionnés, sur des CDN) : copie locale d'abord.
+//  - Bibliothèques, modèles et police (versionnés, pour la plupart sur des CDN) : copie locale d'abord.
 const VERSION = 'sprint-video-v1';
 const SHELL = [
   './',
@@ -18,6 +18,9 @@ const SHELL = [
   'js/mp4.js',
   'js/mux.js',
   'js/overlay.js',
+  'js/pack.js',
+  'js/peloton.js',
+  'js/people.js',
   'js/pose.js',
   'js/relink.js',
   'js/simulate.js',
@@ -27,7 +30,7 @@ const SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
 ];
-const CDN = ['cdn.jsdelivr.net', 'storage.googleapis.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const CDN = ['cdn.jsdelivr.net', 'storage.googleapis.com', 'huggingface.co', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -75,7 +78,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
     if (/\.(mp4|mov|m4v|webm)$/i.test(url.pathname)) return; // vidéos : jamais gardées
-    event.respondWith(networkFirst(request));
+    event.respondWith(url.pathname.endsWith('.onnx') ? cacheFirst(request) : networkFirst(request));
   } else if (CDN.includes(url.hostname)) {
     event.respondWith(cacheFirst(request));
   }
