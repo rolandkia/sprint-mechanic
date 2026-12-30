@@ -21,6 +21,7 @@ function open({ app = true, late = false, worker = true, store = new Map() } = {
   if (late) start();
   vm.runInNewContext(source, {
     document: {
+      documentElement: { lang: 'fr' },
       createElement: () => ({ style: {}, setAttribute: () => {} }),
       body: { append: (el) => seen.notes.push(el.textContent), dataset },
       addEventListener: listen,

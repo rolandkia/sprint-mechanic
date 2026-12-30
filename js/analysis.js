@@ -5,7 +5,9 @@
 import { onGround, onRunPlane, project as seenAt } from './camera.js';
 import { applyH, groundBelow } from './geometry.js';
 import { measureTechnique } from './technique.js';
+import { placeToes } from './toe.js';
 import { racePath, solveTrackPositions } from './track.js';
+import { inLang, LANG } from './i18n.js';
 
 // Indices des points MediaPipe Pose (33 points).
 export const LM = {
@@ -362,7 +364,7 @@ export function analyzeRun(frames, opts = {}) {
     return {
       ok: false,
       error:
-        "L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis désigne-le avec « Me désigner ».",
+        inLang("L'athlète n'a presque pas été détecté. Vérifie qu'il est bien visible, net et assez grand à l'image (au moins un quart de la hauteur), puis désigne-le avec « Me désigner ».", "The athlete was barely detected. Check that they are clearly visible, sharp and large enough in the picture (at least a quarter of its height), then select them with “Select me”."),
     };
   }
 
@@ -386,7 +388,7 @@ export function analyzeRun(frames, opts = {}) {
     const panning = camMoves.length > 0 && Math.max(...camMoves) > 3 * legPx;
     body = bodyFrame(frames, t, fps, hipL, hipR, opts.athleteHeight || 1.75, panning);
     if (!body) {
-      return { ok: false, error: "Impossible d'estimer l'échelle : jambes de l'athlète mal détectées." };
+      return { ok: false, error: inLang("Impossible d'estimer l'échelle : jambes de l'athlète mal détectées.", "The scale can't be estimated: the athlete's legs were poorly detected.") };
     }
   }
 
@@ -469,7 +471,7 @@ export function analyzeRun(frames, opts = {}) {
     );
     if (finite(est) && Math.abs(est - laneY) > 0.5) {
       laneY = est;
-      warnings.push("L'athlète ne semble pas courir dans le couloir calibré : calibre de préférence son propre couloir.");
+      warnings.push(inLang("L'athlète ne semble pas courir dans le couloir calibré : calibre de préférence son propre couloir.", "The athlete doesn't seem to be running in the calibrated lane: calibrate their own lane if you can."));
     }
     // Passe 2 : on ramène chaque point sur la ligne de course. Avec une caméra basse, la profondeur
     // est très sensible au bruit vertical du squelette ; seule la position horizontale à l'image est fiable.
@@ -501,7 +503,7 @@ export function analyzeRun(frames, opts = {}) {
   if (moving.length < 2) {
     return {
       ok: false,
-      error: "Moins de deux appuis détectés. Vérifie que l'athlète court bien dans la zone filmée et que ses pieds sont visibles.",
+      error: inLang("Moins de deux appuis détectés. Vérifie que l'athlète court bien dans la zone filmée et que ses pieds sont visibles.", 'Fewer than two contacts detected. Check that the athlete really runs in the filmed area and that their feet are visible.'),
     };
   }
   moving.forEach((c, i) => (c.index = i + 1));
@@ -594,8 +596,10 @@ export function analyzeRun(frames, opts = {}) {
 
   // Couloirs : la pointe d'un pied posé est à 3 cm du sol, ce qui donne sa place exacte sur la piste, même s'il est posé
   // à côté de la ligne de course. Les distances partent du premier appui, dans le sens de la course.
+  let tipsRead = 0;
   if (lanes) {
     for (const c of moving) Object.assign(c, lanes.foot(c));
+    tipsRead = opts.toes ? lanes.tips(moving, opts.toes) : 0;
     lanes.orient(moving);
     for (const c of moving) c.X = lanes.along(c.X);
   }
@@ -777,7 +781,7 @@ export function analyzeRun(frames, opts = {}) {
     }
     if (fit.ok && !plausible) {
       warnings.push(
-        "Suivi le long de la piste écarté : la courbe de vitesse obtenue n'est pas plausible sur cette vidéo (zoom très fort, passage où tu es caché, repères approximatifs ou piste non standard). Les vitesses restent données par tronçon : ajoute des passages intermédiaires pour les détailler."
+        inLang("Suivi le long de la piste écarté : la courbe de vitesse obtenue n'est pas plausible sur cette vidéo (zoom très fort, passage où tu es caché, repères approximatifs ou piste non standard). Les vitesses restent données par tronçon : ajoute des passages intermédiaires pour les détailler.", "Tracking along the track was discarded: the speed curve it gives isn't plausible on this video (very strong zoom, moments when you are hidden, approximate marks or a non-standard track). Speeds are still given per section: add intermediate splits for more detail.")
       );
     } else if (fit.ok) {
       trackFit = fit;
@@ -796,7 +800,7 @@ export function analyzeRun(frames, opts = {}) {
         if (finite(d)) c.X = d; // position = distance depuis le départ
       }
     } else if (fit.reason) {
-      warnings.push(`Suivi le long de la piste impossible : ${fit.reason} Les vitesses restent données par tronçon.`);
+      warnings.push(inLang(`Suivi le long de la piste impossible : ${fit.reason} Les vitesses restent données par tronçon.`, `Tracking along the track isn't possible: ${fit.reason} Speeds are still given per section.`));
     }
   }
   if (!distancesKnown) {
@@ -809,12 +813,12 @@ export function analyzeRun(frames, opts = {}) {
   for (const s of steps) {
     if (s.hidden) {
       const h = s.hidden;
-      s.flags.push(h.n === 2 ? '1 appui non vu' : `${h.n - 1} appuis non vus`);
+      s.flags.push(h.n === 2 ? inLang('1 appui non vu', '1 contact not seen') : inLang(`${h.n - 1} appuis non vus`, `${h.n - 1} contacts not seen`));
       continue;
     }
-    if (finite(medTime) && s.time > 1.6 * medTime) s.flags.push('appui manqué ?');
-    if (finite(medTime) && s.time < 0.6 * medTime) s.flags.push('appui en trop ?');
-    if (finite(s.time) && (s.time < 0.12 || s.time > 0.6)) s.flags.push('durée douteuse');
+    if (finite(medTime) && s.time > 1.6 * medTime) s.flags.push(inLang('appui manqué ?', 'missed contact?'));
+    if (finite(medTime) && s.time < 0.6 * medTime) s.flags.push(inLang('appui en trop ?', 'extra contact?'));
+    if (finite(s.time) && (s.time < 0.12 || s.time > 0.6)) s.flags.push(inLang('durée douteuse', 'doubtful duration'));
   }
   // Couloirs : la place du bassin est connue à chaque image. Un pied qui avance bien plus vite ou bien plus lentement que lui
   // trahit un appui vu deux fois, manqué ou mal placé.
@@ -826,18 +830,18 @@ export function analyzeRun(frames, opts = {}) {
       if (s.hidden) continue;
       // C'est elle qu'on montre : une durée de pas se lit à une image près, soit déjà 7 % à 60 i/s.
       s.speed = finite(s.pace) ? s.pace : s.length / s.span;
-      if (s.pace > 1 && !(Math.abs(Math.log(s.length / s.span / s.pace)) < 0.3)) s.flags.push('vitesse douteuse');
+      if (s.pace > 1 && !(Math.abs(Math.log(s.length / s.span / s.pace)) < 0.3)) s.flags.push(inLang('vitesse douteuse', 'doubtful speed'));
     }
   }
   // Un pas « valide » a une durée fiable (il compte pour la fréquence et les temps) ; sa longueur est
   // jugée à part (lengthOk) : une distance douteuse n'empêche pas de se fier à la cadence.
-  const DIST_FLAGS = ['distance douteuse', 'vitesse impossible'];
+  const DIST_FLAGS = [inLang('distance douteuse', 'doubtful distance'), inLang('vitesse impossible', 'impossible speed')];
   for (const s of steps) {
     s.valid = finite(s.time) && s.flags.length === 0;
     if (s.hidden) continue;
-    if (finite(s.length) && (s.length < 0.5 || s.length > 3.3)) s.flags.push('distance douteuse');
+    if (finite(s.length) && (s.length < 0.5 || s.length > 3.3)) s.flags.push(inLang('distance douteuse', 'doubtful distance'));
     // (Record du monde : environ 12,4 m/s en pointe.)
-    else if (finite(s.speed) && s.speed > 12.5) s.flags.push('vitesse impossible');
+    else if (finite(s.speed) && s.speed > 12.5) s.flags.push(inLang('vitesse impossible', 'impossible speed'));
   }
   // Distances d'après la taille de l'athlète : si une bonne part des pas sortent des longueurs humaines,
   // c'est le modèle qui ne convient pas à cette vidéo (caméra qui suit sur un virage, zoom, vue en biais).
@@ -953,7 +957,8 @@ export function analyzeRun(frames, opts = {}) {
       ? { ...opts.track, quality: trackFit.quality, camera: trackFit.camera, residual: trackFit.residual, hint: trackFit.hint || null, vmaxAt, passages: passages.length }
       : null,
     // Couloirs : où passe la course (m, dans le repère de la caméra), pour dessiner les distances sur la vidéo.
-    lanes: lanes ? { ...lanes.run(), vmaxAt } : null,
+    // tips : nombre d'appuis placés à la pointe de la chaussure, lue dans l'image.
+    lanes: lanes ? { ...lanes.run(), vmaxAt, tips: tipsRead } : null,
     frontal,
     fps,
     frames: n,
@@ -996,27 +1001,27 @@ export function analyzeRun(frames, opts = {}) {
     if (out) {
       warnings.push(
         out === 1
-          ? '1 appui est hors de la zone calibrée : sa distance est moins fiable.'
-          : `${out} appuis sont hors de la zone calibrée : leurs distances sont moins fiables.`
+          ? inLang('1 appui est hors de la zone calibrée : sa distance est moins fiable.', '1 contact is outside the calibrated area: its distance is less reliable.')
+          : inLang(`${out} appuis sont hors de la zone calibrée : leurs distances sont moins fiables.`, `${out} contacts are outside the calibrated area: their distances are less reliable.`)
       );
     }
   }
   if (!calibrated) {
     if (frontal && !splits) {
       warnings.push(
-        "Vue de face ou en biais : la longueur des pas et la vitesse ne se mesurent pas d'après la taille de l'athlète. Ajoute au moins deux temps de passage à des repères connus (étape 3) pour les obtenir."
+        inLang("Vue de face ou en biais : la longueur des pas et la vitesse ne se mesurent pas d'après la taille de l'athlète. Ajoute au moins deux temps de passage à des repères connus (étape 3) pour les obtenir.", "Filmed from the front or at an angle: step length and speed can't be measured from the athlete's height. Add at least two split times at known marks (step 3) to get them.")
       );
     } else if (frontal) {
-      warnings.push("Vue de face : longueur de chaque pas estimée = vitesse moyenne du tronçon × durée du pas.");
+      warnings.push(inLang("Vue de face : longueur de chaque pas estimée = vitesse moyenne du tronçon × durée du pas.", 'Filmed from the front: the length of each step is estimated as average speed over the section × step time.'));
     } else if (distanceUnreliable) {
       warnings.push(
         lanes
-          ? "Longueurs et vitesses non affichées : d'après les couloirs, trop de pas auraient une longueur impossible. Vérifie que les lignes jaunes suivent celles de la piste, ou règle-les à la main (étape 3)."
-          : "Longueurs et vitesses non affichées : sur cette vidéo (caméra qui suit, virage ou zoom), elles ne se mesurent pas d'après ta taille. Ajoute des temps de passage à des repères connus (étape 3) : départ, sortie de virage, arrivée."
+          ? inLang("Longueurs et vitesses non affichées : d'après les couloirs, trop de pas auraient une longueur impossible. Vérifie que les lignes jaunes suivent celles de la piste, ou règle-les à la main (étape 3).", 'Lengths and speeds not shown: according to the lanes, too many steps would have an impossible length. Check that the yellow lines follow those on the track, or set them by hand (step 3).')
+          : inLang("Longueurs et vitesses non affichées : sur cette vidéo (caméra qui suit, virage ou zoom), elles ne se mesurent pas d'après ta taille. Ajoute des temps de passage à des repères connus (étape 3) : départ, sortie de virage, arrivée.", "Lengths and speeds not shown: on this video (moving camera, bend or zoom), they can't be measured from your height. Add split times at known marks (step 3): start, end of bend, finish.")
       );
     } else if (finite(scaleCorrection) && Math.abs(scaleCorrection - 1) > 0.1) {
       warnings.push(
-        `Les temps de passage ont corrigé l'échelle de ${Math.round((scaleCorrection - 1) * 100)} % par rapport à la taille de l'athlète : vérifie la taille saisie et les distances des repères.`
+        inLang(`Les temps de passage ont corrigé l'échelle de ${Math.round((scaleCorrection - 1) * 100)} % par rapport à la taille de l'athlète : vérifie la taille saisie et les distances des repères.`, `The split times corrected the scale by ${Math.round((scaleCorrection - 1) * 100)}% compared with the athlete's height: check the height you entered and the distances of the marks.`)
       );
     }
   }
@@ -1024,8 +1029,8 @@ export function analyzeRun(frames, opts = {}) {
   if (flagged && !distanceUnreliable) {
     warnings.push(
       flagged === 1
-        ? '1 pas douteux est écarté des moyennes (signalé dans le tableau).'
-        : `${flagged} pas douteux sont écartés des moyennes (signalés dans le tableau).`
+        ? inLang('1 pas douteux est écarté des moyennes (signalé dans le tableau).', '1 doubtful step is left out of the averages (flagged in the table).')
+        : inLang(`${flagged} pas douteux sont écartés des moyennes (signalés dans le tableau).`, `${flagged} doubtful steps are left out of the averages (flagged in the table).`)
     );
   }
 
@@ -1071,17 +1076,17 @@ function rateConfidence({ s, technique, panning, flagged, steps }) {
   };
   const ms = Math.round(1000 / s.fps);
   const unseen = 1 - s.detectedRatio;
-  const lost = [unseen > 0.2, 1, `athlète non vu sur ${Math.round(unseen * 100)} % de la course`];
-  const few = [s.validSteps < 6, 1, 'peu de pas mesurés'];
-  const doubtful = [flagged > 0.25 * steps.length, 1, 'beaucoup de pas douteux'];
+  const lost = [unseen > 0.2, 1, inLang(`athlète non vu sur ${Math.round(unseen * 100)} % de la course`, `athlete not seen for ${Math.round(unseen * 100)}% of the race`)];
+  const few = [s.validSteps < 6, 1, inLang('peu de pas mesurés', 'few steps measured')];
+  const doubtful = [flagged > 0.25 * steps.length, 1, inLang('beaucoup de pas douteux', 'many doubtful steps')];
 
-  const cadence = rate('Fréquence et durée des pas', 5, [
-    [s.fps < 100, 1, `${Math.round(s.fps)} i/s : chaque appui est daté à ${ms} ms près`],
+  const cadence = rate(inLang('Fréquence et durée des pas', 'Step frequency and step time'), 5, [
+    [s.fps < 100, 1, inLang(`${Math.round(s.fps)} i/s : chaque appui est daté à ${ms} ms près`, `${Math.round(s.fps)} fps: each contact is timed to within ${ms} ms`)],
     few, lost, doubtful,
   ]);
-  const timing = rate('Temps de contact et de vol', s.fps >= 200 ? 5 : s.fps >= 100 ? 4 : s.fps >= 60 ? 2 : 1, [
-    [s.fps < 100, 0, `une image dure ${ms} ms pour un contact d'environ 100 ms : filme à 120 ou 240 i/s`],
-    [s.fps >= 100 && s.fps < 200, 0, `une image dure ${ms} ms`],
+  const timing = rate(inLang('Temps de contact et de vol', 'Contact and flight time'), s.fps >= 200 ? 5 : s.fps >= 100 ? 4 : s.fps >= 60 ? 2 : 1, [
+    [s.fps < 100, 0, inLang(`une image dure ${ms} ms pour un contact d'environ 100 ms : filme à 120 ou 240 i/s`, `one frame lasts ${ms} ms for a contact of about 100 ms: film at 120 or 240 fps`)],
+    [s.fps >= 100 && s.fps < 200, 0, inLang(`une image dure ${ms} ms`, `one frame lasts ${ms} ms`)],
     few,
   ]);
   const measured = Number.isFinite(s.stepLength);
@@ -1092,40 +1097,40 @@ function rateConfidence({ s, technique, panning, flagged, steps }) {
     ? null
     : s.distanceUnreliable
       ? s.mode === 'couloirs'
-        ? 'les couloirs trouvés donnent des pas impossibles'
-        : 'non mesurables ici sans temps de passage (caméra qui suit, virage ou zoom)'
+        ? inLang('les couloirs trouvés donnent des pas impossibles', 'the lanes found give impossible steps')
+        : inLang('non mesurables ici sans temps de passage (caméra qui suit, virage ou zoom)', "can't be measured here without split times (moving camera, bend or zoom)")
       : s.mode === 'couloirs'
-        ? 'mesurées sur les lignes des couloirs (quelques % près)'
+        ? inLang('mesurées sur les lignes des couloirs (quelques % près)', 'measured on the lane lines (within a few %)')
       : s.mode === 'piste'
-        ? 'vitesse suivie le long de la piste, d’après sa géométrie et tes temps de passage (caméra qui pivote d’un point fixe)'
+        ? inLang('vitesse suivie le long de la piste, d’après sa géométrie et tes temps de passage (caméra qui pivote d’un point fixe)', 'speed tracked along the track, based on its geometry and your split times (camera turning on one spot)')
       : s.mode === 'passages'
         ? s.estimated
-        ? 'longueur moyenne par tronçon (vitesse × durée d’un pas), pas mesurée pas à pas'
-        : 'échelle calée sur tes temps de passage'
+        ? inLang('longueur moyenne par tronçon (vitesse × durée d’un pas), pas mesurée pas à pas', 'average length per section (speed × step time), not measured step by step')
+        : inLang('échelle calée sur tes temps de passage', 'scaled from your split times')
       : panning
-        ? 'caméra qui suit, sans repère de distance : ajoute des temps de passage'
-        : 'échelle d’après ta taille (±5 à 10 %)';
-  const distance = rate('Longueur de pas et vitesse', distBase, [
+        ? inLang('caméra qui suit, sans repère de distance : ajoute des temps de passage', 'moving camera with no distance mark: add split times')
+        : inLang('échelle d’après ta taille (±5 à 10 %)', 'scaled from your height (±5 to 10%)');
+  const distance = rate(inLang('Longueur de pas et vitesse', 'Step length and speed'), distBase, [
     [!!distWhy, 0, distWhy],
     [!s.splits && lost[0], 1, lost[2]],
     [(s.lanes ? s.measuredLengths : s.validSteps) < 6, 1, few[2]],
   ]);
   const vmax = rate(
-    'Vitesse max',
+    inLang('Vitesse max', 'Top speed'),
     !Number.isFinite(s.vmax) ? null : s.track ? Math.max(2, trackBase - 1) : s.estimated ? (s.splits.length >= 4 ? 3 : 2) : distBase || null,
     [
-      [s.estimated && !s.track, 0, 'vitesse du tronçon le plus rapide : un pic plus court n’est pas vu'],
-      [!!s.track, 0, 'vitesse tenue sur 1 s, lue sur la courbe de la piste : ajoute un passage intermédiaire pour l’affermir'],
+      [s.estimated && !s.track, 0, inLang('vitesse du tronçon le plus rapide : un pic plus court n’est pas vu', 'speed over the fastest section: a shorter peak is not seen')],
+      [!!s.track, 0, inLang('vitesse tenue sur 1 s, lue sur la courbe de la piste : ajoute un passage intermédiaire pour l’affermir', 'speed held for 1 s, read from the track curve: add an intermediate split to make it firmer')],
       [!s.estimated && !!distWhy, 0, distWhy],
-      [!s.estimated && !s.lanes?.vmaxAt && s.fps < 100, 1, `durée de 2 pas connue à ${ms} ms près`],
-      [!!s.lanes?.vmaxAt, 0, 'vitesse tenue sur 1 s'],
+      [!s.estimated && !s.lanes?.vmaxAt && s.fps < 100, 1, inLang(`durée de 2 pas connue à ${ms} ms près`, `duration of 2 steps known to within ${ms} ms`)],
+      [!!s.lanes?.vmaxAt, 0, inLang('vitesse tenue sur 1 s', 'speed held for 1 s')],
       [!s.estimated && lost[0], 1, lost[2]],
     ]
   );
-  const tech = rate('Technique à la pose du pied', technique?.available ? (technique.anglesPrecise ? 4 : 2) : null, [
-    [!technique?.anglesPrecise, 0, `à ${Math.round(s.fps)} i/s, l'instant de la pose est flou : angles des jambes indicatifs`],
+  const tech = rate(inLang('Technique à la pose du pied', 'Technique at touchdown'), technique?.available ? (technique.anglesPrecise ? 4 : 2) : null, [
+    [!technique?.anglesPrecise, 0, inLang(`à ${Math.round(s.fps)} i/s, l'instant de la pose est flou : angles des jambes indicatifs`, `at ${Math.round(s.fps)} fps, the moment of touchdown is blurred: leg angles are indicative`)],
     [known, -1, null],
-    [(technique?.measured ?? 0) < 6, 1, 'peu d’appuis mesurés'],
+    [(technique?.measured ?? 0) < 6, 1, inLang('peu d’appuis mesurés', 'few contacts measured')],
   ]);
   const items = { cadence, timing, distance, vmax, technique: tech };
   const rated = Object.values(items).filter((x) => x.score);
@@ -1233,6 +1238,8 @@ function bodyFrame(frames, t, fps, hipL, hipR, height, panning) {
   return { scale, u, HX, project, frontal };
 }
 
+const tipsKnown = new WeakMap(); // morceaux d'image d'une analyse → pointes déjà lues
+
 /**
  * Repère de la piste, quand la caméra est calée sur les couloirs (js/lanes.js) : X le long de la course, Y vers la caméra,
  * Z vers le haut, en mètres. Un point du squelette est lu dans le plan vertical de la course (à `line` mètres de la
@@ -1280,6 +1287,18 @@ function laneFrame(frames, cams) {
   return {
     project,
     foot,
+    /** De la pointe du squelette à celle de la chaussure, lue dans l'image : nombre de pointes lues (voir js/toe.js). */
+    tips(contacts, toes) {
+      if (!tipsKnown.has(toes)) tipsKnown.set(toes, new Map());
+      return placeToes(contacts, (c) => {
+        const seen = [];
+        for (let i = c.s; i <= c.e; i++) {
+          const patches = toes.get(frames[i].i);
+          if (cam[i] && patches) seen.push({ cam: cam[i], patches });
+        }
+        return seen;
+      }, tipsKnown.get(toes));
+    },
     /** La course passe au milieu des appuis trouvés. */
     settle(contacts) {
       const y = median(contacts.map((c) => foot(c).Y));
@@ -1322,29 +1341,39 @@ export function stabilizeFrames(frames) {
   });
 }
 
-/** Export CSV (séparateur « ; » et virgule décimale pour Excel en français). */
+const CSV_HEAD = {
+  fr: [
+    'appui', 'pied', 'pose_s', 'decollage_s', 'contact_ms', 'position_m', 'vol_avant_ms', 'longueur_pas_m', 'duree_pas_s',
+    'frequence_hz', 'vitesse_ms', 'phase', 'pied_devant_cm', 'part_appui_devant_pct', 'tibia_deg', 'tronc_deg', 'cuisse_libre_deg',
+    'genou_pose_deg', 'genou_min_deg', 'retour_talon_pct', 'oscillation_bassin_cm', 'coude_deg', 'balancement_bras_pct', 'remarques',
+  ],
+  en: [
+    'contact', 'foot', 'touchdown_s', 'toe_off_s', 'contact_ms', 'position_m', 'flight_before_ms', 'step_length_m', 'step_time_s',
+    'frequency_hz', 'speed_ms', 'phase', 'foot_ahead_cm', 'contact_share_ahead_pct', 'shin_deg', 'trunk_deg', 'swing_thigh_deg',
+    'knee_touchdown_deg', 'knee_min_deg', 'heel_recovery_pct', 'pelvis_oscillation_cm', 'elbow_deg', 'arm_swing_pct', 'notes',
+  ],
+};
+// (Codes de l'analyse, écrits tels quels dans l'export français.)
+const CSV_CODES = { G: 'L', D: 'R', fin: 'end', apres: 'after' };
+
+/** Export CSV, pour Excel dans la langue de l'app : « ; » et virgule décimale en français, « , » et point en anglais. */
 export function toCSV(result) {
-  const f = (v, d) => (finite(v) ? v.toFixed(d).replace('.', ',') : '');
+  const f = (v, d) => (finite(v) ? v.toFixed(d).replace('.', LANG === 'fr' ? ',' : '.') : '');
   // Chaque ligne = un appui ; les colonnes « pas » décrivent le pas qui arrive sur cet appui.
-  const rows = [
-    [
-      'appui', 'pied', 'pose_s', 'decollage_s', 'contact_ms', 'position_m', 'vol_avant_ms', 'longueur_pas_m', 'duree_pas_s',
-      'frequence_hz', 'vitesse_ms', 'phase', 'pied_devant_cm', 'part_appui_devant_pct', 'tibia_deg', 'tronc_deg', 'cuisse_libre_deg',
-      'genou_pose_deg', 'genou_min_deg', 'retour_talon_pct', 'oscillation_bassin_cm', 'coude_deg', 'balancement_bras_pct', 'remarques',
-    ],
-  ];
+  const rows = [CSV_HEAD[LANG]];
+  const code = (v) => (LANG === 'fr' ? v : CSV_CODES[v] ?? v);
   for (const c of result.contacts) {
     const s = c.step;
     rows.push([
-      c.index, c.foot, f(c.tdFine ?? c.td, 3), f(c.toFine ?? c.to, 3), f(c.contactTime * 1000, 0), f(c.X, 2),
+      c.index, code(c.foot), f(c.tdFine ?? c.td, 3), f(c.toFine ?? c.to, 3), f(c.contactTime * 1000, 0), f(c.X, 2),
       s ? f(s.flightTime * 1000, 0) : '', s ? f(s.length, 2) : '', s ? f(s.time, 3) : '',
       s ? f(s.freq, 2) : '', s ? f(s.speed, 2) : '',
-      c.tech ? c.tech.phase : '', c.tech ? f(c.tech.footAhead * 100, 0) : '', c.tech ? f(c.tech.footShare * 100, 0) : '',
+      c.tech ? code(c.tech.phase) : '', c.tech ? f(c.tech.footAhead * 100, 0) : '', c.tech ? f(c.tech.footShare * 100, 0) : '',
       c.tech ? f(c.tech.shin, 1) : '', c.tech ? f(c.tech.trunk, 1) : '', c.tech ? f(c.tech.thigh, 1) : '',
       c.tech ? f(c.tech.kneeTd, 0) : '', c.tech ? f(c.tech.kneeMin, 0) : '', c.tech ? f(c.tech.heelRecovery * 100, 0) : '',
       c.tech ? f(c.tech.pelvisDrop * 100, 1) : '', c.tech ? f(c.tech.elbow, 0) : '', c.tech ? f(c.tech.armSwing * 100, 0) : '',
       s ? s.flags.join(' / ') : '',
     ]);
   }
-  return rows.map((r) => r.join(';')).join('\n');
+  return rows.map((r) => r.join(LANG === 'fr' ? ';' : ',')).join('\n');
 }

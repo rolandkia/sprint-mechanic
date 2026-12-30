@@ -31,7 +31,7 @@ Analyse automatique appui par appui depuis une simple vidéo de téléphone, y c
 - Deux modes de distances : « caméra libre » (taille de l'athlète + temps de passage) et « caméra fixe + plots » (homographie de la piste).
 - Mesures : appuis (pied gauche/droit), longueur et durée de pas, fréquence, vitesse par pas et par tronçon, temps de contact et de vol, temps de passage, export CSV.
 - Limites connues : temps de contact approximatifs sous 100 i/s ; suivi perdu quand l'athlète est caché ; vue de face peu fiable pour les appuis lointains ; 3 000 images max par analyse.
-- Langue : français.
+- Langues : français et anglais. Celle du navigateur si c'est le français, sinon l'anglais ; le bouton « EN » / « FR » de la barre d'app en change.
 
 ## Brand Commitments
 

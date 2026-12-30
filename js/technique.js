@@ -16,6 +16,8 @@
 // seulement si l'athlète est filmé de côté. Avec les points 3D de MediaPipe (frames[i].world), le plan de
 // course est orienté d'après l'axe des hanches et des épaules : les mesures ne dépendent plus de l'angle de vue.
 
+import { inLang } from './i18n.js';
+
 // Indices des points MediaPipe utilisés (définis ici pour éviter une dépendance circulaire avec analysis.js).
 const SHOULDERS = [11, 12];
 const HIPS = [23, 24];
@@ -482,11 +484,11 @@ function status(key, v) {
 }
 
 export const PHASES = {
-  accel: 'Accélération',
-  vmax: 'Vitesse maximale',
-  fin: 'Fin de course',
-  all: 'Toute la course',
-  apres: "Après l'arrivée", // appuis mesurés mais hors course : écartés des résumés
+  accel: inLang('Accélération', 'Acceleration'),
+  vmax: inLang('Vitesse maximale', 'Top speed'),
+  fin: inLang('Fin de course', 'End of race'),
+  all: inLang('Toute la course', 'Whole race'),
+  apres: inLang("Après l'arrivée", 'After the finish'), // appuis mesurés mais hors course : écartés des résumés
 };
 
 // Buste encore penché de l'accélération : au-delà de 25°, hors même de la marge des repères de vitesse max.
@@ -570,18 +572,18 @@ export function dropImpossible(tech) {
 // de la moyenne des deux côtés). leg : 'libre' quand la mesure porte sur la jambe qui n'est PAS au sol
 // (le résumé « gauche » regroupe alors les appuis du pied droit).
 export const MESURES = {
-  footAhead: { label: 'Pied devant le bassin', unit: 'm', asym: 'rel' },
-  footShare: { label: "Part de l'appui devant le bassin", unit: 'ratio', asym: 'rel' },
-  shin: { label: 'Tibia à la pose', unit: 'deg', asym: 'deg' },
-  trunk: { label: 'Tronc', unit: 'deg', asym: 'deg' },
-  thigh: { label: 'Cuisse libre à la pose', unit: 'deg', asym: 'deg' },
-  kneeTd: { label: "Genou d'appui à la pose", unit: 'deg', asym: 'deg' },
-  kneeMin: { label: "Genou d'appui au plus fléchi", unit: 'deg', asym: 'deg' },
-  kneeGive: { label: "Flexion du genou pendant l'appui", unit: 'deg', asym: 'deg' },
-  heelRecovery: { label: 'Retour du talon', unit: 'ratio', asym: 'rel', leg: 'libre' },
-  pelvisDrop: { label: 'Oscillation verticale du bassin', unit: 'm', asym: 'rel' },
-  elbow: { label: 'Angle du coude', unit: 'deg', asym: 'deg' },
-  armSwing: { label: 'Balancement des bras', unit: 'ratio', asym: 'rel' },
+  footAhead: { label: inLang('Pied devant le bassin', 'Foot ahead of the pelvis'), unit: 'm', asym: 'rel' },
+  footShare: { label: inLang("Part de l'appui devant le bassin", 'Share of the contact ahead of the pelvis'), unit: 'ratio', asym: 'rel' },
+  shin: { label: inLang('Tibia à la pose', 'Shin at touchdown'), unit: 'deg', asym: 'deg' },
+  trunk: { label: inLang('Tronc', 'Trunk'), unit: 'deg', asym: 'deg' },
+  thigh: { label: inLang('Cuisse libre à la pose', 'Swing thigh at touchdown'), unit: 'deg', asym: 'deg' },
+  kneeTd: { label: inLang("Genou d'appui à la pose", 'Stance knee at touchdown'), unit: 'deg', asym: 'deg' },
+  kneeMin: { label: inLang("Genou d'appui au plus fléchi", 'Stance knee at its most bent'), unit: 'deg', asym: 'deg' },
+  kneeGive: { label: inLang("Flexion du genou pendant l'appui", 'Knee bend during the contact'), unit: 'deg', asym: 'deg' },
+  heelRecovery: { label: inLang('Retour du talon', 'Heel recovery'), unit: 'ratio', asym: 'rel', leg: 'libre' },
+  pelvisDrop: { label: inLang('Oscillation verticale du bassin', 'Vertical oscillation of the pelvis'), unit: 'm', asym: 'rel' },
+  elbow: { label: inLang('Angle du coude', 'Elbow angle'), unit: 'deg', asym: 'deg' },
+  armSwing: { label: inLang('Balancement des bras', 'Arm swing'), unit: 'ratio', asym: 'rel' },
 };
 const BASE_KEYS = ['footAhead', 'footShare', 'shin', 'trunk', 'thigh'];
 export const EXTRAS = ['kneeTd', 'kneeMin', 'kneeGive', 'heelRecovery', 'pelvisDrop', 'elbow', 'armSwing'];
@@ -990,8 +992,8 @@ export function measureTechnique(
     .filter((p) => p.n > 0);
 
   let reason = '';
-  if (frontal) reason = 'Vue de face : les angles ne se mesurent que sur une vidéo filmée de côté.';
-  else if (!per.length) reason = "Aucun appui vu de côté avec la pose du pied visible : filme de profil pour obtenir ces mesures.";
+  if (frontal) reason = inLang('Vue de face : les angles ne se mesurent que sur une vidéo filmée de côté.', 'Filmed from the front: angles can only be measured on a video filmed from the side.');
+  else if (!per.length) reason = inLang("Aucun appui vu de côté avec la pose du pied visible : filme de profil pour obtenir ces mesures.", 'No contact seen from the side with a visible touchdown: film side-on to get these measurements.');
   return {
     available: per.length > 0,
     measured: per.length,
@@ -1009,11 +1011,11 @@ export function measureTechnique(
 }
 
 const KEY_LABELS = {
-  pose: 'Pose du pied',
-  milieu: "Milieu d'appui",
-  decollage: 'Décollage',
-  vol: 'Vol',
-  pose_suivante: 'Pose suivante',
+  pose: inLang('Pose du pied', 'Touchdown'),
+  milieu: inLang("Milieu d'appui", 'Mid-stance'),
+  decollage: inLang('Décollage', 'Toe-off'),
+  vol: inLang('Vol', 'Flight'),
+  pose_suivante: inLang('Pose suivante', 'Next touchdown'),
 };
 
 /**

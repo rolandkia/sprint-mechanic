@@ -187,6 +187,21 @@ body[data-view="results"] .brand-file {
   display: none;
 }
 
+/* Autre langue, au bout de la barre. */
+.lang-btn {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .tabs {
   display: none;
   gap: 4px;
@@ -1323,6 +1338,10 @@ summary::-webkit-details-marker {
 .error::before {
   content: "Erreur : ";
   font-weight: 700;
+}
+
+:lang(en) .error::before {
+  content: "Error: ";
 }
 
 /* ---------- Étapes : une ligne chacune, celle à faire est dépliée ---------- */

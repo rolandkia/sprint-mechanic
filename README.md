@@ -37,7 +37,9 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 | **Genou, talon, bassin, bras** | Angle du genou à la pose et son écrasement, retour du talon, oscillation du bassin, coude et balancement des bras, avec l'écart gauche / droite |
 | **Ta foulée en 5 images** | Pose, milieu d'appui, décollage, vol, pose suivante : une planche à enregistrer |
 
-Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
+Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel de la langue choisie).
+
+Le site est en **français et en anglais** : la langue du navigateur si c'est le français, sinon l'anglais. Le bouton « EN » / « FR » en haut en change.
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
 l'image, pendant l'analyse comme en relecture image par image.
 
@@ -327,6 +329,10 @@ position d'un pied posé se lit alors en mètres sur la piste.
   zoom de plus de 8 % (avec l'instant où il change), pas assez de lignes, caméra déplacée. Chaque partie de la course
   doit être expliquée par la caméra trouvée, pas seulement l'ensemble : sinon un déplacement au départ passerait
   inaperçu.
+- **D'une pointe de chaussure à l'autre** (`js/toe.js`) : le point « pointe du pied » du squelette est en fait 3 à 4 cm
+  derrière le bout, et il se lit mal en vue de biais, où un pixel de haut vaut 3 cm de long. Les images de chaque appui sont
+  superposées, la chaussure est séparée de la piste par sa couleur, et son bout est lu sur son contour. Illisible (ligne
+  blanche, chaussure de la couleur de la piste) : l'appui garde le point du squelette, avancé du même décalage que les autres.
 - **Les lignes sont redessinées** en jaune sur la vidéo, avec un repère tous les mètres. Là où le virage rejoint la
   ligne droite, elles suivent les tirets, pas les courbes.
 - **À la main** : si elles tombent à côté, quatre lignes de couloir touchées sur une image remplacent la recherche.
@@ -337,7 +343,7 @@ pas, bien plus régulière que « longueur ÷ durée », et la vitesse max est c
 
 | Essai | Résultat |
 |---|---|
-| Vraie course de 43 m, 60 i/s, vérifiée appui par appui | toute la course : longueur de pas à 3 cm près en général, 9 cm au pire, distance à −0,9 % ; extrait de 3 s : 6 cm en général, 13 cm au pire, distance à −2,3 % |
+| Vraie course de 43 m, 60 i/s, vérifiée appui par appui | de pointe à pointe, toute la course : longueur de pas à 2 cm près en général, 6 cm au pire, distance à −0,9 % ; extrait de 3 s : 3 cm en général, 9 cm au pire, distance à −2,3 % |
 | Un extrait de cette course dans le moteur de Safari (celui de l'iPhone) | même caméra que dans Chrome, distances à 1 % près entre les deux |
 | Images de synthèse : grand angle, zoom ×3, portrait, ralenti, caméra basse, deux sens de course | échelle à 0,1 % près |
 | Ligne droite du 200 m du banc (autre piste, caméscope) | refusée à cause du zoom au départ ; sans cette demi-seconde, 5 couloirs retrouvés à 0,3 pixel près (distances non vérifiées) |
@@ -392,7 +398,7 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-L'app est testée sur **116 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+L'app est testée sur **145 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
 course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D, mises à jour de
@@ -401,7 +407,7 @@ l'app sur un réseau lent.
 | Mesure | Caméra fixe + plots, 240 i/s | Couloirs, téléphone qui pivote | Caméra libre + temps de passage |
 |---|---|---|---|
 | Appuis détectés | tous, sans fausse détection | tous de côté | tous de côté ; vue de face plus fragile |
-| Longueur de pas | ±1 à 3 cm | ±3 à 9 cm (une vraie vidéo entière) | ±5 à 10 % |
+| Longueur de pas | ±1 à 3 cm | ±2 à 6 cm (une vraie vidéo entière) | ±5 à 10 % |
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | ±1 à 3 % en moyenne | exacte par tronçon si les passages le sont |
 | Temps de contact | ±8 à 14 ms | comme en caméra libre | ±10 à 20 ms de 30 à 60 i/s, sans biais |
 
@@ -676,6 +682,8 @@ js/
   track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)
   technique.js        posture à la pose du pied, angles 3D, genou, talon, bassin, bras, images clés
   history.js          historique des séances, sur l'appareil
+  i18n.js             langue : inLang('français', 'English') pour les textes du code
+  en.js               traduction anglaise des textes de index.html
   slowmo.js           vidéo ralentie : facteur retrouvé d'après la cadence des pas
   geometry.js         homographie pixels ↔ mètres
   camera.js           caméra en perspective : piste → image, image → piste

@@ -17,6 +17,7 @@ import { LANE_WIDTH, checkPicks, laneCameras, solveLanes } from './lanes.js';
 import { diagnoseSlow } from './slowmo.js';
 import { createWheel } from './wheel.js';
 import { canEncode, speedChoices, planFrames, holdFrames, followCrop, layout, composeFrame, encoderConfig, encodeVideo } from './export.js';
+import { inLang, LANG, NUMBERS, DATES, setLang } from './i18n.js';
 
 import('./startup.js').catch(() => {}); // surveille le démarrage (l'app ne l'attend pas : il peut manquer ou tarder)
 
@@ -69,7 +70,7 @@ const view = { z: 1, cx: 0, cy: 0, follow: false };
 const phone = matchMedia('(max-width: 959px)');
 const fs = { open: false, portals: [], back: null, direct: false };
 
-const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const nf = (d) => new Intl.NumberFormat(NUMBERS, { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmt = (v, d) => (Number.isFinite(v) ? nf(d).format(v) : '—');
 const num = (id) => parseFloat(String($(id).value).replace(',', '.'));
 const fps = () => num('fps');
@@ -131,7 +132,7 @@ const tagline = $('appbarSub').textContent; // sous le nom de l'app, tant qu'auc
 function loadFile(file) {
   if (!file) return;
   if (!file.type.startsWith('video/') && !/\.(mov|mp4|m4v|webm|mkv)$/i.test(file.name)) {
-    showError("Ce fichier n'est pas une vidéo.");
+    showError(inLang("Ce fichier n'est pas une vidéo.", "This file isn't a video."));
     return;
   }
   if (state.url) URL.revokeObjectURL(state.url);
@@ -202,7 +203,7 @@ video.addEventListener('loadedmetadata', async () => {
   updateCalibration();
   updateZone();
   updateSteps();
-  $('fpsHint').textContent = 'Détection de la cadence…';
+  $('fpsHint').textContent = inLang('Détection de la cadence…', 'Detecting the frame rate…');
   // Cadence exacte lue dans le fichier (MP4/MOV) ; à défaut, estimée en lisant quelques images.
   const fromFile = await mp4Fps(state.file).catch(() => null);
   const detected = fromFile || (await detectFps(video).catch(() => null));
@@ -211,12 +212,12 @@ video.addEventListener('loadedmetadata', async () => {
   const f = fps();
   if (detected) {
     $('fpsHint').textContent =
-      (fromFile ? `Cadence lue dans le fichier : ${fmt(detected, 0)} i/s.` : `Cadence estimée : ${fmt(detected, 0)} i/s (vérifie-la).`) +
+      (fromFile ? inLang(`Cadence lue dans le fichier : ${fmt(detected, 0)} i/s.`, `Frame rate read from the file: ${fmt(detected, 0)} fps.`) : inLang(`Cadence estimée : ${fmt(detected, 0)} i/s (vérifie-la).`, `Estimated frame rate: ${fmt(detected, 0)} fps (please check it).`)) +
       (f >= 100
-        ? ' Parfait pour les temps de contact.'
-        : ' Les temps de contact seront approximatifs : filme au ralenti (120-240 i/s) pour les mesurer.');
+        ? inLang(' Parfait pour les temps de contact.', ' Perfect for contact times.')
+        : inLang(' Les temps de contact seront approximatifs : filme au ralenti (120-240 i/s) pour les mesurer.', ' Contact times will be approximate: film in slow motion (120-240 fps) to measure them.'));
   } else {
-    $('fpsHint').textContent = 'Cadence non détectée : indique-la (souvent 30, 60, 120 ou 240 i/s).';
+    $('fpsHint').textContent = inLang('Cadence non détectée : indique-la (souvent 30, 60, 120 ou 240 i/s).', 'Frame rate not detected: enter it (usually 30, 60, 120 or 240 fps).');
   }
   updateSteps();
   updateTime();
@@ -267,7 +268,7 @@ function cannotOpen() {
   $('stageOptions').hidden = true;
   $('appbarSub').textContent = tagline;
   showError(
-    "Ton navigateur ne sait pas lire ce format de vidéo. Sur iPhone : Réglages › Appareil photo › Formats › « Le plus compatible », ou essaie avec Safari ou Chrome."
+    inLang("Ton navigateur ne sait pas lire ce format de vidéo. Sur iPhone : Réglages › Appareil photo › Formats › « Le plus compatible », ou essaie avec Safari ou Chrome.", "Your browser can't play this video format. On iPhone: Settings › Camera › Formats › “Most Compatible”, or try Safari or Chrome.")
   );
   updateSteps();
 }
@@ -292,17 +293,17 @@ for (const zone of [$('dropzone'), document.querySelector('.stage')]) {
 
 function updateTime() {
   const t = video.currentTime || 0;
-  const more = slow() > 1 ? [`réel ${fmt(t / slow(), 3)} s`] : [];
+  const more = slow() > 1 ? [inLang(`réel ${fmt(t / slow(), 3)} s`, `real ${fmt(t / slow(), 3)} s`)] : [];
   // Repère : où l'on est dans la course (numéro de l'appui en cours).
   const now = t / slow();
   const cur = state.result?.ok ? currentStep(state.result, now) : null; // le même que la fiche sous la vidéo
-  if (cur) more.push(`appui ${cur.index}`);
+  if (cur) more.push(inLang(`appui ${cur.index}`, `contact ${cur.index}`));
   $('timeNow').textContent = `${fmt(t, 3)} s`;
   $('timeMore').textContent = more.join(' · ');
   // Pendant un glissé, le curseur suit le doigt (l'image qui arrive est encore un peu en retard sur lui).
   if (!scrubbing) $('scrub').value = String(seekTarget());
   $('playIcon').setAttribute('d', video.paused ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
-  $('btnPlay').setAttribute('aria-label', video.paused ? 'Lecture' : 'Pause');
+  $('btnPlay').setAttribute('aria-label', video.paused ? inLang('Lecture', 'Play') : 'Pause');
   wheel.draw();
 }
 
@@ -480,16 +481,16 @@ function currentStep(r, now) {
 
 /** Mesures de la fiche du pas, dans l'ordre : [clé, libellé] (ceux du tableau des appuis, au plus court). */
 const STEP_FIELDS = [
-  ['length', 'Longueur'],
-  ['time', 'Durée'],
+  ['length', inLang('Longueur', 'Length')],
+  ['time', inLang('Durée', 'Step time')],
   ['contact', 'Contact'],
-  ['flight', 'Vol avant'],
-  ['speed', 'Vitesse'],
-  ['trunk', 'Tronc'],
-  ['shin', 'Tibia'],
-  ['thigh', 'Cuisse libre'],
-  ['knee', 'Genou'],
-  ['foot', 'Pied'],
+  ['flight', inLang('Vol avant', 'Flight before')],
+  ['speed', inLang('Vitesse', 'Speed')],
+  ['trunk', inLang('Tronc', 'Trunk')],
+  ['shin', inLang('Tibia', 'Shin')],
+  ['thigh', inLang('Cuisse libre', 'Swing thigh')],
+  ['knee', inLang('Genou', 'Knee')],
+  ['foot', inLang('Pied', 'Foot')],
 ];
 
 /**
@@ -514,7 +515,7 @@ function stepValues(r, c) {
     shin: deg(tq?.shin),
     thigh: deg(tq?.thigh),
     knee: Number.isFinite(tq?.kneeTd) ? [`${fmt(tq.kneeTd, 0)}°`, ''] : null,
-    foot: Number.isFinite(foot) ? [fmt(Math.abs(foot) * 100, 0), `cm ${foot < 0 ? 'derrière' : 'devant'}`] : null,
+    foot: Number.isFinite(foot) ? [fmt(Math.abs(foot) * 100, 0), inLang(`cm ${foot < 0 ? 'derrière' : 'devant'}`, `cm ${foot < 0 ? 'behind' : 'ahead'}`)] : null,
   };
 }
 
@@ -546,10 +547,10 @@ function renderStepBoard(c) {
   $('stepBoard').hidden = !show;
   $('stage').classList.toggle('has-step-board', show);
   if (!show) return;
-  const foot = c && { G: 'gauche', D: 'droit' }[c.foot];
+  const foot = c && { G: inLang('gauche', 'left'), D: inLang('droit', 'right') }[c.foot];
   const title = $('stepBoardTitle');
   title.className = `step-board-title${foot ? ` foot ${c.foot}` : ''}`;
-  title.textContent = c ? `Appui ${c.index}${foot ? ` · pied ${foot}` : ''}` : 'Pas d’appui à cet instant';
+  title.textContent = c ? inLang(`Appui ${c.index}${foot ? ` · pied ${foot}` : ''}`, `Contact ${c.index}${foot ? ` · ${foot} foot` : ''}`) : inLang('Pas d’appui à cet instant', 'No contact at this moment');
   const values = c ? stepValues(r, c) : {};
   $('stepBoardGrid').replaceChildren(
     ...stepFields(r).map(([key, label]) => {
@@ -672,7 +673,7 @@ function render() {
     drawBox(ctx, k, Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3]), { dashed: false });
   } else if (state.target && state.mode !== 'pick' && !state.frames && atStart()) {
     const t = state.target;
-    if (t.box) drawBox(ctx, k, t.box[0], t.box[1], t.box[2], t.box[3], { dashed: false, label: 'toi' });
+    if (t.box) drawBox(ctx, k, t.box[0], t.box[1], t.box[2], t.box[3], { dashed: false, label: inLang('toi', 'you') });
     else drawTarget(ctx, k, [t.x, t.y]);
   }
 }
@@ -688,10 +689,10 @@ for (const id of ['showSkeleton', 'showContacts', 'showCalib', 'showAngles']) $(
 // ---------- Clics sur la vidéo : calibration et choix de l'athlète ----------
 
 const CALIB_STEPS = [
-  'ligne proche de la caméra, repère A',
-  'ligne proche de la caméra, repère B',
-  'ligne du fond, repère B',
-  'ligne du fond, repère A',
+  inLang('ligne proche de la caméra, repère A', 'line nearest the camera, mark A'),
+  inLang('ligne proche de la caméra, repère B', 'line nearest the camera, mark B'),
+  inLang('ligne du fond, repère B', 'far line, mark B'),
+  inLang('ligne du fond, repère A', 'far line, mark A'),
 ];
 
 function setMode(mode) {
@@ -728,17 +729,17 @@ function updateClickHint() {
   const hint = $('clickHint');
   if (state.mode === 'calib') {
     const n = state.calib.points.length;
-    hint.textContent = `Point ${n + 1}/4 : touche le plot « ${CALIB_STEPS[n]} »`;
+    hint.textContent = inLang(`Point ${n + 1}/4 : touche le plot « ${CALIB_STEPS[n]} »`, `Point ${n + 1}/4: tap the cone on the “${CALIB_STEPS[n]}”`);
   } else if (state.mode === 'pick') {
-    if (state.people === null) hint.textContent = (inPack() ? packReady : peopleReady) ? 'Recherche des coureurs…' : 'Préparation de la détection, plus longue la première fois…';
-    else if (detectFailed) hint.textContent = 'Détection impossible sans connexion. Tu peux tracer un cadre autour de toi';
-    else if (state.people.length) hint.textContent = state.fixing ? 'Touche le bon coureur' : 'Mets la vidéo au départ, puis touche-\u2060toi';
-    else hint.textContent = 'Personne de repéré ici : avance la vidéo, ou trace un cadre autour de toi';
+    if (state.people === null) hint.textContent = (inPack() ? packReady : peopleReady) ? inLang('Recherche des coureurs…', 'Looking for runners…') : inLang('Préparation de la détection, plus longue la première fois…', 'Setting up detection, slower the first time…');
+    else if (detectFailed) hint.textContent = inLang('Détection impossible sans connexion. Tu peux tracer un cadre autour de toi', "Detection isn't possible offline. You can draw a box around yourself");
+    else if (state.people.length) hint.textContent = state.fixing ? inLang('Touche le bon coureur', 'Tap the right runner') : inLang('Mets la vidéo au départ, puis touche-\u2060toi', 'Move the video to the start, then tap yourself');
+    else hint.textContent = inLang('Personne de repéré ici : avance la vidéo, ou trace un cadre autour de toi', 'Nobody found here: move the video forward, or draw a box around yourself');
   } else if (state.mode === 'lanes') {
     const n = state.lanes.draft.length;
-    hint.textContent = `Ligne ${n + 1}/${LANE_PICKS} : touche ${n ? 'la ligne blanche voisine' : 'une ligne blanche de couloir'}`;
+    hint.textContent = inLang(`Ligne ${n + 1}/${LANE_PICKS} : touche ${n ? 'la ligne blanche voisine' : 'une ligne blanche de couloir'}`, `Line ${n + 1}/${LANE_PICKS}: tap ${n ? 'the next white line' : 'a white lane line'}`);
   } else if (state.mode === 'wall') {
-    hint.textContent = 'Peins ce qui te cache : mur, tapis, panneau';
+    hint.textContent = inLang('Peins ce qui te cache : mur, tapis, panneau', 'Paint whatever hides you: wall, mat, sign');
   }
   hint.hidden = !state.mode;
   renderPeopleStrip();
@@ -781,7 +782,7 @@ async function findPeople({ keep = false } = {}) {
     // En peloton, le même détecteur que l'analyse : il sépare des coureurs côte à côte. À défaut (hors ligne), l'autre.
     const pack = inPack();
     const inside = pack && (await loadPack().then((p) => p.detectRunners(video, p.models, region)).catch((err) => console.error(err)));
-    if (pack && !inside && token === detectToken) showError('Le suivi « Peloton » n\'a pas pu se charger : vérifie ta connexion, ou décoche « Peloton serré ».');
+    if (pack && !inside && token === detectToken) showError(inLang("Le suivi « Peloton » n'a pas pu se charger : vérifie ta connexion, ou décoche « Peloton serré ».", '“Pack” tracking could not load: check your connection, or untick “Tight pack”.'));
     if (!inside) await prepareDetector();
     people = inside || (await detectPeople(video, { model: $('model').value, region }));
     peopleReady = true;
@@ -847,7 +848,7 @@ function renderPeopleStrip() {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'thumb person';
-      b.setAttribute('aria-label', `Coureur ${i + 1} : c'est moi`);
+      b.setAttribute('aria-label', inLang(`Coureur ${i + 1} : c'est moi`, `Runner ${i + 1}: that's me`));
       const num = document.createElement('span');
       num.className = 'thumb-num';
       num.textContent = String(i + 1);
@@ -918,7 +919,7 @@ function applyTarget(target) {
   updateFollowButton();
   ignoreTaps();
   if (fs.open) {
-    toast(`C'est toi : l'analyse part de ${fmt(state.start, 2)} s`);
+    toast(inLang(`C'est toi : l'analyse part de ${fmt(state.start, 2)} s`, `That's you: the analysis starts at ${fmt(state.start, 2)} s`));
     selectMarkTab(defaultMarkTab()); // la suite s'ouvre d'elle-même
   }
 }
@@ -1074,7 +1075,7 @@ function endPointer(e) {
     if (!state.tracking) return; // calcul sur un suivi déjà fait
     // Pendant l'analyse : toucher un coureur corrige le suivi à partir de cette image.
     state.anchors.push({ mediaTime: video.currentTime, x: g.p[0], y: g.p[1] });
-    flash('Suivi corrigé : il repart du coureur touché');
+    flash(inLang('Suivi corrigé : il repart du coureur touché', 'Tracking fixed: it restarts from the runner you tapped'));
   } else if (g.kind === 'pan') afterZoom();
   else if (g.kind === 'pick') pickAthlete();
   else if (g.kind === 'paint' && state.paint) {
@@ -1148,16 +1149,16 @@ function obstaclesNow() {
 
 /** Le bouton du geste en cours sert à l'abandonner, ou à le finir. (En grand, le pinceau partage sa ligne : libellé court.) */
 function labelModeButtons() {
-  $('btnPick').textContent = state.mode === 'pick' && !state.fixing ? 'Annuler' : 'Me désigner';
-  $('btnCalib').textContent = state.mode === 'calib' ? 'Annuler' : 'Placer les 4 plots';
-  $('btnLanes').textContent = state.mode === 'lanes' ? 'Annuler' : 'Toucher 4 lignes';
-  $('btnWall').textContent = state.mode === 'wall' ? 'Terminé' : fs.open ? 'Obstacle' : 'Peindre un obstacle';
+  $('btnPick').textContent = state.mode === 'pick' && !state.fixing ? inLang('Annuler', 'Cancel') : inLang('Me désigner', 'Select me');
+  $('btnCalib').textContent = state.mode === 'calib' ? inLang('Annuler', 'Cancel') : inLang('Placer les 4 plots', 'Place the 4 cones');
+  $('btnLanes').textContent = state.mode === 'lanes' ? inLang('Annuler', 'Cancel') : inLang('Toucher 4 lignes', 'Tap 4 lines');
+  $('btnWall').textContent = state.mode === 'wall' ? inLang('Terminé', 'Done') : fs.open ? inLang('Obstacle', 'Obstacle') : inLang('Peindre un obstacle', 'Paint an obstacle');
 }
 
 function renderObstacleStatus() {
   const n = state.obstacles.length;
   $('wallStatus').hidden = !n;
-  $('wallCount').textContent = n === 1 ? '1 trait de pinceau' : `${n} traits de pinceau`;
+  $('wallCount').textContent = n === 1 ? inLang('1 trait de pinceau', '1 brush stroke') : inLang(`${n} traits de pinceau`, `${n} brush strokes`);
   if (state.mode === 'wall') updateClickHint();
 }
 
@@ -1348,7 +1349,7 @@ $('btnFix').addEventListener('click', () => {
   if (state.mode === 'pick' && state.fixing) return setMode(null);
   const end = state.end ?? video.duration;
   if (video.currentTime < state.start || video.currentTime > end) {
-    flash('Mets la vidéo dans la zone analysée, à un moment où tu es visible');
+    flash(inLang('Mets la vidéo dans la zone analysée, à un moment où tu es visible', 'Move the video inside the analysed section, to a moment when you are visible'));
     return;
   }
   state.fixing = true;
@@ -1375,14 +1376,14 @@ $('btnPick').addEventListener('click', () => setMode(state.mode === 'pick' ? nul
 $('btnEnd').addEventListener('click', () => {
   if (!video.videoWidth) return;
   if (video.currentTime <= state.start + 0.2) {
-    showError("La fin doit être après le début de la zone (le moment où tu as choisi l'athlète).");
+    showError(inLang("La fin doit être après le début de la zone (le moment où tu as choisi l'athlète).", 'The end must come after the beginning of the section (the moment when you chose the athlete).'));
     return;
   }
   hideError();
   state.end = video.currentTime;
   updateZone();
   markStale();
-  if (fs.open) toast(`Fin de l'analyse à ${fmt(state.end, 2)} s`);
+  if (fs.open) toast(inLang(`Fin de l'analyse à ${fmt(state.end, 2)} s`, `Analysis ends at ${fmt(state.end, 2)} s`));
 });
 
 for (const id of ['d1', 'd2', 'laneW']) {
@@ -1437,18 +1438,19 @@ function renderSuivi() {
   if ($('packPick')) $('packPick').checked = inPack();
   $('suivi').querySelector('[value="peloton"]').disabled = !packOk;
   $('suiviHint').textContent = !packOk
-    ? `Le suivi « Peloton », pour ne pas te confondre avec un coureur tout proche, ne marche pas ici : ${
-        window.isSecureContext ? 'il lui faut un navigateur plus récent (Chrome, Edge ou Safari 26, avec WebGPU).' : "il faut ouvrir l'app par son adresse en https."
-      }`
+    ? inLang("Le suivi « Peloton », pour ne pas te confondre avec un coureur tout proche, ne marche pas ici : ", "“Pack” tracking, which keeps the app from mixing you up with a runner right beside you, doesn't work here: ") +
+      (window.isSecureContext
+        ? inLang('il lui faut un navigateur plus récent (Chrome, Edge ou Safari 26, avec WebGPU).', 'it needs a newer browser (Chrome, Edge or Safari 26, with WebGPU).')
+        : inLang("il faut ouvrir l'app par son adresse en https.", 'the app has to be opened at its https address.'))
     : inPack()
-      ? "L'app suit aussi les coureurs autour de toi, pour ne pas te confondre avec eux. Jusqu'à deux fois plus lent, et 18 Mo à télécharger la première fois."
-      : "Si d'autres coureurs passent tout près de toi, choisis « Peloton » : l'app les suit aussi, pour ne pas te confondre avec eux.";
+      ? inLang("L'app suit aussi les coureurs autour de toi, pour ne pas te confondre avec eux. Jusqu'à deux fois plus lent, et 18 Mo à télécharger la première fois.", "The app also tracks the runners around you, so it doesn't mix you up with them. Up to twice as slow, and an 18 MB download the first time.")
+      : inLang("Si d'autres coureurs passent tout près de toi, choisis « Peloton » : l'app les suit aussi, pour ne pas te confondre avec eux.", "If other runners come very close to you, choose “Pack”: the app tracks them too, so it doesn't mix you up with them.");
 }
 
 $('suivi')?.addEventListener('change', () => chooseSuivi($('suivi').value));
 $('packPick')?.addEventListener('change', () => {
   chooseSuivi($('packPick').checked ? 'peloton' : 'simple');
-  if (inPack() && fs.open) toast(`Suivi « Peloton » : plus lent${packReady ? '' : ', et 18 Mo la première fois'}`);
+  if (inPack() && fs.open) toast(inLang(`Suivi « Peloton » : plus lent${packReady ? '' : ', et 18 Mo la première fois'}`, `“Pack” tracking: slower${packReady ? '' : ', and 18 MB the first time'}`));
 });
 import('./people.js')
   .then(({ canPack }) => canPack())
@@ -1486,7 +1488,7 @@ function showCalMode() {
   $('calPlots').hidden = mode !== 'plots';
   // « Ta taille » sert aux deux modes sans plots : le même champ passe de l'un à l'autre.
   $(mode === 'couloirs' ? 'calLanes' : 'calTaille').querySelector('[data-slot="height"]').append($('heightField'));
-  $('showCalibText').textContent = $('exportCalibText').textContent = mode === 'couloirs' ? 'Couloirs' : 'Repères';
+  $('showCalibText').textContent = $('exportCalibText').textContent = mode === 'couloirs' ? inLang('Couloirs', 'Lanes') : inLang('Repères', 'Marks');
   renderLanes();
 }
 
@@ -1495,15 +1497,15 @@ function showCalMode() {
 const LANE_PICKS = 4; // lignes à toucher pour le réglage à la main
 
 const LANE_REFUSALS = {
-  hors: 'les lignes ont été touchées sur une image hors de la zone analysée',
-  panne: 'le calcul a échoué',
-  fixe: 'la caméra ne pivote pas assez pour retrouver sa position. Téléphone posé ? Choisis « Caméra fixe »',
-  zoom: 'le zoom change{quand}. Choisis un départ et une fin entre lesquels il ne bouge pas',
-  perdue: 'la caméra a bougé, ou l’image est trop floue{quand}. Choisis un départ et une fin qui évitent ce moment',
-  decor: 'le décor est trop flou ou trop uni pour suivre la caméra',
-  lignes: 'aucune ligne de couloir droite et parallèle à ta course',
-  doute: 'des lignes sont trouvées, mais pas assez pour être sûr du résultat',
-  touches: 'les lignes touchées ne vont pas avec le reste de la vidéo. Vérifie qu’elles se suivent, ou choisis une autre image',
+  hors: inLang('les lignes ont été touchées sur une image hors de la zone analysée', 'the lines were tapped on a frame outside the analysed section'),
+  panne: inLang('le calcul a échoué', 'the calculation failed'),
+  fixe: inLang('la caméra ne pivote pas assez pour retrouver sa position. Téléphone posé ? Choisis « Caméra fixe »', "the camera doesn't turn enough to work out its position. Is the phone set down? Choose “Fixed camera”"),
+  zoom: inLang('le zoom change{quand}. Choisis un départ et une fin entre lesquels il ne bouge pas', "the zoom changes{quand}. Choose a start and an end between which it doesn't move"),
+  perdue: inLang('la caméra a bougé, ou l’image est trop floue{quand}. Choisis un départ et une fin qui évitent ce moment', 'the camera moved, or the picture is too blurry{quand}. Choose a start and an end that avoid that moment'),
+  decor: inLang('le décor est trop flou ou trop uni pour suivre la caméra', 'the background is too blurry or too plain to follow the camera'),
+  lignes: inLang('aucune ligne de couloir droite et parallèle à ta course', 'no straight lane line running parallel to your race'),
+  doute: inLang('des lignes sont trouvées, mais pas assez pour être sûr du résultat', 'some lines were found, but not enough to be sure of the result'),
+  touches: inLang('les lignes touchées ne vont pas avec le reste de la vidéo. Vérifie qu’elles se suivent, ou choisis une autre image', "the lines you tapped don't match the rest of the video. Check that they are next to each other, or choose another frame"),
 };
 
 /** Pourquoi la caméra n'a pas été calée (phrase sans majuscule ni point), ou null. */
@@ -1511,13 +1513,13 @@ function laneRefusal() {
   const { sol, picks } = state.lanes;
   if (!sol || sol.ok) return null;
   if (sol.reason === 'corps') {
-    const size = `avec ${picks.length ? 'ces lignes' : 'des couloirs de ' + fmt(sol.lane, 2) + ' m'}, tu mesurerais ${fmt(sol.best.body, 1)} m`;
-    return `${size}. ${picks.length ? 'Touche 4 lignes qui se suivent, sans en sauter, et vérifie' : 'Vérifie'} la largeur d’un couloir`;
+    const size = inLang(`avec ${picks.length ? 'ces lignes' : 'des couloirs de ' + fmt(sol.lane, 2) + ' m'}, tu mesurerais ${fmt(sol.best.body, 1)} m`, `with ${picks.length ? 'these lines' : 'lanes ' + fmt(sol.lane, 2) + ' m wide'}, you would be ${fmt(sol.best.body, 1)} m tall`);
+    return inLang(`${size}. ${picks.length ? 'Touche 4 lignes qui se suivent, sans en sauter, et vérifie' : 'Vérifie'} la largeur d’un couloir`, `${size}. ${picks.length ? 'Tap 4 lines next to each other, without skipping any, and check' : 'Check'} the lane width`);
   }
   const byHand = picks.length && ['lignes', 'doute'].includes(sol.reason);
   const text = LANE_REFUSALS[byHand ? 'touches' : sol.reason] || LANE_REFUSALS.lignes;
   const at = state.frames?.find((f) => f.i === sol.at)?.mediaTime;
-  return text.replace('{quand}', Number.isFinite(at) ? ` vers ${fmt(at, 1)} s` : ' pendant la course');
+  return text.replace('{quand}', Number.isFinite(at) ? inLang(` vers ${fmt(at, 1)} s`, ` around ${fmt(at, 1)} s`) : inLang(' pendant la course', ' during the race'));
 }
 
 /** État du calage, sous les réglages de l'étape 3. */
@@ -1529,16 +1531,16 @@ function renderLanes() {
   if (cams) {
     const { y, h, gap } = sol.best;
     text =
-      `Caméra retrouvée${picks.length ? ' avec tes lignes' : ''}${run ? ` : à ${fmt(y - run.line, 1)} m de ta course, ${fmt(h, 1)} m au-dessus de la piste` : ''}. ` +
-      `Lignes à ${fmt(gap, 1)} pixel près. Vérifie sur la vidéo que les lignes jaunes suivent celles de la piste, du début à la fin.`;
+      inLang(`Caméra retrouvée${picks.length ? ' avec tes lignes' : ''}${run ? ` : à ${fmt(y - run.line, 1)} m de ta course, ${fmt(h, 1)} m au-dessus de la piste` : ''}. `, `Camera located${picks.length ? ' from your lines' : ''}${run ? `: ${fmt(y - run.line, 1)} m from your running line, ${fmt(h, 1)} m above the track` : ''}. `) +
+      inLang(`Lignes à ${fmt(gap, 1)} pixel près. Vérifie sur la vidéo que les lignes jaunes suivent celles de la piste, du début à la fin.`, `Lines within ${fmt(gap, 1)} pixels. Check on the video that the yellow lines follow those on the track, from start to end.`);
   } else if (sol) {
-    text = `Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille.`;
+    text = inLang(`Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille.`, `Lanes not found: ${laneRefusal()}. Distances are based on your height.`);
   } else if (state.lanesOnly) {
-    text = "Relance l'analyse : ton suivi est gardé, la vidéo est seulement relue pour trouver les couloirs.";
+    text = inLang("Relance l'analyse : ton suivi est gardé, la vidéo est seulement relue pour trouver les couloirs.", 'Run the analysis again: your tracking is kept, the video is only re-read to find the lanes.');
   } else if (picks.length) {
-    text = "Tes lignes sont notées : elles serviront pendant l'analyse.";
+    text = inLang("Tes lignes sont notées : elles serviront pendant l'analyse.", 'Your lines are saved: they will be used during the analysis.');
   } else {
-    text = "Les couloirs sont cherchés pendant l'analyse.";
+    text = inLang("Les couloirs sont cherchés pendant l'analyse.", 'The lanes are located during the analysis.');
   }
   label.textContent = text;
   label.classList.toggle('ok', !!cams);
@@ -1547,9 +1549,9 @@ function renderLanes() {
   const byHand = !!sol && !cams && ['lignes', 'doute', 'corps', 'hors'].includes(sol.reason);
   for (const id of ['lanesHelp', 'lanesBtns', 'lanesFs']) $(id).hidden = !cams && !byHand && !picks.length;
   $('lanesHelp').open ||= byHand;
-  $('lanesHelpTitle').textContent = cams ? 'Les lignes jaunes tombent à côté\u00a0?' : 'Montrer les couloirs toi-même';
+  $('lanesHelpTitle').textContent = cams ? inLang('Les lignes jaunes tombent à côté\u00a0?', 'Are the yellow lines off?') : inLang('Montrer les couloirs toi-même', 'Show the lanes yourself');
   $('lanesHelpDashes').hidden = !cams;
-  $('lanesFsText').textContent = cams ? 'Voir les lignes sur la vidéo' : 'Ouvrir la vidéo en grand';
+  $('lanesFsText').textContent = cams ? inLang('Voir les lignes sur la vidéo', 'See the lines on the video') : inLang('Ouvrir la vidéo en grand', 'Open the full-screen video');
   $('showCalibChip').hidden = !(calMode() === 'plots' || (calMode() === 'couloirs' && cams));
 }
 
@@ -1560,10 +1562,10 @@ const inZone = (t) => t >= state.start - 1e-3 && t <= (state.end ?? video.durati
 function pickLane(p) {
   const lanes = state.lanes;
   const say = (text) => (fs.open ? toast(text, { error: true }) : ($('clickHint').textContent = text));
-  if (!inZone(video.currentTime)) return say('Choisis une image de la zone analysée, entre ton départ et la fin');
+  if (!inZone(video.currentTime)) return say(inLang('Choisis une image de la zone analysée, entre ton départ et la fin', 'Choose a frame inside the analysed section, between your start and the end'));
   lanes.feed ??= new LaneFeed(video, fps() * slow());
   const line = lanes.feed.lineAt(p[0], p[1], 26 / viewMetrics().kz);
-  if (!line) return say('Pas de ligne blanche ici : touche bien la ligne, zoome, ou choisis une autre image');
+  if (!line) return say(inLang('Pas de ligne blanche ici : touche bien la ligne, zoome, ou choisis une autre image', 'No white line here: tap right on the line, zoom in, or choose another frame'));
   const i = imageNow();
   if (lanes.draft[0]?.i !== i) lanes.draft = []; // les lignes se touchent toutes sur la même image
   const twice = lanes.draft.findIndex((q) => sameLine(q, line));
@@ -1580,9 +1582,9 @@ function pickLane(p) {
   // Une ligne transversale (départ, arrivée), une ligne du virage ou un couloir sauté fausseraient tout : on le dit ici.
   if (wrong) lanes.draft = wrong.odd == null ? [] : lanes.draft.filter((_, k) => k !== wrong.odd);
   updateClickHint();
-  if (wrong?.gap) say('Une ligne a été sautée. On recommence : touche 4 lignes qui se suivent');
-  else if (wrong?.odd != null) say(`La ligne ${wrong.odd + 1} ne va pas avec les autres, elle est enlevée : touche-en une autre`);
-  else if (wrong) say('Ces lignes ne sont pas parallèles sur la piste. On recommence : touche 4 lignes de couloir');
+  if (wrong?.gap) say(inLang('Une ligne a été sautée. On recommence : touche 4 lignes qui se suivent', "A line was skipped. Let's start again: tap 4 lines next to each other"));
+  else if (wrong?.odd != null) say(inLang(`La ligne ${wrong.odd + 1} ne va pas avec les autres, elle est enlevée : touche-en une autre`, `Line ${wrong.odd + 1} doesn't fit with the others and has been removed: tap another one`));
+  else if (wrong) say(inLang('Ces lignes ne sont pas parallèles sur la piste. On recommence : touche 4 lignes de couloir', "These lines aren't parallel on the track. Let's start again: tap 4 lane lines"));
   render();
 }
 
@@ -1628,7 +1630,7 @@ async function findLanes({ signal, report }) {
   const frames = state.frames;
   if (!lanes.feed?.covers(frames)) {
     const feed = new LaneFeed(video, fps() * slow());
-    await feed.scan(frames, { signal, onProgress: (done, total) => report((0.9 * done) / total, `Lecture des lignes : image ${done} / ${total}`) });
+    await feed.scan(frames, { signal, onProgress: (done, total) => report((0.9 * done) / total, inLang(`Lecture des lignes : image ${done} / ${total}`, `Reading the lines: frame ${done} / ${total}`)) });
     lanes.feed = feed;
   }
   const lane = num('laneGap') || LANE_WIDTH;
@@ -1642,7 +1644,7 @@ async function findLanes({ signal, report }) {
         lane,
         picks,
         pause: async (u) => {
-          report(0.9 + 0.1 * u, 'Calage sur les couloirs…');
+          report(0.9 + 0.1 * u, inLang('Calage sur les couloirs…', 'Aligning with the lanes…'));
           await new Promise((resolve) => setTimeout(resolve)); // laisse la page s'afficher et répondre
           if (signal.aborted) throw new DOMException('Analyse annulée', 'AbortError');
         },
@@ -1667,7 +1669,7 @@ async function runLanes() {
   const quick = !!state.lanes.feed?.covers(state.frames); // images déjà lues : la vidéo en grand peut rester ouverte
   video.pause();
   setRunning(true, { keepFs: quick });
-  if (fs.open) toast('Calage sur les couloirs…');
+  if (fs.open) toast(inLang('Calage sur les couloirs…', 'Aligning with the lanes…'));
   keepAwake(true);
   state.abort = new AbortController();
   $('progressBar').style.width = '0%';
@@ -1684,7 +1686,7 @@ async function runLanes() {
   } catch (err) {
     if (err.name !== 'AbortError') {
       console.error(err);
-      showError(`Problème pendant le calage sur les couloirs : ${err.message || err}.`);
+      showError(inLang(`Problème pendant le calage sur les couloirs : ${err.message || err}.`, `Problem while aligning with the lanes: ${err.message || err}.`));
     }
   } finally {
     keepAwake(false);
@@ -1697,7 +1699,7 @@ async function runLanes() {
   renderLanes();
   if (fs.open) fillMarkBar();
   render();
-  if (found) flash(state.lanes.cams ? 'Couloirs retrouvés : vérifie les lignes jaunes' : 'Couloirs non retrouvés');
+  if (found) flash(state.lanes.cams ? inLang('Couloirs retrouvés : vérifie les lignes jaunes', 'Lanes found: check the yellow lines') : inLang('Couloirs non retrouvés', 'Lanes not found'));
 }
 
 // ---------- Temps de passage ----------
@@ -1740,7 +1742,7 @@ function renderPassages() {
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'pass-go';
-      go.title = 'Aller à cet instant';
+      go.title = inLang('Aller à cet instant', 'Go to this moment');
       go.append(part('pass-name', name || where), ...(name ? [part('pass-where', where)] : []), part('pass-time', `${fmt(p.mediaTime / slow(), 2)} s`));
       go.addEventListener('click', () => {
         if (!state.running) video.currentTime = p.mediaTime;
@@ -1748,8 +1750,8 @@ function renderPassages() {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'remove';
-      del.append(part('', 'Retirer'), svgIcon('i-close'));
-      del.setAttribute('aria-label', `Retirer le passage à ${p.d} m`);
+      del.append(part('', inLang('Retirer', 'Remove')), svgIcon('i-close'));
+      del.setAttribute('aria-label', inLang(`Retirer le passage à ${p.d} m`, `Remove the split at ${p.d} m`));
       del.addEventListener('click', () => {
         state.passages.splice(i, 1);
         ignoreTaps();
@@ -1767,17 +1769,17 @@ function renderPassages() {
 
 function addPassage(d) {
   if (!video.videoWidth || state.running) return;
-  if (!Number.isFinite(d)) return showError('Indique la distance du repère (en mètres).');
+  if (!Number.isFinite(d)) return showError(inLang('Indique la distance du repère (en mètres).', 'Enter the distance of the mark (in metres).'));
   // Deux repères au même instant : la vidéo n'a pas avancé. Le premier ne s'efface pas sans rien dire.
   const here = state.passages.find((p) => p.d !== d && Math.abs(p.mediaTime - video.currentTime) < 0.5 / (fps() || 30));
-  if (here) return flash(`Tu es encore sur «\u00a0${markName(here.d)}\u00a0» : avance d'abord la vidéo.`);
+  if (here) return flash(inLang(`Tu es encore sur «\u00a0${markName(here.d)}\u00a0» : avance d'abord la vidéo.`, `You are still on “${markName(here.d)}”: move the video forward first.`));
   hideError();
   state.passages = state.passages.filter((p) => p.d !== d);
   state.passages.push({ mediaTime: video.currentTime, d });
   state.passages.sort((a, b) => a.mediaTime - b.mediaTime);
   renderPassages();
   remeasure();
-  if (fs.open) toast(`Passage à ${fmt(d, d % 1 ? 1 : 0)} m : ${fmt(video.currentTime / slow(), 2)} s`);
+  if (fs.open) toast(inLang(`Passage à ${fmt(d, d % 1 ? 1 : 0)} m : ${fmt(video.currentTime / slow(), 2)} s`, `Split at ${fmt(d, d % 1 ? 1 : 0)} m: ${fmt(video.currentTime / slow(), 2)} s`));
 }
 $('btnPassage').addEventListener('click', () => markHere(num('passDist')));
 
@@ -1786,14 +1788,14 @@ function labelPassage() {
   const d = num('passDist');
   const known = state.passages.some((p) => p.d === d);
   const free = !trackMarks().length; // sans course choisie, c'est lui qui marque les repères
-  $('btnPassage').textContent = `${known ? 'Déplacer' : 'Marquer'} ${Number.isFinite(d) ? `${fmt(d, d % 1 ? 1 : 0)} m ` : ''}ici`;
+  $('btnPassage').textContent = inLang(`${known ? 'Déplacer' : 'Marquer'} ${Number.isFinite(d) ? `${fmt(d, d % 1 ? 1 : 0)} m ` : ''}ici`, `${known ? 'Move' : 'Mark'} ${Number.isFinite(d) ? `${fmt(d, d % 1 ? 1 : 0)} m ` : ''}here`);
   $('btnPassage').classList.toggle('next', free && !known);
   $('passDist').classList.toggle('next', free && known); // d'abord une autre distance
   $('passHint').textContent = !free
-    ? "Va à l'instant où tu passes, puis touche le repère."
+    ? inLang("Va à l'instant où tu passes, puis touche le repère.", 'Go to the moment you pass, then tap the mark.')
     : state.passages.length
-      ? 'Encore un repère : change la distance, puis marque-le.'
-      : "Va à l'instant d'un repère et marque sa distance.";
+      ? inLang('Encore un repère : change la distance, puis marque-le.', 'One more mark: change the distance, then mark it.')
+      : inLang("Va à l'instant d'un repère et marque sa distance.", 'Go to the moment you pass a mark and enter its distance.');
   watchMarks(free ? 'passageAdd' : 'passPresets');
 }
 $('passDist').addEventListener('input', labelPassage);
@@ -1822,9 +1824,9 @@ function trackMarks() {
   const choice = trackChoice();
   if (!choice) return [];
   const path = racePath(choice.race, choice.lane);
-  const marks = [{ name: 'Départ', d: 0 }];
-  if (path.bendExit > 0 && path.bendExit < path.D) marks.push({ name: 'Sortie du virage', d: path.bendExit });
-  marks.push({ name: 'Arrivée', d: path.D });
+  const marks = [{ name: inLang('Départ', 'Start'), d: 0 }];
+  if (path.bendExit > 0 && path.bendExit < path.D) marks.push({ name: inLang('Sortie du virage', 'End of bend'), d: path.bendExit });
+  marks.push({ name: inLang('Arrivée', 'Finish'), d: path.D });
   return marks;
 }
 const sameMark = (a, b) => Math.abs(a - b) < 0.011; // (distances gardées au centimètre)
@@ -1840,13 +1842,13 @@ function renderPresets() {
   document.querySelector(`input[name="racePick"][value="${$('race').value}"]`).checked = true;
   const todo = marks.filter((m) => !state.passages.some((p) => sameMark(p.d, m.d)));
   // À marquer maintenant, en noir : les deux bouts de la course d'abord, la sortie du virage en plus.
-  const next = ['Départ', 'Arrivée', 'Sortie du virage'].map((name) => todo.find((m) => m.name === name)).find(Boolean);
+  const next = [inLang('Départ', 'Start'), inLang('Arrivée', 'Finish'), inLang('Sortie du virage', 'End of bend')].map((name) => todo.find((m) => m.name === name)).find(Boolean);
   const box = $('passPresets');
   box.hidden = !onTrack;
   const other = document.createElement('button');
   other.type = 'button';
   other.className = 'pill-btn pass-other';
-  other.textContent = 'Autre repère';
+  other.textContent = inLang('Autre repère', 'Other mark');
   other.addEventListener('click', () => {
     $('markDist').classList.toggle('add-open');
     if ($('markDist').classList.contains('add-open')) $('passDist').focus();
@@ -1860,7 +1862,7 @@ function renderPresets() {
       b.innerHTML = '<span class="pass-name"></span><span class="pass-where"></span>';
       b.firstChild.textContent = name;
       b.lastChild.textContent = `${fmt(d, d % 1 ? 1 : 0)} m`;
-      b.title = `Marquer le passage « ${name} » à l'instant affiché`;
+      b.title = inLang(`Marquer le passage « ${name} » à l'instant affiché`, `Mark “${name}” at the moment shown`);
       b.addEventListener('click', () => markHere(+d.toFixed(2)));
       return b;
     }),
@@ -1942,7 +1944,7 @@ function arrangeStage() {
   $('stage').dataset.mode = state.mode || '';
   const home = fs.open && state.mode ? $('transport') : $('videoUi');
   if ($('zoomBar').parentElement !== home) home.append($('zoomBar'));
-  $('btnFsClose').setAttribute('aria-label', state.mode && !fs.direct ? 'Annuler' : 'Fermer la vidéo en grand');
+  $('btnFsClose').setAttribute('aria-label', state.mode && !fs.direct ? inLang('Annuler', 'Cancel') : inLang('Fermer la vidéo en grand', 'Close the full-screen video'));
 }
 
 /** Onglet ouvert d'office : ce qui reste à repérer, ou l'affichage une fois l'analyse faite. */
@@ -2066,22 +2068,22 @@ function updateCalibration() {
   label.classList.remove('ok');
   if (pts.length < 4) {
     label.textContent = pts.length
-      ? `${pts.length}/4 plots placés.`
-      : "Touche les 4 plots sur la vidéo, dans l'ordre indiqué.";
+      ? inLang(`${pts.length}/4 plots placés.`, `${pts.length}/4 cones placed.`)
+      : inLang("Touche les 4 plots sur la vidéo, dans l'ordre indiqué.", 'Tap the 4 cones on the video, in the order shown.');
   } else if (!(d1 !== d2 && w > 0)) {
-    label.textContent = 'Les repères A et B doivent être différents, et la largeur du couloir positive.';
+    label.textContent = inLang('Les repères A et B doivent être différents, et la largeur du couloir positive.', 'Marks A and B must be different, and the lane width must be positive.');
   } else if (!isConvexQuad(pts)) {
-    label.textContent = "Les 4 points se croisent : efface-les, puis touche les plots dans l'ordre indiqué.";
+    label.textContent = inLang("Les 4 points se croisent : efface-les, puis touche les plots dans l'ordre indiqué.", 'The 4 points cross over: clear them, then tap the cones in the order shown.');
   } else {
     const H = computeHomography(pts, [[d1, 0], [d2, 0], [d2, w], [d1, w]]);
     const Hinv = H && invertH(H);
     if (H && Hinv) {
       state.calib.H = H;
       state.calib.Hinv = Hinv;
-      label.textContent = 'Calibration prête. Vérifie que la grille jaune suit les lignes de la piste (1 trait = 1 m). Tu peux déplacer les points.';
+      label.textContent = inLang('Calibration prête. Vérifie que la grille jaune suit les lignes de la piste (1 trait = 1 m). Tu peux déplacer les points.', 'Calibration ready. Check that the yellow grid follows the lines on the track (1 line = 1 m). You can drag the points.');
       label.classList.add('ok');
     } else {
-      label.textContent = 'Calibration impossible avec ces points : recommence.';
+      label.textContent = inLang('Calibration impossible avec ces points : recommence.', "Calibration isn't possible with these points: start again.");
     }
   }
   updateSteps();
@@ -2092,9 +2094,9 @@ function updateZone() {
   if (!video.videoWidth) return;
   const end = state.end ?? video.duration;
   const n = Math.max(0, Math.round((end - state.start) * (fps() || 0)));
-  const who = state.target ? 'athlète choisi' : "athlète : le plus grand à l'image";
+  const who = state.target ? inLang('athlète choisi', 'athlete chosen') : inLang("athlète : le plus grand à l'image", 'athlete: the largest in the picture');
   $('zoneLabel').textContent =
-    `Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s` + (n ? ` (${n} images)` : '') + ` · ${who}.`;
+    inLang(`Zone : ${fmt(state.start, 2)} s → ${fmt(end, 2)} s`, `Section: ${fmt(state.start, 2)} s → ${fmt(end, 2)} s`) + (n ? inLang(` (${n} images)`, ` (${n} frames)`) : '') + ` · ${who}.`;
   $('zoneLabel').classList.toggle('ok', !!state.target);
   renderScrubMarks();
   updateSteps();
@@ -2110,8 +2112,8 @@ function renderContext() {
   const file = document.createElement('span');
   file.className = 'brand-file'; // (masqué dans les résultats, où le nom est en tête du dossard)
   file.textContent = shortName && ` · ${shortName}`;
-  const time = `${fmt((state.end ?? video.duration) - state.start, 1)} s ${state.result?.ok && !state.stale ? 'analysées' : 'à analyser'}`;
-  $('appbarSub').replaceChildren([fps() > 0 ? `${fmt(fps(), 0)} i/s` : '', time].filter(Boolean).join(' · '), file);
+  const time = inLang(`${fmt((state.end ?? video.duration) - state.start, 1)} s ${state.result?.ok && !state.stale ? 'analysées' : 'à analyser'}`, `${fmt((state.end ?? video.duration) - state.start, 1)} s ${state.result?.ok && !state.stale ? 'analysed' : 'to analyse'}`);
+  $('appbarSub').replaceChildren([fps() > 0 ? inLang(`${fmt(fps(), 0)} i/s`, `${fmt(fps(), 0)} fps`) : '', time].filter(Boolean).join(' · '), file);
 }
 
 function updateSteps() {
@@ -2126,35 +2128,35 @@ function updateSteps() {
   // Résumé de chaque étape, lisible sans la déplier.
   const race = trackChoice();
   const n = state.passages.length;
-  $('stepVideoSum').textContent = loaded && fps() > 0 ? `${fmt(fps(), 0)} i/s${slow() > 1 ? `, ralenti ×${slow()}` : ''}` : loaded ? 'cadence à indiquer' : '';
-  $('stepZoneSum').textContent = !loaded ? '' : state.target ? 'athlète choisi' : 'à désigner';
-  $('zoneFsText').textContent = state.target ? 'Changer le départ ou la fin' : 'Me désigner sur la vidéo';
+  $('stepVideoSum').textContent = loaded && fps() > 0 ? inLang(`${fmt(fps(), 0)} i/s${slow() > 1 ? `, ralenti ×${slow()}` : ''}`, `${fmt(fps(), 0)} fps${slow() > 1 ? `, slow motion ×${slow()}` : ''}`) : loaded ? inLang('cadence à indiquer', 'enter the frame rate') : '';
+  $('stepZoneSum').textContent = !loaded ? '' : state.target ? inLang('athlète choisi', 'athlete chosen') : inLang('à désigner', 'to be selected');
+  $('zoneFsText').textContent = state.target ? inLang('Changer le départ ou la fin', 'Change the start or the end') : inLang('Me désigner sur la vidéo', 'Select me on the video');
   $('stepCalibSum').textContent = !loaded
     ? ''
     : calMode() === 'taille'
-      ? [n ? `${n} passage${n > 1 ? 's' : ''}` : 'sans passage', race ? `${race.race} m` : ''].filter(Boolean).join(' · ')
+      ? [n ? inLang(`${n} passage${n > 1 ? 's' : ''}`, `${n} split${n > 1 ? 's' : ''}`) : inLang('sans passage', 'no splits'), race ? `${race.race} m` : ''].filter(Boolean).join(' · ')
       : calMode() === 'couloirs'
         ? state.lanes.cams
-          ? 'couloirs retrouvés'
+          ? inLang('couloirs retrouvés', 'lanes found')
           : state.lanes.sol
-            ? 'couloirs non retrouvés'
-            : 'couloirs'
+            ? inLang('couloirs non retrouvés', 'lanes not found')
+            : inLang('couloirs', 'lanes')
       : state.calib.H
-        ? '4 plots placés'
-        : 'plots à placer';
-  $('stepRunSum').textContent = state.result?.ok && !state.stale ? 'terminée' : loaded && inPack() ? 'suivi « Peloton »' : '';
+        ? inLang('4 plots placés', '4 cones placed')
+        : inLang('plots à placer', 'cones to place');
+  $('stepRunSum').textContent = state.result?.ok && !state.stale ? inLang('terminée', 'done') : loaded && inPack() ? inLang('suivi « Peloton »', '“Pack” tracking') : '';
   // Onglets de la vidéo en grand : une coche quand c'est repéré.
   $('markTabZone').classList.toggle('done', !!state.target);
   $('markTabDist').classList.toggle('done', $('stepCalib').classList.contains('done'));
-  $('markTabDistText').textContent = { plots: 'Plots', couloirs: 'Couloirs' }[calMode()] || 'Passages';
+  $('markTabDistText').textContent = { plots: inLang('Plots', 'Cones'), couloirs: inLang('Couloirs', 'Lanes') }[calMode()] || inLang('Passages', 'Splits');
   const canShow = !!state.frames || calMode() === 'plots';
   $('markTabShow').hidden = !canShow;
   $('playerOptions').hidden = !canShow;
   // Résultats encore vides, vidéo déjà ouverte : on y revient au lieu d'en proposer une autre.
   $('emptyText').textContent = loaded
-    ? "Ta vidéo est prête : il reste à lancer l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée."
-    : "Ajoute la vidéo de ta course et lance l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée.";
-  $('emptyGo').textContent = loaded ? 'Continuer ma vidéo' : 'Ajouter une vidéo';
+    ? inLang("Ta vidéo est prête : il reste à lancer l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée.", 'Your video is ready: all that is left is to run the analysis. You can also look at a sample, computed from a simulated race.')
+    : inLang("Ajoute la vidéo de ta course et lance l'analyse. Tu peux aussi regarder un exemple, calculé sur une course simulée.", 'Add the video of your race and run the analysis. You can also look at a sample, computed from a simulated race.');
+  $('emptyGo').textContent = loaded ? inLang('Continuer ma vidéo', 'Continue with my video') : inLang('Ajouter une vidéo', 'Add a video');
   renderContext();
   focusStep();
   updateRunButton();
@@ -2191,12 +2193,12 @@ function distancesToGive() {
 }
 
 const NEXT_LABEL = {
-  fps: 'Indiquer la cadence',
-  pick: 'Me désigner',
-  dist: 'Marquer mes passages',
-  run: "Lancer l'analyse",
-  results: 'Voir mes résultats',
-  again: "Relancer l'analyse",
+  fps: inLang('Indiquer la cadence', 'Enter the frame rate'),
+  pick: inLang('Me désigner', 'Select me'),
+  dist: inLang('Marquer mes passages', 'Mark my splits'),
+  run: inLang("Lancer l'analyse", 'Run the analysis'),
+  results: inLang('Voir mes résultats', 'See my results'),
+  again: inLang("Relancer l'analyse", 'Run the analysis again'),
 };
 
 function updateRunButton() {
@@ -2204,7 +2206,7 @@ function updateRunButton() {
   const btn = $('btnRun');
   const one = state.passages.length === 1; // il en faut deux pour caler les distances
   // Pendant qu'on pointe sur la vidéo, il rappelle le geste attendu, et « Annuler » prend place dessous.
-  const pointing = { pick: state.fixing ? 'Touche le bon coureur' : 'Touche-toi sur la vidéo', calib: 'Touche les 4 plots sur la vidéo', lanes: 'Touche 4 lignes sur la vidéo' }[state.mode];
+  const pointing = { pick: state.fixing ? inLang('Touche le bon coureur', 'Tap the right runner') : inLang('Touche-toi sur la vidéo', 'Tap yourself on the video'), calib: inLang('Touche les 4 plots sur la vidéo', 'Tap the 4 cones on the video'), lanes: inLang('Touche 4 lignes sur la vidéo', 'Tap 4 lines on the video') }[state.mode];
   document.body.dataset.next = next;
   btn.disabled = !next || state.running || !!pointing;
   btn.classList.toggle('cue', !!pointing);
@@ -2212,16 +2214,16 @@ function updateRunButton() {
   btn.textContent =
     pointing ||
     (next === 'dist' && calMode() === 'plots'
-      ? 'Placer mes 4 plots'
+      ? inLang('Placer mes 4 plots', 'Place my 4 cones')
       : next === 'dist' && one
-        ? 'Marquer mon 2e passage'
+        ? inLang('Marquer mon 2e passage', 'Mark my 2nd split')
         : NEXT_LABEL[next] || NEXT_LABEL.run);
   // On peut se passer de ces deux étapes : l'analyse suit alors le plus grand coureur, à l'échelle de ta taille.
   const skip = $('btnRunNow');
   skip.hidden = state.running || !!pointing || !(next === 'pick' || (next === 'dist' && calMode() === 'taille'));
   $('passHint').hidden = !(next === 'dist' && calMode() === 'taille'); // (vidéo en grand)
   $('passHint').classList.toggle('seen', one && !!trackChoice()); // déjà fait une fois : il cède sa place si elle manque
-  skip.textContent = next === 'pick' ? 'Analyser sans me désigner' : one ? 'Analyser sans 2e passage' : 'Analyser sans passages';
+  skip.textContent = next === 'pick' ? inLang('Analyser sans me désigner', 'Analyse without selecting me') : one ? inLang('Analyser sans 2e passage', 'Analyse without a 2nd split') : inLang('Analyser sans passages', 'Analyse without splits');
 }
 
 /** Ouvre une étape de la page, amène son réglage à l'écran et le signale. */
@@ -2283,7 +2285,7 @@ function remeasure() {
   state.stale = state.lanesOnly = false;
   renderLanes();
   showResults(result, { open: !wasOk });
-  flash('Résultats recalculés');
+  flash(inLang('Résultats recalculés', 'Results recalculated'));
 }
 
 /**
@@ -2314,23 +2316,23 @@ function renderSlowHint(d) {
     if (d.kind === 'factor') {
       text.textContent =
         d.factor > 1
-          ? `Ta vidéo semble ralentie ×${d.factor} : à cette vitesse, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`
-          : `Cette vidéo semble en temps réel : sans ralenti, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`;
+          ? inLang(`Ta vidéo semble ralentie ×${d.factor} : à cette vitesse, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`, `Your video seems to be slowed down ×${d.factor}: at that speed, we get ${fmt(d.cadence, 1)} steps per second, a sprinting frequency.`)
+          : inLang(`Cette vidéo semble en temps réel : sans ralenti, on retrouve ${fmt(d.cadence, 1)} pas par seconde, une cadence de course.`, `This video seems to be in real time: without slow motion, we get ${fmt(d.cadence, 1)} steps per second, a sprinting frequency.`);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn btn-secondary';
-      b.textContent = d.factor > 1 ? `Appliquer le ralenti ×${d.factor}` : 'Remettre « Aucun »';
+      b.textContent = d.factor > 1 ? inLang(`Appliquer le ralenti ×${d.factor}`, `Apply slow motion ×${d.factor}`) : inLang('Remettre « Aucun »', 'Set back to “None”');
       b.addEventListener('click', () => {
         $('slow').value = String(d.factor);
         $('slow').dispatchEvent(new Event('input', { bubbles: true }));
       });
       box.append(text, b);
     } else {
-      const parts = d.parts.map((p) => `${p.factor > 1 ? `ralentie ×${p.factor}` : 'normale'} de ${fmt(p.from, 1)} à ${fmt(p.to, 1)} s`);
+      const parts = d.parts.map((p) => inLang(`${p.factor > 1 ? `ralentie ×${p.factor}` : 'normale'} de ${fmt(p.from, 1)} à ${fmt(p.to, 1)} s`, `${p.factor > 1 ? `slowed down ×${p.factor}` : 'normal'} from ${fmt(p.from, 1)} to ${fmt(p.to, 1)} s`));
       text.textContent =
-        `La vitesse de cette vidéo change en cours de route : ${parts.join(', ')}. C'est sans doute un ralenti ` +
-        "d'iPhone incrusté à l'export : aucun facteur unique n'est juste, et les temps ne sont pas fiables. " +
-        'Dans Photos, touche Modifier et rapproche les deux barres du ralenti, ou filme en mode Vidéo à 60 i/s.';
+        inLang(`La vitesse de cette vidéo change en cours de route : ${parts.join(', ')}. C'est sans doute un ralenti `, `The speed of this video changes along the way: ${parts.join(', ')}. This is probably iPhone slow motion `) +
+        inLang("d'iPhone incrusté à l'export : aucun facteur unique n'est juste, et les temps ne sont pas fiables. ", 'baked in when the video was exported: no single factor is right, and the times are not reliable. ') +
+        inLang('Dans Photos, touche Modifier et rapproche les deux barres du ralenti, ou filme en mode Vidéo à 60 i/s.', 'In Photos, tap Edit and bring the two slow-motion bars together, or film in Video mode at 60 fps.');
       box.append(text);
     }
   }
@@ -2515,6 +2517,7 @@ function computeResult(frames, { slowFactor = slow() } = {}) {
   const result = analyzeRun(stabilizeFrames(frames), {
     H,
     lanes: lanes ? state.lanes.cams : null,
+    toes: lanes ? state.lanes.feed?.toes : null,
     athleteHeight: num('height'),
     laneY: num('laneW') / 2,
     zone: plots ? [num('d1'), num('d2')] : null,
@@ -2523,7 +2526,7 @@ function computeResult(frames, { slowFactor = slow() } = {}) {
     track: plots || lanes ? null : trackChoice(),
     width: video.videoWidth,
   });
-  if (lanes && result.ok && !state.lanes.cams) result.warnings.unshift(`Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille, elles sont moins justes.`);
+  if (lanes && result.ok && !state.lanes.cams) result.warnings.unshift(inLang(`Couloirs non retrouvés : ${laneRefusal()}. Les distances viennent de ta taille, elles sont moins justes.`, `Lanes not found: ${laneRefusal()}. Distances are based on your height and are less accurate.`));
   return result;
 }
 
@@ -2588,19 +2591,19 @@ async function run({ from = null } = {}) {
   hideError();
   if (state.mode) setMode(null);
   const f = fps();
-  if (!(f > 0)) return showError("Indique le nombre d'images par seconde de la vidéo (étape 1).");
+  if (!(f > 0)) return showError(inLang("Indique le nombre d'images par seconde de la vidéo (étape 1).", 'Enter the number of frames per second of the video (step 1).'));
   const plots = calMode() === 'plots';
   if (plots && !state.calib.H) {
-    return showError('Place les 4 plots sur la vidéo, ou choisis « Caméra libre ».');
+    return showError(inLang('Place les 4 plots sur la vidéo, ou choisis « Caméra libre ».', 'Place the 4 cones on the video, or choose “Moving camera”.'));
   }
   if (!from && state.lanesOnly && state.frames && calMode() === 'couloirs') return runLanes(); // suivi déjà fait
   const t0 = state.start;
   const t1 = state.end ?? video.duration;
   const n = Math.round((t1 - t0) * f);
-  if (n < 10) return showError('La zone à analyser est trop courte.');
+  if (n < 10) return showError(inLang('La zone à analyser est trop courte.', 'The section to analyse is too short.'));
   if (n > 3000) {
     return showError(
-      `La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « Me désigner » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`
+      inLang(`La zone contient ${n} images, c'est trop long à analyser. Réduis-la avec « Me désigner » et « Fin ici » (3 000 images au maximum, soit 12 s à 240 i/s).`, `The section contains ${n} frames, which is too long to analyse. Shorten it with “Select me” and “End here” (3,000 frames at most, i.e. 12 s at 240 fps).`)
     );
   }
 
@@ -2633,11 +2636,11 @@ async function run({ from = null } = {}) {
   const label = $('progressLabel');
   bar.style.width = '0%';
   $('progress').querySelector('.progress-hint').hidden = fix; // (trop court pour qu'un toucher serve à quelque chose)
-  label.textContent = 'Chargement du modèle de squelette (la première fois : 10 à 30 s)…';
+  label.textContent = inLang('Chargement du modèle de squelette (la première fois : 10 à 30 s)…', 'Loading the skeleton model (the first time: 10 to 30 s)…');
   try {
     const landmarker = await loadPose($('model').value);
     const finder = await loadPose($('model').value, 'IMAGE');
-    if (pack) label.textContent = 'Chargement du suivi en peloton (18 Mo la première fois)…';
+    if (pack) label.textContent = inLang('Chargement du suivi en peloton (18 Mo la première fois)…', 'Loading the pack tracking (18 MB the first time)…');
     const packing = pack ? await loadPack() : null;
     const started = performance.now();
     const past = startFrame ? old.rawFrames.slice(0, k0) : [];
@@ -2671,14 +2674,14 @@ async function run({ from = null } = {}) {
         bar.style.width = `${((100 * done) / total).toFixed(1)}%`;
         const remaining = ((performance.now() - started) / done) * (total - done) / 1000;
         label.textContent =
-          `Image ${done} / ${total}` +
-          (done > 5 ? ` · encore ${Math.ceil(remaining)} s` : '');
+          inLang(`Image ${done} / ${total}`, `Frame ${done} / ${total}`) +
+          (done > 5 ? inLang(` · encore ${Math.ceil(remaining)} s`, ` · ${Math.ceil(remaining)} s left`) : '');
       },
       onTrace: (done, total, box) => {
         state.liveBox = box;
         render();
         bar.style.width = `${((70 * done) / total).toFixed(1)}%`;
-        label.textContent = `Nouveau suivi à partir de là : image ${done} / ${total}`;
+        label.textContent = inLang(`Nouveau suivi à partir de là : image ${done} / ${total}`, `New tracking from there: frame ${done} / ${total}`);
       },
       onReread: (done, total, frame) => {
         state.tracking = false; // le suivi est fini : toucher la vidéo ne corrige plus rien
@@ -2686,13 +2689,13 @@ async function run({ from = null } = {}) {
         state.livePts = frame.pts;
         state.liveBox = null;
         render();
-        label.textContent = `Relecture des passages corrigés : ${done} / ${total}`;
+        label.textContent = inLang(`Relecture des passages corrigés : ${done} / ${total}`, `Re-reading the corrected sections: ${done} / ${total}`);
       },
     });
     state.tracking = false;
     // Relecture dans les deux sens : les trous où l'athlète était visible sont comblés de proche en proche
     // depuis l'image où il a été retrouvé, et les reprises contredites par cette remontée sont signalées.
-    label.textContent = 'Relecture du suivi…';
+    label.textContent = inLang('Relecture du suivi…', 'Reviewing the tracking…');
     // (En peloton, une correction peut aussi changer les images d'avant : elles sont rendues avec les autres.)
     const relinked = relinkTrack(dropWrongPerson(pack ? fresh : past.concat(fresh)), { fps: f });
     state.rawFrames = relinked.frames;
@@ -2708,7 +2711,7 @@ async function run({ from = null } = {}) {
       if (feed) state.lanes.feed = feed;
       await findLanes({ signal: state.abort.signal, report: (_, text) => (label.textContent = text) });
     }
-    label.textContent = 'Calcul des appuis…';
+    label.textContent = inLang('Calcul des appuis…', 'Working out the contacts…');
     const result = computeResult(state.frames);
     renderSlowHint(checkSlow(result));
     state.result = result;
@@ -2716,16 +2719,17 @@ async function run({ from = null } = {}) {
     if (!from) state.session = { id: Date.now().toString(36), date: new Date().toISOString() };
     if (result.ok) showResults(result, { open: !from });
     else showError(result.error);
-    if (from) flash('Suivi corrigé : résultats mis à jour');
+    if (from) flash(inLang('Suivi corrigé : résultats mis à jour', 'Tracking fixed: results updated'));
     video.currentTime = Math.min(video.duration - 1e-3, from ? from.mediaTime : t0 + 0.5 / f);
   } catch (err) {
     if (err.name === 'AbortError') {
-      label.textContent = 'Analyse annulée.';
+      label.textContent = inLang('Analyse annulée.', 'Analysis cancelled.');
     } else {
       console.error(err);
+      const advice = err.advice || inLang('Vérifie ta connexion (le modèle se télécharge au premier lancement)', 'Check your connection (the model is downloaded the first time)');
       showError(
-        `Problème pendant l'analyse : ${err.message || err}. ${err.advice || 'Vérifie ta connexion (le modèle se télécharge au premier lancement)'}` +
-          (pack ? ", ou choisis le suivi « Simple » à l'étape 4." : '.')
+        inLang(`Problème pendant l'analyse : ${err.message || err}. ${advice}`, `Problem during the analysis: ${err.message || err}. ${advice}`) +
+          (pack ? inLang(", ou choisis le suivi « Simple » à l'étape 4.", ', or choose “Simple” tracking in step 4.') : '.')
       );
     }
     // Correction abandonnée : l'analyse précédente reste valable.
@@ -2762,8 +2766,8 @@ function confDots(item) {
   const el = document.createElement('span');
   el.className = 'conf';
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', `Confiance ${item.score} sur 5`);
-  el.title = `Confiance ${item.score}/5` + (item.why.length ? ` : ${item.why.join(' ; ')}` : '');
+  el.setAttribute('aria-label', inLang(`Confiance ${item.score} sur 5`, `Confidence ${item.score} out of 5`));
+  el.title = inLang(`Confiance ${item.score}/5`, `Confidence ${item.score}/5`) + (item.why.length ? inLang(` : ${item.why.join(' ; ')}`, `: ${item.why.join('; ')}`) : '');
   for (let i = 1; i <= 5; i++) {
     const d = document.createElement('i');
     if (i <= item.score) d.className = 'on';
@@ -2819,16 +2823,16 @@ function showResults(r, { open = true } = {}) {
   $('results').hidden = false;
   const source =
     s.mode === 'repères'
-      ? 'calibration au sol'
+      ? inLang('calibration au sol', 'calibrated on the ground')
       : s.mode === 'couloirs'
-        ? 'distances mesurées sur les couloirs'
+        ? inLang('distances mesurées sur les couloirs', 'distances measured on the lanes')
       : s.mode === 'piste'
-        ? `suivi le long de la piste (${s.track.race} m, couloir ${s.track.lane})`
+        ? inLang(`suivi le long de la piste (${s.track.race} m, couloir ${s.track.lane})`, `tracked along the track (${s.track.race} m, lane ${s.track.lane})`)
         : s.mode === 'passages'
-          ? 'calé sur tes temps de passage'
-          : "échelle d'après ta taille";
+          ? inLang('calé sur tes temps de passage', 'scaled from your split times')
+          : inLang("échelle d'après ta taille", 'scaled from your height');
   // (Le nom de la course est déjà en tête du dossard.)
-  $('resultsMeta').textContent = `${s.lanes ? s.measuredLengths : s.validSteps} pas mesurés · ${source} · ${fmt(s.fps, 0)}\u00a0images/s`;
+  $('resultsMeta').textContent = inLang(`${s.lanes ? s.measuredLengths : s.validSteps} pas mesurés · ${source} · ${fmt(s.fps, 0)}\u00a0images/s`, `${s.lanes ? s.measuredLengths : s.validSteps} steps measured · ${source} · ${fmt(s.fps, 0)}\u00a0frames/s`);
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
@@ -2840,22 +2844,22 @@ function showResults(r, { open = true } = {}) {
   // Distances non mesurables sur cette vidéo : on met en tête ce qui est solide (la cadence).
   const noDist = !splits && !Number.isFinite(s.speed);
   const freq = (headline) =>
-    measure('Fréquence', fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? `${fmt(s.stepTime * 1000, 0)} ms par pas` : '', headline, cf.cadence);
+    measure(inLang('Fréquence', 'Step frequency'), fmt(s.frequency, 2), 'Hz', Number.isFinite(s.stepTime) ? inLang(`${fmt(s.stepTime * 1000, 0)} ms par pas`, `${fmt(s.stepTime * 1000, 0)} ms per step`) : '', headline, cf.cadence);
   if (splits) {
-    rows.push(measure('Temps', fmt(total, 2), 's', `sur ${fmt(s.distance, 0)} m`, true));
-    rows.push(measure('Vitesse moyenne', fmt(s.speed, 2), 'm/s', 'entre les temps de passage', false, cf.distance));
+    rows.push(measure(inLang('Temps', 'Time'), fmt(total, 2), 's', inLang(`sur ${fmt(s.distance, 0)} m`, `over ${fmt(s.distance, 0)} m`), true));
+    rows.push(measure(inLang('Vitesse moyenne', 'Average speed'), fmt(s.speed, 2), 'm/s', inLang('entre les temps de passage', 'between the split marks'), false, cf.distance));
   } else if (noDist) {
     rows.push(freq(true));
   } else {
-    rows.push(measure('Vitesse moyenne', approx + fmt(s.speed, 2), 'm/s', `sur ${fmt(s.lanes ? s.measuredDistance : s.distance, 1)} m mesurés`, true, cf.distance));
+    rows.push(measure(inLang('Vitesse moyenne', 'Average speed'), approx + fmt(s.speed, 2), 'm/s', inLang(`sur ${fmt(s.lanes ? s.measuredDistance : s.distance, 1)} m mesurés`, `over ${fmt(s.lanes ? s.measuredDistance : s.distance, 1)} m measured`), true, cf.distance));
   }
   if (Number.isFinite(s.vmax)) {
     rows.push(
       measure(
-        'Vitesse max',
+        inLang('Vitesse max', 'Top speed'),
         approx + fmt(s.vmax, 2),
         'm/s',
-        s.track || s.lanes?.vmaxAt ? `tenue sur 1 s${(s.track || s.lanes).vmaxAt ? `, vers ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}` : s.estimated ? 'tronçon le plus rapide' : '',
+        s.track || s.lanes?.vmaxAt ? inLang(`tenue sur 1 s${(s.track || s.lanes).vmaxAt ? `, vers ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}`, `held for 1 s${(s.track || s.lanes).vmaxAt ? `, around ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}`) : s.estimated ? inLang('tronçon le plus rapide', 'fastest section') : '',
         false,
         cf.vmax
       )
@@ -2863,25 +2867,25 @@ function showResults(r, { open = true } = {}) {
   }
   if (!noDist) {
     rows.push(
-      measure('Longueur de pas', approx + fmt(s.stepLength, 2), 'm', s.estimated ? 'vitesse × durée d’un pas' : '', false, cf.distance),
+      measure(inLang('Longueur de pas', 'Step length'), approx + fmt(s.stepLength, 2), 'm', s.estimated ? inLang('vitesse × durée d’un pas', 'speed × step time') : '', false, cf.distance),
       freq(false)
     );
   }
   rows.push(
-    measure('Temps de contact', fmt(s.contactTime * 1000, 0), 'ms', '', false, cf.timing),
-    measure('Temps de vol', fmt(s.flightTime * 1000, 0), 'ms', '', false, cf.timing)
+    measure(inLang('Temps de contact', 'Contact time'), fmt(s.contactTime * 1000, 0), 'ms', '', false, cf.timing),
+    measure(inLang('Temps de vol', 'Flight time'), fmt(s.flightTime * 1000, 0), 'ms', '', false, cf.timing)
   );
   if (s.hiddenSteps > 0 || noDist) {
     rows.push(
       measure(
-        'Nombre de pas',
+        inLang('Nombre de pas', 'Number of steps'),
         `≈ ${s.totalSteps}`,
         '',
-        s.hiddenSteps > 0 ? `dont ${s.hiddenSteps} estimés sur ${fmt(s.hiddenTime, 1)} s où tu n'es pas visible` : 'sur la zone analysée'
+        s.hiddenSteps > 0 ? inLang(`dont ${s.hiddenSteps} estimés sur ${fmt(s.hiddenTime, 1)} s où tu n'es pas visible`, `${s.hiddenSteps} of them estimated over ${fmt(s.hiddenTime, 1)} s when you are not visible`) : inLang('sur la zone analysée', 'over the analysed section')
       )
     );
   }
-  if (noDist) rows.push(measure('Vitesse et longueur de pas', '—', '', 'ajoute des temps de passage à l’étape 3'));
+  if (noDist) rows.push(measure(inLang('Vitesse et longueur de pas', 'Speed and step length'), '—', '', inLang('ajoute des temps de passage à l’étape 3', 'add split times in step 3')));
   // Le dossard porte le chiffre principal et trois lignes ; le reste passe dessous, sur fond clair.
   const board = rows.slice(0, 4);
   const more = rows.slice(4);
@@ -2897,8 +2901,8 @@ function showResults(r, { open = true } = {}) {
   $('kpis').replaceChildren(...board);
   $('kpisMore').replaceChildren(...more);
   $('kpisMore').hidden = !more.length;
-  $('resultsTitle').textContent = (state.fileName || '').replace(/\.[^.]+$/, '') || 'Ta course';
-  $('boardLamps').replaceChildren(...(r.confidence?.global ? ['Confiance', confDots({ score: r.confidence.global, why: ['moyenne des mesures'] })] : []));
+  $('resultsTitle').textContent = (state.fileName || '').replace(/\.[^.]+$/, '') || inLang('Ta course', 'Your race');
+  $('boardLamps').replaceChildren(...(r.confidence?.global ? [inLang('Confiance', 'Confidence'), confDots({ score: r.confidence.global, why: [inLang('moyenne des mesures', 'average of the measurements')] })] : []));
   renderRail(r);
 
   $('warnings').replaceChildren(
@@ -2921,23 +2925,23 @@ function showResults(r, { open = true } = {}) {
   renderSplits(r);
   // Graphiques : en mode « temps de passage », la longueur de chaque pas n'est pas mesurée une à une.
   const speedCard = $('chartSpeed').closest('.chart-card');
-  speedCard.querySelector('h3').textContent = (s.estimated && !s.track) || noDist ? 'Fréquence des pas' : 'Vitesse';
+  speedCard.querySelector('h3').textContent = (s.estimated && !s.track) || noDist ? inLang('Fréquence des pas', 'Step frequency') : inLang('Vitesse', 'Speed');
   speedCard.querySelector('figcaption p').textContent = noDist
-    ? 'Nombre de pas par seconde, mesuré pas à pas. Pour la vitesse, ajoute des temps de passage à l’étape 3.'
+    ? inLang('Nombre de pas par seconde, mesuré pas à pas. Pour la vitesse, ajoute des temps de passage à l’étape 3.', 'Steps per second, measured step by step. For speed, add split times in step 3.')
     : s.track
-    ? 'Courbe\u00a0: ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points\u00a0: la même vitesse à chaque pas.'
+    ? inLang('Courbe\u00a0: ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points\u00a0: la même vitesse à chaque pas.', 'Curve: your speed along the track, based on its geometry and your split times. Dots: the same speed at each step.')
     : s.estimated
-    ? "Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution."
+    ? inLang("Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution.", 'Steps per second, measured step by step. Speed itself is known per section (see the split times table): add intermediate splits to see how it changes.')
     : s.lanes
-    ? 'Points\u00a0: vitesse du bassin pendant chaque pas, la plus fiable. Courbe\u00a0: la même image par image, qui ondule à chaque appui.'
-    : 'Points\u00a0: vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe\u00a0: position des hanches, plus détaillée mais plus bruitée.';
+    ? inLang('Points\u00a0: vitesse du bassin pendant chaque pas, la plus fiable. Courbe\u00a0: la même image par image, qui ondule à chaque appui.', 'Dots: pelvis speed during each step, the most reliable. Curve: the same frame by frame, rising and falling with each contact.')
+    : inLang('Points\u00a0: vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe\u00a0: position des hanches, plus détaillée mais plus bruitée.', 'Dots: speed measured on each step (length ÷ time), the most reliable. Curve: hip position, more detailed but noisier.');
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
   if (!$('chartsFold').dataset.init) {
     $('chartsFold').dataset.init = '1';
     $('chartsFold').open = matchMedia('(min-width: 960px)').matches; // sur ordinateur, la place ne manque pas
   }
-  $('chartsSum').textContent = [(s.estimated && !s.track) || noDist ? 'fréquence' : 'vitesse', $('chartLength').closest('.chart-card').hidden ? '' : 'longueur de pas', 'temps de contact'].filter(Boolean).join(', ');
+  $('chartsSum').textContent = [(s.estimated && !s.track) || noDist ? inLang('fréquence', 'step frequency') : inLang('vitesse', 'speed'), $('chartLength').closest('.chart-card').hidden ? '' : inLang('longueur de pas', 'step length'), inLang('temps de contact', 'contact time')].filter(Boolean).join(', ');
   renderTable(r);
   renderTechnique(r);
   renderConfidence(r);
@@ -2978,8 +2982,8 @@ function renderRail(r) {
   track.style.setProperty('--tick', `${Math.max(2, Math.min(8, Math.floor((track.clientWidth || 340) / (cs.length * 1.7))))}px`);
   track.replaceChildren(...marks);
   const hiddenSteps = r.summary.hiddenSteps || 0;
-  track.setAttribute('aria-label', `Frise de la course : ${cs.length} appuis en ${fmt(t1 - t0, 1)} secondes` + (hiddenSteps ? `, avec des moments où tu n'es pas visible` : ''));
-  $('railInfo').textContent = `${cs.length} appuis vus`;
+  track.setAttribute('aria-label', inLang(`Frise de la course : ${cs.length} appuis en ${fmt(t1 - t0, 1)} secondes`, `Race timeline: ${cs.length} contacts in ${fmt(t1 - t0, 1)} seconds`) + (hiddenSteps ? inLang(`, avec des moments où tu n'es pas visible`, ', with moments when you are not visible') : ''));
+  $('railInfo').textContent = inLang(`${cs.length} appuis vus`, `${cs.length} contacts seen`);
   $('railEnd').textContent = `${fmt(t1 - t0, 1)} s`;
   track.classList.toggle('clickable', !!video.videoWidth);
 }
@@ -3003,19 +3007,19 @@ function remember(r) {
 }
 
 const HISTORY_VALUES = [
-  ['time', 's', 2, 'Temps'],
-  ['speed', 'm/s', 2, 'Vitesse'],
-  ['stepLength', 'm', 2, 'Pas'],
-  ['frequency', 'Hz', 2, 'Fréquence'],
+  ['time', 's', 2, inLang('Temps', 'Time')],
+  ['speed', 'm/s', 2, inLang('Vitesse', 'Speed')],
+  ['stepLength', 'm', 2, inLang('Pas', 'Step')],
+  ['frequency', 'Hz', 2, inLang('Fréquence', 'Frequency')],
   ['contactTime', 'ms', 0, 'Contact', 1000],
-  ['steps', 'pas', 0, 'Nombre de pas'],
+  ['steps', inLang('pas', 'steps'), 0, inLang('Nombre de pas', 'Number of steps')],
 ];
 
 function renderHistory() {
   const list = listSessions();
   $('historyCard').hidden = !list.length;
   const current = list.find((e) => e.id === state.session?.id && state.result?.ok);
-  $('historySum').textContent = `${list.length} séance${list.length > 1 ? 's' : ''}`;
+  $('historySum').textContent = inLang(`${list.length} séance${list.length > 1 ? 's' : ''}`, `${list.length} session${list.length > 1 ? 's' : ''}`);
   $('historyList').replaceChildren(
     ...list.map((e) => {
       const li = document.createElement('li');
@@ -3024,20 +3028,20 @@ function renderHistory() {
       head.className = 'history-head';
       const name = document.createElement('span');
       name.className = 'history-name';
-      name.textContent = e.name || 'Course';
+      name.textContent = e.name || inLang('Course', 'Race');
       const date = document.createElement('span');
       date.className = 'history-date';
       const d = new Date(e.date);
       date.textContent =
-        (e === current ? 'Analyse affichée · ' : '') +
-        d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) +
-        ' à ' +
-        d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        (e === current ? inLang('Analyse affichée · ', 'Analysis on screen · ') : '') +
+        d.toLocaleDateString(DATES, { day: 'numeric', month: 'short' }) +
+        inLang(' à ', ' at ') +
+        d.toLocaleTimeString(DATES, { hour: '2-digit', minute: '2-digit' });
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'link-btn';
-      del.textContent = 'Supprimer';
-      del.setAttribute('aria-label', `Supprimer la séance ${e.name || ''} du ${date.textContent}`);
+      del.textContent = inLang('Supprimer', 'Delete');
+      del.setAttribute('aria-label', inLang(`Supprimer la séance ${e.name || ''} du ${date.textContent}`, `Delete the session ${e.name || ''} from ${date.textContent}`));
       del.addEventListener('click', () => {
         deleteSession(e.id);
         if (state.session?.id === e.id) state.session = null;
@@ -3071,7 +3075,7 @@ function renderHistory() {
       if (e.confidence) {
         const pair = document.createElement('div');
         const dt = document.createElement('dt');
-        dt.textContent = 'Confiance';
+        dt.textContent = inLang('Confiance', 'Confidence');
         const dd = document.createElement('dd');
         dd.append(confDots({ score: e.confidence, why: [] }));
         pair.append(dt, dd);
@@ -3091,14 +3095,14 @@ function renderConfidence(r) {
   const unmeasured = () => {
     const el = document.createElement('span');
     el.className = 'conf-none';
-    el.textContent = 'Non mesuré';
+    el.textContent = inLang('Non mesuré', 'Not measured');
     return el;
   };
   $('confCard').hidden = !items.length;
   if (!items.length) return;
-  $('confSum').textContent = `${c.global} sur 5 en moyenne`;
+  $('confSum').textContent = inLang(`${c.global} sur 5 en moyenne`, `${c.global} out of 5 on average`);
   const head = $('confGlobal');
-  head.replaceChildren(confDots({ score: c.global, why: [] }), document.createTextNode(` ${c.global} sur 5 en moyenne`));
+  head.replaceChildren(confDots({ score: c.global, why: [] }), document.createTextNode(inLang(` ${c.global} sur 5 en moyenne`, ` ${c.global} out of 5 on average`)));
   $('confList').replaceChildren(
     ...items.map((x) => {
       const li = document.createElement('li');
@@ -3112,7 +3116,7 @@ function renderConfidence(r) {
       if (x.why.length) {
         const why = document.createElement('p');
         why.className = 'conf-why';
-        const t = x.why.join(' ; ');
+        const t = x.why.join(inLang(' ; ', '; '));
         why.textContent = t[0].toUpperCase() + t.slice(1) + '.';
         li.append(why);
       }
@@ -3130,17 +3134,17 @@ function renderReview() {
   if (card.hidden) return;
   const off = thumbs.filter((th) => th.off).length;
   const doubt = thumbs.filter((th) => th.doubt && !th.off).length;
-  $('reviewSum').textContent = [`${thumbs.length} vignettes`, doubt ? `${doubt} à vérifier` : '', off ? `${off} retirée${off > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+  $('reviewSum').textContent = [inLang(`${thumbs.length} vignettes`, `${thumbs.length} thumbnails`), doubt ? inLang(`${doubt} à vérifier`, `${doubt} to check`) : '', off ? inLang(`${off} retirée${off > 1 ? 's' : ''}`, `${off} removed`) : ''].filter(Boolean).join(' · ');
   if (doubt) card.open = true;
   $('reviewNote').hidden = !off && !doubt;
   $('reviewNote').textContent = [
     doubt
-      ? `${doubt === 1 ? '1 vignette marquée' : `${doubt} vignettes marquées`} « à vérifier » : d'après la relecture du suivi, ce coureur était ailleurs que toi juste avant. Regarde-${doubt === 1 ? 'la' : 'les'} en premier.`
+      ? inLang(`${doubt === 1 ? '1 vignette marquée' : `${doubt} vignettes marquées`} « à vérifier » : d'après la relecture du suivi, ce coureur était ailleurs que toi juste avant. Regarde-${doubt === 1 ? 'la' : 'les'} en premier.`, `${doubt === 1 ? '1 thumbnail is' : `${doubt} thumbnails are`} marked “to check”: a second look at the tracking suggests this runner was somewhere other than you just before. Look at ${doubt === 1 ? 'it' : 'them'} first.`)
       : '',
     off === 1
-      ? "1 vignette retirée : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après."
+      ? inLang("1 vignette retirée : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après.", '1 thumbnail removed: you count as not visible there, and the steps are estimated from those before and after.')
       : off
-        ? `${off} vignettes retirées : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après.`
+        ? inLang(`${off} vignettes retirées : tu y es compté comme non visible, les pas sont estimés d'après ceux d'avant et d'après.`, `${off} thumbnails removed: you count as not visible there, and the steps are estimated from those before and after.`)
         : '',
   ]
     .filter(Boolean)
@@ -3154,10 +3158,10 @@ function renderReview() {
       b.className = th.doubt ? 'thumb doubt' : 'thumb';
       b.setAttribute('aria-pressed', String(th.off));
       const time = fmt((th.mediaTime - state.start) / slow(), 1);
-      b.setAttribute('aria-label', th.off ? `À ${time} s : pas moi (retiré). Toucher pour rétablir` : `À ${time} s : toucher si ce n'est pas toi`);
+      b.setAttribute('aria-label', th.off ? inLang(`À ${time} s : pas moi (retiré). Toucher pour rétablir`, `At ${time} s: not me (removed). Tap to restore`) : inLang(`À ${time} s : toucher si ce n'est pas toi`, `At ${time} s: tap if this isn't you`));
       const cap = document.createElement('span');
       cap.className = 'thumb-time';
-      cap.textContent = th.off ? 'Pas moi' : th.doubt ? `${time} s · à vérifier` : `${time} s`;
+      cap.textContent = th.off ? inLang('Pas moi', 'Not me') : th.doubt ? inLang(`${time} s · à vérifier`, `${time} s · to check`) : `${time} s`;
       b.append(th.canvas, cap);
       b.addEventListener('click', () => toggleThumb(th));
       return b;
@@ -3181,7 +3185,7 @@ function toggleThumb(th) {
   if (!result.ok) {
     th.off = !th.off;
     $('reviewNote').hidden = false;
-    $('reviewNote').textContent = "Impossible de retirer cette vignette : il ne resterait pas assez d'images pour mesurer la course.";
+    $('reviewNote').textContent = inLang("Impossible de retirer cette vignette : il ne resterait pas assez d'images pour mesurer la course.", "This thumbnail can't be removed: there wouldn't be enough frames left to measure the race.");
     return;
   }
   state.frames = frames;
@@ -3193,7 +3197,7 @@ function toggleThumb(th) {
 
 // ---------- Technique à la pose du pied ----------
 
-const pct = (v) => `${fmt(v * 100, 0)} %`;
+const pct = (v) => inLang(`${fmt(v * 100, 0)} %`, `${fmt(v * 100, 0)}%`);
 const signed = (v, plus, minus) => (Number.isFinite(v) ? `${fmt(Math.abs(v), 0)}° ${v >= 0 ? plus : minus}` : '—');
 const sdeg = (v) => (Number.isFinite(v) ? `${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${fmt(Math.abs(v), 0)}°` : '—');
 
@@ -3201,51 +3205,51 @@ const sdeg = (v) => (Number.isFinite(v) ? `${v < -0.5 ? '−' : v > 0.5 ? '+' : 
 const TECH = [
   {
     key: 'footShare',
-    name: 'Pied devant le bassin',
+    name: inLang('Pied devant le bassin', 'Foot ahead of the pelvis'),
     value: (v) => (Number.isFinite(v.footShare.all) ? pct(v.footShare.all) : '—'),
     side: (v, f) => (Number.isFinite(v.footShare[f]) ? pct(v.footShare[f]) : '—'),
     help: (v) =>
-      "de l'appui se fait avant que le bassin passe au-dessus du pied" +
-      (Number.isFinite(v.footAhead.all) ? ` (pied posé ≈ ${fmt(v.footAhead.all * 100, 0)} cm devant)` : '') +
-      '. Posé loin devant, le pied freine.',
-    ref: () => `Repère en vitesse max : ${fmt(REPERES.footShare.ok[1] * 100, 0)} % au plus.`,
-    accel: "En accélération, le pied se pose d'abord derrière le bassin (les 4 premiers appuis environ), puis de plus en plus devant.",
+      inLang("de l'appui se fait avant que le bassin passe au-dessus du pied", 'of the contact happens before the pelvis passes over the foot') +
+      (Number.isFinite(v.footAhead.all) ? inLang(` (pied posé ≈ ${fmt(v.footAhead.all * 100, 0)} cm devant)`, ` (foot lands ≈ ${fmt(v.footAhead.all * 100, 0)} cm ahead)`) : '') +
+      inLang('. Posé loin devant, le pied freine.', '. Landing far in front, the foot brakes you.'),
+    ref: () => inLang(`Repère en vitesse max : ${fmt(REPERES.footShare.ok[1] * 100, 0)} % au plus.`, `Reference at top speed: ${fmt(REPERES.footShare.ok[1] * 100, 0)}% at most.`),
+    accel: inLang("En accélération, le pied se pose d'abord derrière le bassin (les 4 premiers appuis environ), puis de plus en plus devant.", 'When accelerating, the foot first lands behind the pelvis (roughly the first 4 contacts), then further and further ahead.'),
   },
   {
     key: 'shin',
-    name: 'Tibia à la pose',
-    value: (v) => signed(v.shin.all, "vers l'avant", "vers l'arrière"),
+    name: inLang('Tibia à la pose', 'Shin at touchdown'),
+    value: (v) => signed(v.shin.all, inLang("vers l'avant", 'forward'), inLang("vers l'arrière", 'backward')),
     side: (v, f) => sdeg(v.shin[f]),
-    help: () => "Vers l'avant : genou devant la cheville, le pied pousse. Vers l'arrière : cheville devant le genou, l'appui freine.",
+    help: () => inLang("Vers l'avant : genou devant la cheville, le pied pousse. Vers l'arrière : cheville devant le genou, l'appui freine.", 'Forward: knee ahead of the ankle, the foot pushes. Backward: ankle ahead of the knee, the contact brakes.'),
     ref: () =>
-      `Repère en vitesse max : cheville légèrement devant le genou (${sdeg(REPERES.shin.ok[0])} à ${sdeg(REPERES.shin.ok[1])}) ; même les finalistes mondiaux posent ainsi.`,
-    accel: "En accélération, le tibia est très penché vers l'avant (environ 55° au premier appui), puis se redresse pas après pas.",
+      inLang(`Repère en vitesse max : cheville légèrement devant le genou (${sdeg(REPERES.shin.ok[0])} à ${sdeg(REPERES.shin.ok[1])}) ; même les finalistes mondiaux posent ainsi.`, `Reference at top speed: ankle slightly ahead of the knee (${sdeg(REPERES.shin.ok[0])} to ${sdeg(REPERES.shin.ok[1])}); even world finalists land this way.`),
+    accel: inLang("En accélération, le tibia est très penché vers l'avant (environ 55° au premier appui), puis se redresse pas après pas.", 'When accelerating, the shin leans strongly forward (about 55° at the first contact), then becomes more upright step by step.'),
   },
   {
     key: 'trunk',
-    name: 'Tronc',
-    value: (v) => signed(v.trunk.all, "vers l'avant", 'en arrière'),
+    name: inLang('Tronc', 'Trunk'),
+    value: (v) => signed(v.trunk.all, inLang("vers l'avant", 'forward'), inLang('en arrière', 'backward')),
     side: (v, f) => sdeg(v.trunk[f]),
-    help: () => 'Inclinaison des épaules par rapport aux hanches. En arrière, on court « assis ».',
-    ref: () => `Repère en vitesse max : ${fmt(REPERES.trunk.ok[0], 0)} à ${fmt(REPERES.trunk.ok[1], 0)}° vers l'avant.`,
-    accel: "En accélération, le tronc est penché d'environ 45 à 50° au premier appui, puis se redresse jusqu'au 15e appui environ.",
+    help: () => inLang('Inclinaison des épaules par rapport aux hanches. En arrière, on court « assis ».', 'Lean of the shoulders relative to the hips. Leaning back means running “sitting down”.'),
+    ref: () => inLang(`Repère en vitesse max : ${fmt(REPERES.trunk.ok[0], 0)} à ${fmt(REPERES.trunk.ok[1], 0)}° vers l'avant.`, `Reference at top speed: ${fmt(REPERES.trunk.ok[0], 0)} to ${fmt(REPERES.trunk.ok[1], 0)}° forward.`),
+    accel: inLang("En accélération, le tronc est penché d'environ 45 à 50° au premier appui, puis se redresse jusqu'au 15e appui environ.", 'When accelerating, the trunk leans about 45 to 50° at the first contact, then rises until around the 15th contact.'),
   },
   {
     key: 'thigh',
-    name: 'Cuisse libre à la pose',
-    value: (v) => signed(v.thigh.all, 'devant la hanche', 'derrière la hanche'),
+    name: inLang('Cuisse libre à la pose', 'Swing thigh at touchdown'),
+    value: (v) => signed(v.thigh.all, inLang('devant la hanche', 'ahead of the hip'), inLang('derrière la hanche', 'behind the hip')),
     side: (v, f) => sdeg(v.thigh[f]),
-    help: () => "Genou de l'autre jambe quand le pied se pose. Resté derrière, la jambe revient trop tard vers l'avant.",
+    help: () => inLang("Genou de l'autre jambe quand le pied se pose. Resté derrière, la jambe revient trop tard vers l'avant.", 'Knee of the other leg when the foot lands. If it is still behind, the leg is coming forward too late.'),
     ref: () =>
-      `Repère en vitesse max : genou au moins sous la hanche (${sdeg(REPERES.thigh.ok[0])} ou plus) ; plus il est devant, plus la course est rapide en général.`,
-    accel: "Genou libre qui revient vite vers l'avant : c'est ce qui permet d'enchaîner les appuis.",
+      inLang(`Repère en vitesse max : genou au moins sous la hanche (${sdeg(REPERES.thigh.ok[0])} ou plus) ; plus il est devant, plus la course est rapide en général.`, `Reference at top speed: knee at least under the hip (${sdeg(REPERES.thigh.ok[0])} or more); the further ahead it is, the faster the run in general.`),
+    accel: inLang("Genou libre qui revient vite vers l'avant : c'est ce qui permet d'enchaîner les appuis.", 'A swing knee that comes forward quickly is what lets you link one contact to the next.'),
   },
 ];
 
 const STATUS = {
-  ok: ['Dans la norme', 'i-check'],
-  limite: ['À la limite', 'i-alert'],
-  surveiller: ['À travailler', 'i-alert'],
+  ok: [inLang('Dans la norme', 'Within range'), 'i-check'],
+  limite: [inLang('À la limite', 'Borderline'), 'i-alert'],
+  surveiller: [inLang('À travailler', 'Needs work'), 'i-alert'],
 };
 
 let techPhase = null;
@@ -3257,7 +3261,7 @@ function renderTechnique(r) {
   const phases = tq.available ? tq.phases : [];
   if (!phases.some((p) => p.key === techPhase)) techPhase = (phases.find((p) => p.key === 'vmax') || phases[0])?.key ?? null;
   $('techMeta').textContent = tq.available
-    ? `Mesurée sur ${tq.measured} appui${tq.measured > 1 ? 's' : ''}${tq.threeD ? ', angles lus dans le plan de ta course (squelette 3D)' : ' vus de côté'} · valeurs médianes, pied gauche et pied droit.`
+    ? inLang(`Mesurée sur ${tq.measured} appui${tq.measured > 1 ? 's' : ''}${tq.threeD ? ', angles lus dans le plan de ta course (squelette 3D)' : ' vus de côté'} · valeurs médianes, pied gauche et pied droit.`, `Measured on ${tq.measured} contact${tq.measured > 1 ? 's' : ''}${tq.threeD ? ', angles read in the plane of your run (3D skeleton)' : ' seen from the side'} · median values, left foot and right foot.`)
     : tq.reason;
   // Choix de la phase (seulement si la course a pu être découpée).
   const seg = $('techPhases');
@@ -3266,7 +3270,7 @@ function renderTechnique(r) {
     ...phases.map((p) => {
       const label = document.createElement('label');
       label.innerHTML = `<input type="radio" name="techPhase" value="${p.key}"><span></span>`;
-      label.querySelector('span').textContent = p.key === 'vmax' ? 'Vitesse max' : p.label;
+      label.querySelector('span').textContent = p.key === 'vmax' ? inLang('Vitesse max', 'Top speed') : p.label;
       const input = label.querySelector('input');
       input.checked = p.key === techPhase;
       input.addEventListener('change', () => {
@@ -3283,8 +3287,8 @@ function renderTechList(tq) {
   const phase = tq.available ? tq.phases.find((p) => p.key === techPhase) : null;
   const lead = phase?.values.footShare;
   $('techSum').textContent = phase
-    ? `Pied devant le bassin ${TECH[0].value(phase.values)}${lead?.status ? ` · ${STATUS[lead.status][0].toLowerCase()}` : ''}`
-    : 'non mesurée sur cette vidéo';
+    ? inLang(`Pied devant le bassin ${TECH[0].value(phase.values)}${lead?.status ? ` · ${STATUS[lead.status][0].toLowerCase()}` : ''}`, `Foot ahead of the pelvis ${TECH[0].value(phase.values)}${lead?.status ? ` · ${STATUS[lead.status][0].toLowerCase()}` : ''}`)
+    : inLang('non mesurée sur cette vidéo', 'not measured on this video');
   $('techList').replaceChildren(
     ...(phase
       ? TECH.map((m) => {
@@ -3309,7 +3313,7 @@ function renderTechList(tq) {
           strong.textContent = m.value(v);
           const sides = document.createElement('span');
           sides.className = 'sides';
-          for (const [f, name] of [['G', 'Gauche'], ['D', 'Droit']]) {
+          for (const [f, name] of [['G', inLang('Gauche', 'Left')], ['D', inLang('Droit', 'Right')]]) {
             const s = document.createElement('span');
             s.className = `foot ${f}`;
             s.textContent = `${name} ${m.side(v, f)}`;
@@ -3320,23 +3324,23 @@ function renderTechList(tq) {
           help.textContent = m.help(v);
           const ref = document.createElement('p');
           ref.className = 'tech-ref';
-          ref.textContent = phase.key === 'vmax' ? m.ref() : phase.key === 'accel' ? m.accel : phase.key === 'fin' ? 'À comparer avec la vitesse max : la fatigue fait souvent poser le pied plus loin devant.' : m.ref();
+          ref.textContent = phase.key === 'vmax' ? m.ref() : phase.key === 'accel' ? m.accel : phase.key === 'fin' ? inLang('À comparer avec la vitesse max : la fatigue fait souvent poser le pied plus loin devant.', 'Compare with top speed: fatigue often makes the foot land further ahead.') : m.ref();
           li.append(val, help, ref);
           return li;
         })
       : [])
   );
   const notes = [];
-  if (phase && !tq.phased) notes.push("La vitesse n'est pas connue appui par appui : les mesures portent sur toute la course (ajoute des temps de passage ou une calibration pour les séparer par phase).");
+  if (phase && !tq.phased) notes.push(inLang("La vitesse n'est pas connue appui par appui : les mesures portent sur toute la course (ajoute des temps de passage ou une calibration pour les séparer par phase).", "Speed isn't known contact by contact: the measurements cover the whole race (add split times or a calibration to separate them by phase)."));
   if (phase && !tq.anglesPrecise) {
     notes.push(
-      "Sous 100 images par seconde, l'instant de la pose n'est connu qu'à quelques millisecondes près : tibia et cuisse libre sont donnés à ±10°, sans verdict. Filme au ralenti (120 ou 240 i/s) pour les juger."
+      inLang("Sous 100 images par seconde, l'instant de la pose n'est connu qu'à quelques millisecondes près : tibia et cuisse libre sont donnés à ±10°, sans verdict. Filme au ralenti (120 ou 240 i/s) pour les juger.", 'Below 100 frames per second, the moment of touchdown is only known to within a few milliseconds: shin and swing thigh are given within ±10°, without a verdict. Film in slow motion (120 or 240 fps) to judge them.')
     );
   }
   $('techNote').textContent = notes.join(' ');
   $('techNote').hidden = !notes.length;
   $('btnTechRefs').hidden = !phase;
-  $('btnTechRefs').textContent = 'Repères et vidéos de référence';
+  $('btnTechRefs').textContent = inLang('Repères et vidéos de référence', 'Reference values and videos');
   renderTechExtras(tq, phase);
   // Planche d'images : seulement avec une vraie vidéo.
   $('kinoBlock').hidden = !phase || !video.videoWidth || !state.frames;
@@ -3347,39 +3351,39 @@ function renderTechList(tq) {
 
 /** Mesures complémentaires (genou, talon, bassin, bras) : valeurs et écart gauche / droite, sans verdict. */
 const EXTRA_INFO = {
-  kneeTd: ['°', 1, "180° = jambe tendue. Posé genou fléchi, le pied amortit ; presque tendu, il freine."],
-  kneeGive: ['°', 1, "De combien le genou plie sous la charge pendant l'appui. Moins il plie, plus l'appui est raide et bref."],
-  heelRecovery: ['%', 100, "Hauteur maximale du talon de la jambe libre, en part de la hauteur de hanche. Un talon qui remonte haut ramène la jambe plus vite."],
-  pelvisDrop: ['cm', 100, "Montée et descente du bassin sur un pas : ce qui part vers le haut ne te fait pas avancer."],
-  elbow: ['°', 1, 'Angle moyen du coude sur la foulée.'],
-  armSwing: ['%', 100, "Amplitude de la main d'avant en arrière, en part de la longueur du bras."],
+  kneeTd: ['°', 1, inLang("180° = jambe tendue. Posé genou fléchi, le pied amortit ; presque tendu, il freine.", '180° = straight leg. Landing on a bent knee, the foot absorbs; almost straight, it brakes.')],
+  kneeGive: ['°', 1, inLang("De combien le genou plie sous la charge pendant l'appui. Moins il plie, plus l'appui est raide et bref.", 'How much the knee bends under load during the contact. The less it bends, the stiffer and shorter the contact.')],
+  heelRecovery: ['%', 100, inLang("Hauteur maximale du talon de la jambe libre, en part de la hauteur de hanche. Un talon qui remonte haut ramène la jambe plus vite.", 'Highest point of the swing-leg heel, as a share of hip height. A heel that comes up high brings the leg through faster.')],
+  pelvisDrop: ['cm', 100, inLang("Montée et descente du bassin sur un pas : ce qui part vers le haut ne te fait pas avancer.", "Rise and fall of the pelvis over one step: what goes up doesn't move you forward.")],
+  elbow: ['°', 1, inLang('Angle moyen du coude sur la foulée.', 'Average elbow angle over the stride.')],
+  armSwing: ['%', 100, inLang("Amplitude de la main d'avant en arrière, en part de la longueur du bras.", 'Front-to-back range of the hand, as a share of arm length.')],
 };
 function renderTechExtras(tq, phase) {
   const keys = phase ? Object.keys(EXTRA_INFO).filter((m) => (tq.extras || []).includes(m) && Number.isFinite(phase.values[m]?.all)) : [];
   $('techExtras').hidden = !keys.length;
   if (!keys.length) return;
   $('techExtrasHint').textContent =
-    "Sans verdict : il n'existe pas de norme sûre pour chacune. Suis-les d'une séance à l'autre et regarde l'écart entre tes deux jambes." +
-    (tq.threeD ? '' : ' (Mesurées dans le plan de l’image : fiables de profil seulement.)');
+    inLang("Sans verdict : il n'existe pas de norme sûre pour chacune. Suis-les d'une séance à l'autre et regarde l'écart entre tes deux jambes.", 'No verdict: there is no reliable standard for each of these. Follow them from one session to the next and look at the difference between your two legs.') +
+    (tq.threeD ? '' : inLang(' (Mesurées dans le plan de l’image : fiables de profil seulement.)', ' (Measured in the plane of the picture: only reliable side-on.)'));
   $('techExtraList').replaceChildren(
     ...keys.map((m) => {
       const [unit, mult, help] = EXTRA_INFO[m];
       const v = phase.values[m];
-      const show = (x) => (Number.isFinite(x) ? `${fmt(x * mult, unit === 'cm' ? 1 : 0)} ${unit}`.replace(' °', '°') : '—');
+      const show = (x) => (Number.isFinite(x) ? `${fmt(x * mult, unit === 'cm' ? 1 : 0)} ${unit}`.replace(LANG === 'fr' ? ' °' : / (?=[°%])/, LANG === 'fr' ? '°' : '') : '—');
       const li = document.createElement('li');
       const top = document.createElement('div');
       top.className = 'conf-row';
       const name = document.createElement('span');
       name.className = 'conf-name';
-      name.textContent = MESURES[m].label + (tq.precise?.[m] === false ? ' (indicatif)' : '');
+      name.textContent = MESURES[m].label + (tq.precise?.[m] === false ? inLang(' (indicatif)', ' (indicative)') : '');
       const val = document.createElement('strong');
       val.className = 'extra-value';
       val.textContent = show(v.all);
       top.append(name, val);
       const sides = document.createElement('p');
       sides.className = 'sides';
-      const legWord = MESURES[m].leg === 'libre' ? 'jambe libre ' : '';
-      for (const [f, label] of [['G', 'Gauche'], ['D', 'Droit']]) {
+      const legWord = MESURES[m].leg === 'libre' ? inLang('jambe libre ', 'swing leg, ') : '';
+      for (const [f, label] of [['G', inLang('Gauche', 'Left')], ['D', inLang('Droit', 'Right')]]) {
         if (!Number.isFinite(v[f])) continue;
         const sp = document.createElement('span');
         sp.className = `foot ${f}`;
@@ -3388,14 +3392,14 @@ function renderTechExtras(tq, phase) {
       }
       if (Number.isFinite(v.asym)) {
         const a = document.createElement('span');
-        a.textContent = MESURES[m].asym === 'deg' ? `écart ${fmt(v.asym, 0)}°` : `écart ${fmt(v.asym * 100, 0)} %`;
+        a.textContent = MESURES[m].asym === 'deg' ? inLang(`écart ${fmt(v.asym, 0)}°`, `difference ${fmt(v.asym, 0)}°`) : inLang(`écart ${fmt(v.asym * 100, 0)} %`, `difference ${fmt(v.asym * 100, 0)}%`);
         sides.append(a);
       }
       const p = document.createElement('p');
       p.className = 'conf-why';
       // (Seul repère assez sûr pour être affiché : l'oscillation du bassin.)
       const ref = m === 'pelvisDrop' ? REPERES_INDICATIFS[m] : null;
-      p.textContent = help + (ref ? ` Ordre de grandeur : ${fmt(ref[0] * mult, 0)} à ${fmt(ref[1] * mult, 0)} ${unit}.`.replace(' °', '°') : '');
+      p.textContent = help + (ref ? inLang(` Ordre de grandeur : ${fmt(ref[0] * mult, 0)} à ${fmt(ref[1] * mult, 0)} ${unit}.`, ` Typical range: ${fmt(ref[0] * mult, 0)} to ${fmt(ref[1] * mult, 0)} ${unit}.`).replace(' °', '°') : '');
       li.append(top, sides, p);
       return li;
     })
@@ -3411,7 +3415,7 @@ $('btnKino').addEventListener('click', async () => {
   const box = $('kino');
   if (!keys.length) {
     box.hidden = false;
-    box.textContent = "Pas d'appui assez net pour composer la planche (il faut un pas entier bien vu).";
+    box.textContent = inLang("Pas d'appui assez net pour composer la planche (il faut un pas entier bien vu).", 'No contact is clear enough to build the picture strip (it needs one whole step in clear view).');
     return;
   }
   video.pause();
@@ -3455,7 +3459,7 @@ $('btnKinoSave').addEventListener('click', () => {
     if (!blob) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-foulee.png`;
+    a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-${inLang('foulee', 'stride')}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }, 'image/png');
@@ -3497,15 +3501,15 @@ function renderSplits(r) {
   const first = splits[0];
   const last = splits[splits.length - 1];
   $('splitsSum').textContent =
-    `${fmt(first.from, 0)} → ${fmt(last.to, 0)} m en ${fmt(splits.reduce((a, sp) => a + sp.time, 0), 2)} s` +
-    (splits.length > 1 ? ` · ${splits.length} tronçons` : '');
+    inLang(`${fmt(first.from, 0)} → ${fmt(last.to, 0)} m en ${fmt(splits.reduce((a, sp) => a + sp.time, 0), 2)} s`, `${fmt(first.from, 0)} → ${fmt(last.to, 0)} m in ${fmt(splits.reduce((a, sp) => a + sp.time, 0), 2)} s`) +
+    (splits.length > 1 ? inLang(` · ${splits.length} tronçons`, ` · ${splits.length} sections`) : '');
 }
 
 function renderTable(r) {
-  $('tableSummary').textContent = `${r.contacts.length} appuis, à revoir un par un sur la vidéo`;
+  $('tableSummary').textContent = inLang(`${r.contacts.length} appuis, à revoir un par un sur la vidéo`, `${r.contacts.length} contacts, to review one by one on the video`);
   const tbody = $('table').querySelector('tbody');
-  const FOOT = { G: 'Gauche', D: 'Droit', '?': '?' };
-  const CHECK = { confirmé: "nombre vérifié par l'alternance des pieds", corrigé: "nombre ajusté d'après le pied vu à la reprise" };
+  const FOOT = { G: inLang('Gauche', 'Left'), D: inLang('Droit', 'Right'), '?': '?' };
+  const CHECK = { confirmé: inLang("nombre vérifié par l'alternance des pieds", 'count confirmed by the alternating feet'), corrigé: inLang("nombre ajusté d'après le pied vu à la reprise", 'count adjusted from the foot seen on return') };
   /** Ligne « passage caché » : les pas faits sans être vus, estimés. */
   const hiddenRow = (h) => {
     const tr = document.createElement('tr');
@@ -3513,9 +3517,9 @@ function renderTable(r) {
     const td = document.createElement('td');
     td.colSpan = 14;
     const parts = [
-      `Non visible ${fmt(h.t1 - h.t0, 2)} s`,
-      `≈ ${h.n} pas estimés`,
-      `${fmt(h.time * 1000, 0)} ms` + (Number.isFinite(h.length) ? ` et ≈ ${fmt(h.length, 2)} m par pas` : ' par pas'),
+      inLang(`Non visible ${fmt(h.t1 - h.t0, 2)} s`, `Not visible ${fmt(h.t1 - h.t0, 2)} s`),
+      inLang(`≈ ${h.n} pas estimés`, `≈ ${h.n} steps estimated`),
+      `${fmt(h.time * 1000, 0)} ms` + (Number.isFinite(h.length) ? inLang(` et ≈ ${fmt(h.length, 2)} m par pas`, ` and ≈ ${fmt(h.length, 2)} m per step`) : inLang(' par pas', ' per step')),
     ];
     if (CHECK[h.check]) parts.push(CHECK[h.check]);
     td.textContent = parts.join(' · ');
@@ -3553,8 +3557,8 @@ function renderTable(r) {
           td.append(span);
         } else if (i === cells.length - 1) {
           const notes = [...(st?.flags || [])];
-          if (!c.tdKnown) notes.push(c === r.contacts[0] ? 'début hors vidéo' : 'pose mal vue');
-          else if (!c.toKnown) notes.push(c === r.contacts[r.contacts.length - 1] ? 'fin hors vidéo' : 'décollage mal vu');
+          if (!c.tdKnown) notes.push(c === r.contacts[0] ? inLang('début hors vidéo', 'starts before the video') : inLang('pose mal vue', 'touchdown unclear'));
+          else if (!c.toKnown) notes.push(c === r.contacts[r.contacts.length - 1] ? inLang('fin hors vidéo', 'ends after the video') : inLang('décollage mal vu', 'toe-off unclear'));
           if (notes.length) {
             const span = document.createElement('span');
             span.className = 'flag';
@@ -3593,7 +3597,7 @@ $('btnCsv').addEventListener('click', () => {
   const blob = new Blob(['﻿' + toCSV(state.result)], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-analyse.csv`;
+  a.download = `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-${inLang('analyse', 'analysis')}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
@@ -3648,14 +3652,14 @@ function exportExtracts() {
   const cs = r.contacts;
   // Appuis a à b (rangs dans r.contacts), avec un peu de course avant et après ; les pauses ne portent que sur eux.
   const span = (a, b, label) => ({ label, first: at(cs[a].td - 0.2), last: at(cs[b].to + 0.2), contacts: cs.slice(a, b + 1) });
-  const out = { all: { label: 'Tout', first: zone[0], last: zone[1], contacts: cs } };
+  const out = { all: { label: inLang('Tout', 'All'), first: zone[0], last: zone[1], contacts: cs } };
   const top = cs.flatMap((c, k) => (c.tech?.phase === 'vmax' ? [k] : []));
-  if (top.length >= 2) out.vmax = span(top[0], top[top.length - 1], 'Vitesse max');
+  if (top.length >= 2) out.vmax = span(top[0], top[top.length - 1], inLang('Vitesse max', 'Top speed'));
   if (cs.length >= 6) {
     const now = video.currentTime / s;
     const cur = currentStep(r, now) ?? cs.reduce((a, b) => (Math.abs(b.td - now) < Math.abs(a.td - now) ? b : a));
     const a = clamp(cs.indexOf(cur) - 2, 0, cs.length - 5);
-    out.here = span(a, a + 4, `Appuis ${cs[a].index} à ${cs[a + 4].index}`);
+    out.here = span(a, a + 4, inLang(`Appuis ${cs[a].index} à ${cs[a + 4].index}`, `Contacts ${cs[a].index} to ${cs[a + 4].index}`));
   }
   for (const k of ['vmax', 'here']) if (out[k] && out[k].last - out[k].first < 2) delete out[k];
   return out;
@@ -3703,13 +3707,13 @@ function bandInfo(mediaTime) {
   const r = state.result;
   const now = mediaTime / slow();
   const c = currentStep(r, now);
-  const foot = c && { G: 'gauche', D: 'droit' }[c.foot];
+  const foot = c && { G: inLang('gauche', 'left'), D: inLang('droit', 'right') }[c.foot];
   const values = c ? stepValues(r, c) : {};
   // Chrono : depuis le passage au départ (0 m) s'il est donné, sinon depuis le début de la zone analysée.
   const start = state.passages.find((p) => p.d === 0)?.mediaTime ?? state.frames[0].mediaTime;
   return {
-    step: c ? `Appui ${c.index}` : null,
-    sub: foot ? `pied ${foot}` : '',
+    step: c ? inLang(`Appui ${c.index}`, `Contact ${c.index}`) : null,
+    sub: foot ? inLang(`pied ${foot}`, `${foot} foot`) : '',
     foot: c?.foot ?? null,
     cells: stepFields(r).map(([key, label]) => [label, ...(values[key] || ['—', ''])]),
     clock: [fmt((mediaTime - start) / slow(), 2), 's'],
@@ -3753,9 +3757,9 @@ async function exportPreview() {
   drawExportFrame(canvas.getContext('2d'), setup, j, mediaTime, setup.holds[j] > 0);
   const secs = setup.duration;
   const speed = Number(exportChoice('exportSpeed'));
-  const how = [speed > 1 ? `ralenti ×${speed}` : '', setup.pauses ? `${setup.pauses} pause${setup.pauses > 1 ? 's' : ''}` : ''].filter(Boolean);
+  const how = [speed > 1 ? inLang(`ralenti ×${speed}`, `slow motion ×${speed}`) : '', setup.pauses ? `${setup.pauses} pause${setup.pauses > 1 ? 's' : ''}` : ''].filter(Boolean);
   $('exportInfo').textContent =
-    `${fmt(secs, secs < 10 ? 1 : 0)} s de vidéo${how.length ? ` (${how.join(', ')})` : ''} · ${fmt(plan.fps, plan.fps % 1 ? 1 : 0)} images/s · ${lay.width} × ${lay.height}`;
+    inLang(`${fmt(secs, secs < 10 ? 1 : 0)} s de vidéo${how.length ? ` (${how.join(', ')})` : ''} · ${fmt(plan.fps, plan.fps % 1 ? 1 : 0)} images/s · ${lay.width} × ${lay.height}`, `${fmt(secs, secs < 10 ? 1 : 0)} s of video${how.length ? ` (${how.join(', ')})` : ''} · ${fmt(plan.fps, plan.fps % 1 ? 1 : 0)} frames/s · ${lay.width} × ${lay.height}`);
 }
 
 function exportStage(name) {
@@ -3764,7 +3768,7 @@ function exportStage(name) {
   $('exportDone').hidden = name !== 'done';
   $('exportCanvas').hidden = name === 'done';
   $('exportResult').hidden = name !== 'done';
-  $('btnExportClose').setAttribute('aria-label', name === 'progress' ? "Annuler et fermer" : 'Fermer');
+  $('btnExportClose').setAttribute('aria-label', name === 'progress' ? inLang("Annuler et fermer", 'Cancel and close') : inLang('Fermer', 'Close'));
 }
 
 function dropExportResult() {
@@ -3786,7 +3790,7 @@ async function openExport() {
   $('exportSpeed').replaceChildren(
     ...choices.map((r) => {
       const label = document.createElement('label');
-      label.innerHTML = `<input type="radio" name="exportSpeed" value="${r}"${r === preferred ? ' checked' : ''}><span>${r === 1 ? 'Aucun' : `×${r}`}</span>`;
+      label.innerHTML = `<input type="radio" name="exportSpeed" value="${r}"${r === preferred ? ' checked' : ''}><span>${r === 1 ? inLang('Aucun', 'None') : `×${r}`}</span>`;
       return label;
     })
   );
@@ -3813,7 +3817,7 @@ async function openExport() {
   $('exportCalibChip').hidden = $('showCalibChip').hidden;
   $('exportError').hidden = true;
   $('btnExportSave').querySelector('use').setAttribute('href', isTouch() ? '#i-upload' : '#i-download');
-  $('btnExportSave').lastChild.textContent = isTouch() ? 'Enregistrer ou partager' : 'Télécharger la vidéo';
+  $('btnExportSave').lastChild.textContent = isTouch() ? inLang('Enregistrer ou partager', 'Save or share') : inLang('Télécharger la vidéo', 'Download the video');
   exportStage('setup');
   $('exportDialog').showModal();
   // Les chiffres de la fiche sont dans la police du dossard : elle doit être chargée avant de dessiner.
@@ -3828,7 +3832,7 @@ async function startExport() {
   error.hidden = true;
   const config = canEncode() ? await encoderConfig(lay.width, lay.height, plan.fps) : null;
   if (!config) {
-    error.textContent = 'Ton navigateur ne sait pas créer de vidéo MP4 : essaie avec Safari ou Chrome, à jour.';
+    error.textContent = inLang('Ton navigateur ne sait pas créer de vidéo MP4 : essaie avec Safari ou Chrome, à jour.', "Your browser can't create MP4 videos: try an up-to-date Safari or Chrome.");
     error.hidden = false;
     return;
   }
@@ -3837,7 +3841,7 @@ async function startExport() {
   canvas.height = lay.height;
   exportStage('progress');
   $('exportProgressBar').style.width = '0%';
-  $('exportProgressLabel').textContent = 'Préparation…';
+  $('exportProgressLabel').textContent = inLang('Préparation…', 'Getting ready…');
   state.exporting = true;
   keepAwake(true);
   exporter.abort = new AbortController();
@@ -3855,7 +3859,7 @@ async function startExport() {
       onProgress: (done, total) => {
         $('exportProgressBar').style.width = `${((100 * done) / total).toFixed(1)}%`;
         const left = (((performance.now() - started) / done) * (total - done)) / 1000;
-        $('exportProgressLabel').textContent = `Image ${done} / ${total}` + (done > 10 && left >= 1 ? ` · environ ${Math.ceil(left)} s restantes` : '');
+        $('exportProgressLabel').textContent = inLang(`Image ${done} / ${total}`, `Frame ${done} / ${total}`) + (done > 10 && left >= 1 ? inLang(` · environ ${Math.ceil(left)} s restantes`, ` · about ${Math.ceil(left)} s left`) : '');
       },
     });
     exporter.blob = blob;
@@ -3865,12 +3869,12 @@ async function startExport() {
     exportStage('done');
     result.play().catch(() => {});
     const mo = blob.size / 1e6;
-    $('exportDoneInfo').textContent = `Ta vidéo est prête : ${fmt(setup.duration, setup.duration < 10 ? 1 : 0)} s, ${fmt(mo, mo < 10 ? 1 : 0)} Mo.`;
+    $('exportDoneInfo').textContent = inLang(`Ta vidéo est prête : ${fmt(setup.duration, setup.duration < 10 ? 1 : 0)} s, ${fmt(mo, mo < 10 ? 1 : 0)} Mo.`, `Your video is ready: ${fmt(setup.duration, setup.duration < 10 ? 1 : 0)} s, ${fmt(mo, mo < 10 ? 1 : 0)} MB.`);
   } catch (err) {
     exportStage('setup');
     if (err.name !== 'AbortError') {
       console.error(err);
-      error.textContent = `La vidéo n'a pas pu être créée (${err.message || err}).`;
+      error.textContent = inLang(`La vidéo n'a pas pu être créée (${err.message || err}).`, `The video couldn't be created (${err.message || err}).`);
       error.hidden = false;
     }
   } finally {
@@ -3886,7 +3890,7 @@ async function startExport() {
 }
 
 function exportFileName() {
-  return `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-annotee.mp4`;
+  return `${state.fileName.replace(/\.[^.]+$/, '') || 'sprint'}-${inLang('annotee', 'annotated')}.mp4`;
 }
 
 async function saveExport() {
@@ -3970,7 +3974,7 @@ async function showDemo() {
   const sim = simulateRun({ fps: 240, camera: { C: [40, -12, 1.5] }, noisePx: 3 });
   const { world, image } = calibrationPoints(sim.cam, 34, 46);
   const result = analyzeRun(sim.frames, { H: computeHomography(image, world), laneY: 0.61, zone: [34, 46] });
-  state.fileName = 'Exemple : course simulée';
+  state.fileName = inLang('Exemple : course simulée', 'Sample: simulated race');
   state.session = null;
   state.result = result;
   state.stale = false;
@@ -3984,6 +3988,15 @@ if (new URLSearchParams(location.search).has('demo')) showDemo();
 showCalMode();
 updateSteps();
 renderHistory();
+
+// ---------- Langue ----------
+
+// Changer de langue rouvre la page : on prévient quand une vidéo ouverte serait à rechoisir.
+$('btnLang')?.addEventListener('click', () => {
+  const question = inLang('Passer en anglais rouvre la page : il faudra rechoisir ta vidéo. Continuer ?', 'Switching to French reopens the page: you will need to choose your video again. Continue?');
+  if (state.url && !confirm(question)) return;
+  setLang(inLang('en', 'fr'));
+});
 
 // ---------- Application installable, utilisable sans réseau ----------
 
