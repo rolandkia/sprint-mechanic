@@ -2267,15 +2267,17 @@ function renderSlowHint(d) {
 
 function showError(msg) {
   // (Sans vidéo ouverte, la barre du bas est cachée : le message va sous « Choisir une vidéo ».)
-  const el = $(document.body.classList.contains('has-video') ? 'runError' : 'fileError');
+  const el = (!document.body.classList.contains('has-video') && $('fileError')) || $('runError');
   el.textContent = msg;
   el.hidden = false;
-  if (el === $('fileError')) el.scrollIntoView({ block: 'nearest' }); // (au-dessus des onglets, sur un petit écran)
+  if (el.id === 'fileError') el.scrollIntoView({ block: 'nearest' }); // (au-dessus des onglets, sur un petit écran)
   if (fs.open) toast(msg, { error: true });
 }
 
 function hideError() {
-  $('runError').hidden = $('fileError').hidden = true;
+  $('runError').hidden = true;
+  // (Réseau lent juste après une mise à jour : la page gardée par le téléphone n'a pas encore ce paragraphe.)
+  if ($('fileError')) $('fileError').hidden = true;
 }
 
 /** Image analysée la plus proche d'un instant de la vidéo. */
