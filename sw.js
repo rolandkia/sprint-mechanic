@@ -2,7 +2,7 @@
 //  - Fichiers de l'app : toujours une version entière, jamais un mélange de deux. À chaque ouverture, toute l'app est
 //    redemandée au réseau. Arrivée en moins de 3 s, c'est elle qui s'ouvre ; sinon la dernière copie s'ouvre tout de
 //    suite, et ce qui finit d'arriver sert à l'ouverture suivante.
-//  - Bibliothèques, modèles et police (versionnés, pour la plupart sur des CDN) : copie locale d'abord.
+//  - Bibliothèques, modèles et police (versionnés, presque tous sur des CDN) : copie locale d'abord.
 const LIBS = 'sprint-video-v1'; // (nom gardé : une mise à jour n'a pas à retélécharger ces mégaoctets)
 const APP = 'sprint-video-app-'; // suivi d'un numéro : une copie de l'app par version
 const WHOLE = 'copie-entiere'; // entrée ajoutée à une copie une fois tous ses fichiers écrits : leur liste
@@ -178,8 +178,8 @@ self.addEventListener('fetch', (event) => {
     const fresh = refresh();
     event.waitUntil(fresh.catch(() => {})); // la suite continue d'arriver après l'ouverture
     answer(openApp(request, fresh));
-  } else if (url.pathname.endsWith('.onnx')) {
-    answer(cacheFirst(request)); // modèle gardé avec les bibliothèques, pas recopié à chaque version
+  } else if (url.pathname.endsWith('.onnx')) { // 4 Mo : une mise à jour de l'app n'a pas à le retélécharger
+    answer(cacheFirst(request));
   } else if (!/\.(mp4|mov|m4v|webm)$/i.test(url.pathname)) { // vidéos : jamais gardées
     answer(fromCopy(request, event.clientId));
   }

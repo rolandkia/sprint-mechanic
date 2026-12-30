@@ -257,16 +257,21 @@ test('passage depuis l’ancien fonctionnement : les bibliothèques restent, les
   assert.equal(await p.file(LIB), 'modèle');
 });
 
-test('le modèle de « Peloton » reste avec les bibliothèques : une nouvelle version ne le redemande pas', async () => {
+test('modèles du suivi en peloton : gardés une fois pour toutes, même après une mise à jour', async () => {
   const p = await withA();
-  const model = 'models/detecteur.onnx';
-  p.site.add[model] = 'le modèle';
-  await p.file(model);
-  p.site.version = 'B';
+  // Leurs vraies adresses : l'un vient du site, l'autre d'un hébergeur de modèles.
+  const models = [...text['js/people.js'].matchAll(/'(?:\.\.\/)?([^']+\.onnx)'/g)].map(([, path]) => path);
+  assert.equal(models.length, 2);
+  for (const model of models) {
+    p.site.add[model] = 'modèle';
+    assert.equal(await p.file(model), 'A');
+  }
+  Object.assign(p.site, { version: 'B', asked: [] });
   assert.equal((await p.open()).versions, 'B');
-  p.site.asked.length = 0;
-  assert.equal(await p.file(model), 'A');
-  assert.deepEqual(p.site.asked, []);
+  p.site.delay = () => Infinity;
+  assert.equal((await p.open()).versions, 'B');
+  for (const model of models) assert.equal(await p.file(model), 'A');
+  assert.ok(!p.site.asked.some((path) => path.endsWith('.onnx')));
 });
 
 test('première installation coupée : le service worker ne prend pas la main', async () => {

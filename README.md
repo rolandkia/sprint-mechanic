@@ -390,7 +390,7 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-L'app est testée sur **139 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+L'app est testée sur **145 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
 course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D, mises à jour de
