@@ -2,6 +2,8 @@
 // S'utilise depuis la console (ou un outil d'automatisation) : await bench.run(0)
 
 import { loadPose, extractPoses, detectPeople } from '../../js/pose.js';
+import { detectRunners, extractPack } from '../../js/peloton.js';
+import { loadPeople } from '../../js/people.js';
 import { relinkTrack } from '../../js/relink.js';
 import { strokeDabs } from '../../js/obstacles.js';
 
@@ -32,6 +34,9 @@ async function load(i) {
   }
   return c;
 }
+
+/** Coureurs proposés sur l'image courante, comme dans l'app : le suivi en peloton a son propre détecteur. */
+const findPeople = async ({ model, region, pack }) => (pack ? detectRunners(video, await loadPeople(), region) : detectPeople(video, { model, region }));
 
 const hip = (pts) => [(pts[69] + pts[72]) / 2, (pts[70] + pts[73]) / 2];
 const height = (pts) => {
@@ -138,34 +143,34 @@ const bench = {
    * Correction « c'est moi, là » comme dans l'app : toucher le point `at` ({ x, y }) à l'instant t. Le coureur dont
    * le cadre contient le point (le plus proche) est désigné, avec sa taille, son maillot et les autres coureurs vus.
    */
-  async touch(i, t, at, { model = 'full' } = {}) {
+  async touch(i, t, at, { model = 'full', pack = false } = {}) {
     await load(i);
     await seek(t);
-    const people = await detectPeople(video, { model });
+    const people = await findPeople({ model, pack });
     const hits = people.filter((p) => at.x >= p.box[0] && at.x <= p.box[2] && at.y >= p.box[1] && at.y <= p.box[3]);
     const q = hits.sort((a, b) => Math.hypot(a.center[0] - at.x, a.center[1] - at.y) - Math.hypot(b.center[0] - at.x, b.center[1] - at.y))[0];
     const others = people.filter((p) => p !== q).map((p) => ({ x: p.center[0], y: p.center[1], size: p.size, color: p.color }));
     return q
-      ? { mediaTime: t, x: q.center[0], y: q.center[1], size: q.size, color: q.color, box: q.box, others }
+      ? { mediaTime: t, x: q.center[0], y: q.center[1], size: q.size, color: q.color, box: q.box, tap: [at.x, at.y], others }
       : { mediaTime: t, x: at.x, y: at.y, size: null, others };
   },
   /**
    * Combien de corrections faut-il ? Rejoue le cas i, touche l'athlète (d'après la vérité) au premier instant
-   * annoté où le suivi est faux, sinon perdu, puis rejoue, jusqu'à `max` touches.
+   * annoté où le suivi est faux, sinon perdu, puis rejoue, jusqu'à `max` touches. pack : suivi en peloton.
    */
-  async correct(i, { max = 6, model = 'full' } = {}) {
+  async correct(i, { max = 6, model = 'full', pack = false } = {}) {
     const c = await load(i);
     const anchors = [];
     const steps = [];
     for (;;) {
-      const r = await bench.run(i, { model, anchors });
+      const r = await bench.run(i, { model, anchors, pack });
       steps.push({ touches: anchors.length, at: anchors.map((a) => a.mediaTime), ok: r.relu.ok, wrong: r.relu.wrongAt, missed: r.relu.missedAt, coverage: r.relu.coverage });
       log(JSON.stringify(steps, null, 1));
       const done = new Set(anchors.map((a) => a.mediaTime));
       const next = [...r.relu.wrongAt, ...r.relu.missedAt].find((t) => !done.has(t));
       if (next === undefined || anchors.length >= max) return steps;
       const g = c.truth.find((p) => p.t === next);
-      anchors.push(await bench.touch(i, g.t, g, { model }));
+      anchors.push(await bench.touch(i, g.t, g, { model, pack }));
       anchors.sort((a, b) => a.mediaTime - b.mediaTime);
     }
   },
@@ -199,8 +204,8 @@ const bench = {
     for (let y = y0 + r, k = 0; y <= y1 - r + 1e-9 || k === 0; y += 1.5 * r, k++) path.push(...(k % 2 ? [[x1 - r, y], [x0 + r, y]] : [[x0 + r, y], [x1 - r, y]]));
     return [{ mediaTime: frameAt(wall.cams, tp).mediaTime, dabs: strokeDabs(path, r) }];
   },
-  /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. */
-  async run(i, { model = 'full', anchors = [], mosaic = true, start, obstacles = [], wall = null } = {}) {
+  /** Rejoue le suivi du cas i et le note, avant et après la relecture dans les deux sens. pack : suivi en peloton. */
+  async run(i, { model = 'full', anchors = [], mosaic = true, start, obstacles = [], wall = null, pack = false } = {}) {
     const c = await load(i);
     // start : autre instant de départ (une seule décision du suivi peut changer toute la suite : un score se juge
     // sur plusieurs départs). L'athlète y est désigné d'après l'instant annoté le plus proche.
@@ -209,7 +214,7 @@ const bench = {
     const at = start == null ? c.target : near;
     await seek(s0);
     // (region : la zone zoomée dans l'app pour désigner un athlète trop petit à l'image, [x0, y0, x1, y1].)
-    const people = await detectPeople(video, { model, region: c.region });
+    const people = await findPeople({ model, region: c.region, pack });
     // Comme dans l'app (personAt) : le point touché tombe dans le cadre du coureur, à une marge près ; plusieurs
     // cadres : celui dont le centre est le plus proche, en tailles.
     const hits = people.filter((q) => {
@@ -222,18 +227,19 @@ const bench = {
     // Athlète que la détection n'a pas trouvé : désigné comme dans l'app par un cadre tracé autour de lui (position et
     // taille, sans maillot), et non par le coureur trouvé le plus proche, qui peut être un voisin.
     const target = me
-      ? { x: me.center[0], y: me.center[1], size: me.size, color: me.color, others: others(me) }
+      ? { x: me.center[0], y: me.center[1], size: me.size, color: me.color, box: me.box, tap: [at.x, at.y], others: others(me) }
       : { x: at.x, y: at.y, size: at.size || near.size, others: others(null) };
     const landmarker = await loadPose(model);
-    const finder = mosaic ? await loadPose(model, 'IMAGE') : null;
+    const finder = mosaic || pack ? await loadPose(model, 'IMAGE') : null;
+    const models = pack ? await loadPeople() : null;
     const t0 = performance.now();
     const debug = [];
     fake = wall;
     compAt = -1;
     let frames;
     try {
-      frames = await extractPoses(video, {
-        landmarker, finder, fps: c.fps, slow: 1, t0: s0, t1: c.end ?? video.duration, target, anchors, obstacles, debug,
+      frames = await (pack ? extractPack : extractPoses)(video, {
+        landmarker, finder, models, fps: c.fps, slow: 1, t0: s0, t1: c.end ?? video.duration, target, anchors, obstacles, debug,
         onFrame: (f, done, total) => done % 25 === 0 && log(`${c.name} : image ${done} / ${total}`),
       });
     } finally {

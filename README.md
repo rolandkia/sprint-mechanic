@@ -92,8 +92,10 @@ composants) est dans [DESIGN.md](DESIGN.md).
    prévient aussi quand la vitesse de la vidéo change en cours de route (ralenti d'iPhone incrusté à l'export).
 2. **Désigne-toi au départ** : touche « Me désigner ». Les coureurs présents sur l'image sont repérés et numérotés :
    touche ta vignette (ou ton cadre sur l'image). Pas encore au départ ? Avance d'abord avec la molette. Trop petit ?
-   Zoome, ou trace un cadre autour de toi. Tu passes derrière un mur, des tapis de saut, un panneau ? Mets la vidéo
-   à ce moment, touche « Obstacle » et peins-le du doigt : l'analyse saura que tu es caché là.
+   Zoome, ou trace un cadre autour de toi. D'autres coureurs tout près ? Coche « Peloton serré » sous les vignettes :
+   l'app les suit aussi, c'est plus lent mais elle te confond bien moins souvent avec eux. Tu passes derrière un mur,
+   des tapis de saut, un panneau ? Mets la vidéo à ce moment, touche « Obstacle » et peins-le du doigt : l'analyse
+   saura que tu es caché là.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
      passage**. Pour un 100, 200 ou 400 m, choisis la course et ton couloir, mets la vidéo au bon instant et touche
@@ -109,7 +111,8 @@ composants) est dans [DESIGN.md](DESIGN.md).
    l'échelle de ta taille.
 5. **Vérifie d'un coup d'œil qui a été suivi** : sous le dossard, « C'est bien toi partout ? » montre en vignettes
    la personne suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
-   relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses.
+   relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses. Un
+   voisin a pris ta place ? « Refaire en « Peloton » », sous les vignettes, te laisse te désigner à nouveau.
 6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
    suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur.
 7. **Compare tes séances** : chaque analyse est gardée sur ton appareil (les chiffres, jamais la vidéo), avec
@@ -140,7 +143,8 @@ flowchart LR
    petit à l'image, reste détectable.
 2. **Le mouvement de la caméra** (panoramique, zoom, main qui tremble) est mesuré sur le décor : des blocs
    d'image texturés, hors des coureurs, sont retrouvés d'une image à l'autre, puis un ajustement robuste écarte
-   ceux qui bougent pour de vrai.
+   ceux qui bougent pour de vrai. Quand ils ne s'accordent plus (panoramique très rapide, arrêt net), la recherche
+   repart de zéro, jusqu'à un quart d'image dans chaque sens.
 3. **La stabilisation** ramène chaque squelette dans le repère de la première image : le pied d'appui redevient
    immobile, même si le téléphone a suivi la course.
 4. **Les appuis** sont les périodes où la pointe d'un pied ne bouge plus. Ils alternent gauche / droite, ce qui
@@ -182,12 +186,16 @@ au suivi où l'athlète peut disparaître : perdu contre l'obstacle, et tant qu'
 repris qu'à son bord, pas sur un coureur vu ailleurs. Chaque correction faite d'un toucher relance le suivi
 sur la bonne personne à partir de cette image.
 
+**Dans un peloton serré**, tout cela ne suffit pas : un second suivi, au choix, suit chaque coureur au lieu de choisir
+l'athlète à chaque image (voir « Suivi en peloton »).
+
 ## Technologies
 
 | | |
 |---|---|
 | **Interface** | HTML, CSS et JavaScript natifs (modules ES), sans framework ni étape de construction |
 | **Squelette** | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Pose Landmarker), exécuté dans le navigateur via WebAssembly et WebGL |
+| **Suivi en peloton** | Détecteur de personnes [RTMDet](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) et signature d'apparence [OSNet-AIN](https://github.com/KaiyangZhou/deep-person-reid), exécutés dans le navigateur par [ONNX Runtime Web](https://onnxruntime.ai/) (WebGPU) |
 | **Graphiques** | [Chart.js](https://www.chartjs.org/) |
 | **Vidéo** | Élément `<video>` et Canvas 2D ; cadence lue dans l'en-tête MP4 / MOV |
 | **Typographie** | Big Shoulders Display pour les chiffres et libellés du dossard, Barlow pour le texte (Google Fonts) |
@@ -208,6 +216,74 @@ relit le suivi à partir de toutes les personnes vues à chaque image, sans rien
 - **Reprises douteuses** : si la personne reprise après un trou se trouvait ailleurs que l'athlète quand celui-ci
   était encore suivi, ce sont deux personnes différentes. Rien n'est supprimé d'office : ses vignettes sont
   marquées « à vérifier ».
+
+### Suivi en peloton
+
+Le suivi ordinaire choisit l'athlète à chaque image, parmi les squelettes vus près de l'endroit où il est attendu. Dans
+un peloton, c'est ce choix qui échoue : caché un instant, l'athlète est remplacé par un voisin au maillot semblable. Le
+suivi « Peloton » (« Peloton serré » quand tu te désignes, ou « Suivi » à l'étape 4) raisonne autrement :
+
+- **Chacun garde sa piste** (`js/pack.js`). Un détecteur donne le cadre de chaque personne autour de l'athlète, et
+  chaque coureur est suivi, pas seulement lui. Quelqu'un vu en même temps que l'athlète, à côté de lui, est quelqu'un
+  d'autre : il ne peut plus prendre sa place quand l'athlète disparaît. Sorti de l'image, l'athlète est attendu par le
+  même bord, et au milieu : celui qui filme l'a peut-être rattrapé.
+- **Une signature d'apparence** (`js/people.js`) résume chaque personne en 512 nombres, proches quand la silhouette et la
+  tenue sont les mêmes. Elle sert à reprendre l'athlète après une perte. Et si un voisin lui ressemble durablement plus
+  que la personne suivie, c'est qu'ils ont été confondus : les images passées sont corrigées.
+- **Le squelette est lu tous voisins masqués** (`js/peloton.js`) : MediaPipe ne voit que le cadre de l'athlète, le reste
+  est gris. Au 60 m du banc, il trouve alors un squelette sur 90 % des images où le cadre est bon, au lieu de 35 %.
+- **Une correction vaut aussi pour le passé.** Toucher l'athlète dit que le suivi d'avant était faux : l'app remonte le
+  temps depuis ce toucher et corrige les images jusqu'à l'endroit où l'erreur a commencé.
+- Les coureurs proposés quand tu te désignes viennent du même détecteur : il sépare des coureurs côte à côte que
+  MediaPipe réunit parfois en un seul squelette (juste après le départ du 60 m, il montre les cinq coureurs du groupe là
+  où MediaPipe donne deux cadres faux). Les obstacles peints suivent les mêmes règles que le suivi ordinaire.
+- Il marche aussi avec « Couloirs » : sur la vidéo de référence, la caméra retrouvée est la même, et la longueur des pas
+  aussi juste (2,8 cm d'erreur médiane au lieu de 2,7).
+
+Sur le banc (instants annotés justes / sur un autre coureur / manqués, mêmes départs que plus bas) :
+
+| Vidéo | Suivi simple | Suivi en peloton |
+|---|---|---|
+| 60 m en salle, 6 coureurs, 3 départs | 17 / 22 / 20 | 35 / 16 / 8 |
+| Finale du 100 m de l'Universiade 2015, télévisée | 4 / 8 / 9 | 20 / 0 / 1 |
+| 200 m, 3 départs | 102 / 1 / 11 | 114 / 0 / 0 |
+| 300 m de nuit, 3 départs | 127 / 1 / 19 | 144 / 1 / 2 |
+| Départs de blocs, 4K et portrait | 29 / 3 / 0 | 32 / 0 / 0 |
+| **Total** | **279 / 35 / 59** | **345 / 17 / 11** |
+
+Une septième vidéo sert de contrôle : un 100 m de garçons à Enugu, au Nigeria (Wikimedia Commons), six coureurs côte à
+côte, chacun désigné à son tour, et une caméra qui pivote très vite. Suivi simple : 10 / 18 / 30. En peloton : 39 / 1 / 18.
+C'est bien mieux, pas gagné : dans un peloton aussi serré, il faut encore corriger. (Gardée à l'écart des premiers
+réglages, elle a fait trouver trois défauts depuis : elle n'est plus tout à fait neutre.)
+
+**Avec des corrections**, au 60 m, dans l'app (toucher l'athlète au premier instant faux ou manqué, puis au suivant) :
+
+| Touchers | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| Suivi en peloton | 15 / 3 / 1 | 16 / 0 / 3 | 9 / 7 / 3 | 13 / 1 / 5 | 16 / 2 / 1 | 18 / 0 / 1 | |
+| Suivi simple | 7 / 3 / 9 | 2 / 0 / 17 | 12 / 0 / 7 | 12 / 1 / 6 | 9 / 6 / 4 | 9 / 5 / 5 | 13 / 2 / 4 |
+
+Chaque toucher refait toute la suite : en plein croisement (le deuxième, ici), il peut d'abord la rendre moins bonne.
+
+Un seul essai dépend beaucoup de la chance : au 60 m, selon l'instant de départ, de 5 à 15 instants justes sur 20. Sur
+des centaines de départs rejoués avec des cadres légèrement bruités, la moyenne est de 67 % d'instants justes au 60 m (et
+17 % sur un autre coureur), de 58 % à Enugu (et 24 %). C'est cette moyenne qui départage deux règles, pas un passage du
+banc.
+
+**Ce qu'il coûte.** Une image prend jusqu'à deux fois plus de temps (au 60 m, 126 ms au lieu de 72 sur un MacBook
+Pro M1 Pro), et 18 Mo sont téléchargés la première fois, puis gardés sur l'appareil. Il lui faut WebGPU, donc une page en
+https et un navigateur récent (Chrome, Edge, Safari 26). Sans cela, le réglage est grisé et l'app dit pourquoi : sans
+la puce graphique, une image prendrait 0,2 à 0,6 s sur le même ordinateur. Il fonctionne dans le moteur de Safari sur
+Mac, mais **sa vitesse sur un iPhone n'a pas été mesurée** : c'est pour cela qu'il reste facultatif.
+
+**Ce qui reste difficile** : un voisin du même club, au même maillot, collé à l'athlète (leurs signatures se
+confondent) ; un athlète accroupi et petit avant le départ, que le détecteur ne voit pas toujours ; et un croisement dans
+la seconde qui suit celle où tu te désignes, car c'est là que l'app apprend à te reconnaître.
+
+**Licences des modèles.** RTMDet-nano (OpenMMLab) : Apache 2.0, le fichier et sa licence sont dans `models/`. OSNet-AIN
+(Torchreid) : MIT, téléchargé chez Hugging Face à une version figée ; il a été entraîné sur MSMT17, un jeu d'images
+réservé à la recherche : à vérifier avant un usage commercial. ONNX Runtime : MIT. L'empreinte des deux modèles est
+contrôlée au chargement.
 
 ### Course sur piste, caméra qui pivote
 
@@ -308,7 +384,7 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-L'app est testée sur **116 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+L'app est testée sur **137 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
 course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D, mises à jour de
@@ -357,7 +433,8 @@ c'est encore à confirmer ; au 300 m, c'est l'athlète lui-même qui s'est dési
 | 60 m en salle, 480×272 à 50 i/s, 6 coureurs | 5 sur 20 (2 avant) | 4 (10 avant) | passe sur le voisin du couloir 3, puis sur les coureurs de devant ; coureurs de 50 à 80 px, deux maillots rouges voisins |
 | 300 m de nuit, portrait 30 i/s, téléphone à la main dans les tribunes | 50 sur 53 (48 avant la prévision pendant les pertes, 15 sans la reprise en mosaïque, 0 avant) | 0 (avant : une joggeuse, un spectateur, un passant) | coureur de 50 à 90 px ; il passe sous la caméra au milieu de joggeurs (39-40 s) ; d'autres instants de départ donnent un peu moins (voir plus bas) |
 
-Le 60 m montre la limite actuelle : vidéo très réduite (envoyée par Google Photos) et peloton serré. Le squelette
+Le 60 m montre la limite du suivi simple (le suivi en peloton, décrit plus haut, y répond en grande partie) : vidéo
+très réduite (envoyée par Google Photos) et peloton serré. Le squelette
 n'y est souvent pas trouvé (coureurs de 50 à 60 px), et après quelques images perdues la zone de recherche
 s'élargit assez pour prendre un voisin à une ou deux tailles. Deux corrections ont été essayées puis écartées,
 parce qu'elles cassaient le 200 m :
@@ -557,6 +634,7 @@ await bench.run(4, { start: 3.4 })     // autre instant de départ (l'athlète y
 await bench.run(4, { mosaic: false })  // sans la reprise en mosaïque, pour comparer
 await bench.people(0, 12.3)            // personnes trouvées à 12,3 s, pour annoter la vérité
 await bench.correct(3)                 // combien de touches « c'est moi, là » faut-il ? (une au premier instant faux, puis on rejoue)
+await bench.run(3, { pack: true })     // suivi en peloton (aussi pour bench.correct ; il faut WebGPU)
 // Mur simulé (les vidéos du banc n'en ont pas) : après un passage sans mur du même cas, un rectangle opaque posé
 // sur le décor cache l'athlète de 8 à 8,8 s ; on le rejoue sans, puis avec ce mur peint comme obstacle.
 const wall = bench.wallFor(8)
@@ -583,6 +661,9 @@ js/
   obstacles.js        obstacles peints sur la vidéo (pinceau), posés sur le décor pour le suivi
   analysis.js         moteur : appuis, pas, vitesses, temps de passage (sans dépendance, testé)
   relink.js           relecture du suivi dans les deux sens : trous comblés, croisements, reprises douteuses
+  peloton.js          suivi en peloton, image par image : caméra, personnes vues, squelette lu voisins masqués
+  pack.js             suivi en peloton : une piste par coureur, échanges, corrections (sans dépendance, testé)
+  people.js           suivi en peloton : détecteur de personnes et signature d'apparence (ONNX Runtime Web)
   track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)
   technique.js        posture à la pose du pied, angles 3D, genou, talon, bassin, bras, images clés
   history.js          historique des séances, sur l'appareil
@@ -599,6 +680,7 @@ js/
   mp4.js              cadence exacte lue dans l'en-tête MP4 / MOV
   simulate.js         course simulée (tests et exemple)
 sw.js                 service worker : app installable, utilisable sans réseau, une version entière à la fois
+models/               détecteur de personnes du suivi en peloton, et sa licence
 manifest.webmanifest  nom, couleurs et icônes de l'app installée
 icons/                icônes
 tests/                tests du moteur et des mises à jour (npm test) ; scene.js : images de synthèse d'une piste vue par une caméra connue
@@ -625,7 +707,9 @@ jour.
 ## Confidentialité
 
 Toute l'analyse tourne dans ton navigateur. La vidéo n'est jamais envoyée : seuls le code du site et le modèle de
-squelette (Google, via le CDN jsDelivr) sont téléchargés. L'historique des séances ne contient que des
+squelette (Google, via le CDN jsDelivr) sont téléchargés, plus un second modèle (Hugging Face) pour le suivi en peloton.
+La signature d'apparence des coureurs reste en mémoire le temps de la page : elle n'est ni enregistrée ni envoyée.
+L'historique des séances ne contient que des
 chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer chaque séance.
 
 ## Pistes pour la suite
@@ -639,8 +723,8 @@ chiffres et reste dans le stockage local de ton navigateur ; tu peux supprimer c
 - Au-delà de 3 s de perte (longue occultation), l'erreur de la prévision n'est plus mesurable : l'athlète y est
   encore cherché là où il était à l'écran. Et la zone de reprise ne borne ni les pertes de moins de 8 images, ni
   un suivi erratique (60 m), où se font encore les reprises sur un voisin.
-- Reconnaître l'athlète à plus que la couleur du maillot : un essai sur le short et les chaussettes s'est révélé
-  trop bruité à cette taille d'image ; il faudrait une signature apprise.
+- Suivi en peloton : mesurer sa vitesse sur un iPhone. Si elle convient, en faire le suivi ordinaire.
+- Suivi en peloton : départager deux maillots identiques côte à côte par leur couloir.
 - Analyse plus rapide : lecture continue de la vidéo et calculs hors du fil principal (aujourd'hui 68 ms par image
   sur un ordinateur portable, dont 25 pour le mouvement de caméra).
 - Repérage automatique des marquages de piste pour placer les passages.

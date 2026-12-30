@@ -399,7 +399,7 @@ Pendant qu'on pointe sur la vidéo, il devient la consigne (`.cue`) : fluo cern�
 - **Focus:** anneau encre de 3 px, décalé de 2 px.
 
 ### Chips (options et segments)
-- **Option à voyant:** 36 px (44 px au doigt), coins de 8 px, bordure filet appuyé ; un voyant rond de 11 px. Active : bordure et texte encre, voyant fluo cerné d'encre.
+- **Option à voyant:** 36 px (44 px au doigt), coins de 8 px, bordure filet appuyé ; un voyant rond de 11 px. Active : bordure et texte encre, voyant fluo cerné d'encre. Sert à l'affichage et à « Peloton serré », sous les vignettes des coureurs, sur la ligne de l'aide (au-dessus des vignettes, téléphone couché).
 - **Segments:** piste gris doux ; le choix retenu est un pavé fluo cerné d'encre (2 px), coins de 7 px. Servent aussi d'onglets dans la vidéo en grand, avec une coche quand l'étape est faite.
 - **Verdict:** étiquette de 28 px avec icône : vert, brun ou rouge sur son voile.
 

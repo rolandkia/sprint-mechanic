@@ -147,6 +147,7 @@
             <!-- Ce qu'on touche : les coureurs trouvés et, vidéo en grand, les commandes des étapes, déplacées ici le temps de l'ouverture. -->
             <div class="player-tray" id="playerTray">
               <div class="people-strip" id="peopleStrip" role="group" aria-label="Coureurs trouvés sur l'image" hidden></div>
+              <label class="chip" id="packChip" title="L'app suit aussi tes voisins, pour ne pas te confondre avec eux. Plus lent, et 18 Mo à télécharger la première fois." hidden><input type="checkbox" id="packPick"><span>Peloton serré</span></label>
               <p class="people-help" id="peopleHelp" hidden>Tu n'y es pas&nbsp;? Touche-toi sur l'image, ou zoome.</p>
               <div class="mark-bar" id="markBar" hidden>
                 <div class="mark-panel" id="markZone" data-panel="zone"></div>
@@ -336,6 +337,14 @@
                 <option value="heavy">Maximale (plus lent)</option>
               </select>
             </label>
+            <label class="field">
+              <span>Suivi</span>
+              <select id="suivi">
+                <option value="simple" selected>Simple</option>
+                <option value="peloton">Peloton (plus lent)</option>
+              </select>
+            </label>
+            <p class="hint" id="suiviHint">Si d'autres coureurs passent tout près de toi, choisis « Peloton » : l'app les suit aussi, pour ne pas te confondre avec eux.</p>
           </div>
           </details>
           <div class="slow-hint" id="slowHintVideo" role="status" hidden></div>
@@ -397,6 +406,7 @@
           <p class="hint">Voici la personne suivie, du début à la fin. Touche les vignettes où ce n'est pas toi&nbsp;: ces moments ne compteront pas dans les mesures.</p>
           <div class="thumb-strip" id="thumbStrip" role="group" aria-label="Personne suivie au fil de la course"></div>
           <p class="tech-note" id="reviewNote" hidden></p>
+          <button class="link-btn" id="btnPackAgain" type="button" hidden>Un voisin à ta place&nbsp;? Refaire en «&nbsp;Peloton&nbsp;»</button>
           </div>
         </details>
         <details class="fold" id="confCard" hidden>
@@ -536,7 +546,7 @@
           <li>Le temps affiché est l'écart entre tes deux passages : marque le <strong>départ au coup de pistolet</strong> (pas au premier mouvement) et l'arrivée quand ton buste passe la ligne. Un panneau de chronométrage visible à l'image aide à les caler.</li>
           <li><strong>Ralenti d'iPhone</strong> : le fichier d'origine est en temps réel (120 ou 240 images par seconde), mais une copie exportée peut être ralentie par endroits seulement. L'app te prévient dans ce cas : dans Photos, touche Modifier et rapproche les deux barres du ralenti, ou filme en mode Vidéo à 60 images par seconde.</li>
           <li>Après l'analyse, regarde la bande <strong>« C'est bien toi partout ? »</strong> en tête des résultats : touche les vignettes où ce n'est pas toi, ces moments ne compteront pas dans les mesures.</li>
-          <li>Le squelette part sur un autre coureur ? Touche-toi sur la vidéo pendant l'analyse, ou après coup : mets la vidéo au bon moment, touche <strong>« Corriger le suivi »</strong> puis ton cadre.</li>
+          <li>Le squelette part sur un autre coureur ? Touche-toi sur la vidéo pendant l'analyse, ou après coup : mets la vidéo au bon moment, touche <strong>« Corriger le suivi »</strong> puis ton cadre. Dans un peloton serré, coche <strong>« Peloton serré »</strong> quand tu te désignes : c'est plus lent, mais l'app te confond bien moins avec tes voisins.</li>
           <li>Note au moins deux <strong>temps de passage</strong> : le départ et l'arrivée, ou deux repères connus.</li>
           <li>60 images par seconde minimum ; le ralenti (120 ou 240) donne des temps de contact précis.</li>
           <li>Envoie le fichier d'origine (AirDrop, câble, Drive) : WhatsApp réduit beaucoup la qualité.</li>

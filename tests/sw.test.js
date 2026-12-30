@@ -257,6 +257,18 @@ test('passage depuis l’ancien fonctionnement : les bibliothèques restent, les
   assert.equal(await p.file(LIB), 'modèle');
 });
 
+test('le modèle de « Peloton » reste avec les bibliothèques : une nouvelle version ne le redemande pas', async () => {
+  const p = await withA();
+  const model = 'models/detecteur.onnx';
+  p.site.add[model] = 'le modèle';
+  await p.file(model);
+  p.site.version = 'B';
+  assert.equal((await p.open()).versions, 'B');
+  p.site.asked.length = 0;
+  assert.equal(await p.file(model), 'A');
+  assert.deepEqual(p.site.asked, []);
+});
+
 test('première installation coupée : le service worker ne prend pas la main', async () => {
   const p = phone();
   p.site.delay = (path) => (path === 'js/lanes.js' ? Infinity : 20);
