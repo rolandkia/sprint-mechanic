@@ -1,8 +1,10 @@
 // Graphiques des résultats (Chart.js, chargé globalement dans index.html).
 // Code couleur unique sur toute la page : bleu = pied gauche, orange = pied droit.
 
-const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const FOOT_NAME = { G: 'pied gauche', D: 'pied droit', '?': 'pied ?' };
+import { inLang, NUMBERS } from './i18n.js';
+
+const nf = (d) => new Intl.NumberFormat(NUMBERS, { minimumFractionDigits: d, maximumFractionDigits: d });
+const FOOT_NAME = { G: inLang('pied gauche', 'left foot'), D: inLang('pied droit', 'right foot'), '?': inLang('pied ?', 'foot ?') };
 
 let charts = [];
 if (globalThis.Chart) Chart.defaults.font.family = 'Barlow, system-ui, sans-serif';
@@ -101,10 +103,10 @@ function footBars(canvas, T, contacts, value, { yTitle, digits, unit }) {
     pointStyle: 'rect',
   });
   const feet = ['G', 'D', '?'].filter((f) => rows.some((c) => c.foot === f));
-  const opts = baseOptions(T, { yTitle, xTitle: 'Appui n°', beginAtZero: true });
+  const opts = baseOptions(T, { yTitle, xTitle: inLang('Appui n°', 'Contact no.'), beginAtZero: true });
   opts.skipNull = true;
   opts.plugins.tooltip.callbacks = {
-    title: (items) => `Appui ${items[0].label} · ${items[0].dataset.label}`,
+    title: (items) => inLang(`Appui ${items[0].label} · ${items[0].dataset.label}`, `Contact ${items[0].label} · ${items[0].dataset.label}`),
     label: (item) => ` ${nf(digits).format(item.raw)} ${unit}`,
   };
   if (feet.length < 2) opts.plugins.legend.display = false;
@@ -124,7 +126,7 @@ export function renderCharts(result, els) {
   const steps = contacts.filter((c) => c.step && (freqMode ? c.step.valid : c.step.lengthOk) && Number.isFinite(freqMode ? c.step.freq : c.step.speed));
   const stepSeries = (foot) => ({
     type: 'line',
-    label: `${freqMode ? 'Fréquence' : 'Vitesse'} du pas (${FOOT_NAME[foot]})`,
+    label: inLang(`${freqMode ? 'Fréquence' : 'Vitesse'} du pas (${FOOT_NAME[foot]})`, `Step ${freqMode ? 'frequency' : 'speed'} (${FOOT_NAME[foot]})`),
     data: steps.filter((c) => c.foot === foot).map((c) => ({ x: c.step.t, y: freqMode ? c.step.freq : c.step.speed, index: c.index })),
     showLine: false,
     pointRadius: 5,
@@ -136,7 +138,7 @@ export function renderCharts(result, els) {
     pointStyle: 'circle',
   });
   const feet = ['G', 'D', '?'].filter((f) => steps.some((c) => c.foot === f));
-  const speedOpts = baseOptions(T, { yTitle: unit, xTitle: 'Temps (s)' });
+  const speedOpts = baseOptions(T, { yTitle: unit, xTitle: inLang('Temps (s)', 'Time (s)') });
   speedOpts.scales.x.type = 'linear';
   const ts = [...speedCurve.map((p) => p.t), ...steps.map((c) => c.step.t)];
   if (ts.length) {
@@ -149,8 +151,8 @@ export function renderCharts(result, els) {
     title: (items) => `t = ${nf(2).format(items[0].parsed.x)} s`,
     label: (item) =>
       item.raw.index
-        ? ` ${nf(2).format(item.parsed.y)} ${unit}  — pas vers l'appui ${item.raw.index}`
-        : ` ${nf(2).format(item.parsed.y)} ${unit}  — hanches`,
+        ? inLang(` ${nf(2).format(item.parsed.y)} ${unit}  — pas vers l'appui ${item.raw.index}`, ` ${nf(2).format(item.parsed.y)} ${unit}  — step into contact ${item.raw.index}`)
+        : inLang(` ${nf(2).format(item.parsed.y)} ${unit}  — hanches`, ` ${nf(2).format(item.parsed.y)} ${unit}  — hips`),
   };
   charts.push(
     new Chart(els.speed, {
@@ -158,7 +160,7 @@ export function renderCharts(result, els) {
       data: {
         datasets: [
           ...(freqMode ? [] : [{
-            label: 'Vitesse des hanches (lissée)',
+            label: inLang('Vitesse des hanches (lissée)', 'Hip speed (smoothed)'),
             data: speedCurve.map((p) => ({ x: p.t, y: p.v })),
             borderColor: T.context,
             backgroundColor: T.context,
@@ -180,7 +182,7 @@ export function renderCharts(result, els) {
   // 2. Longueur de chaque pas.
   charts.push(
     footBars(els.length, T, contacts, (c) => (c.step && c.step.lengthOk ? c.step.length : NaN), {
-      yTitle: 'Longueur du pas (m)',
+      yTitle: inLang('Longueur du pas (m)', 'Step length (m)'),
       digits: 2,
       unit: 'm',
     })
@@ -189,7 +191,7 @@ export function renderCharts(result, els) {
   // 3. Temps de contact de chaque appui.
   charts.push(
     footBars(els.contact, T, contacts, (c) => c.contactTime * 1000, {
-      yTitle: 'Temps de contact (ms)',
+      yTitle: inLang('Temps de contact (ms)', 'Contact time (ms)'),
       digits: 0,
       unit: 'ms',
     })

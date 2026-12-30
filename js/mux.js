@@ -1,6 +1,8 @@
 // Fichier MP4 (une piste vidéo H.264, sans son) à partir des images encodées par WebCodecs.
 // Tout est en mémoire : l'index (moov) est placé avant les données, la vidéo se lit avant d'être entièrement chargée.
 
+import { inLang } from './i18n.js';
+
 const ascii = (s) => Array.from(s, (c) => c.charCodeAt(0));
 const u16 = (n) => [(n >>> 8) & 255, n & 255];
 const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -68,7 +70,7 @@ export function avcConfig(sps, pps) {
  */
 export function muxMp4({ width, height, description, samples, timescale = 90000, frameDuration }) {
   const n = samples.length;
-  if (!n) throw new Error('Aucune image à enregistrer.');
+  if (!n) throw new Error(inLang('Aucune image à enregistrer.', 'No frames to save.'));
   // Instants de décodage : les instants d'affichage dans l'ordre (identiques s'il n'y a pas d'images réordonnées).
   const pts = samples.map((s) => s.time);
   const sorted = [...pts].sort((a, b) => a - b);

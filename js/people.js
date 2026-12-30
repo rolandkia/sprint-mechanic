@@ -5,6 +5,7 @@
 // Ils tournent sur la puce graphique (WebGPU) avec ONNX Runtime Web : sans elle, il faudrait 0,2 à 0,6 s par image sur
 // un ordinateur récent, bien plus sur un téléphone.
 
+import { inLang } from './i18n.js';
 import { unit } from './pack.js';
 
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
@@ -29,13 +30,13 @@ export async function canPack() {
 
 async function fetchModel({ url, sha256 }) {
   const response = await fetch(url).catch(() => null);
-  if (!response?.ok) throw new Error('modèle du peloton introuvable');
+  if (!response?.ok) throw new Error(inLang('modèle du peloton introuvable', 'pack model not found'));
   const data = await response.arrayBuffer();
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   if (Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('') !== sha256) {
     // (Page de connexion d'un Wi-Fi public servie à sa place, par exemple : à ne pas garder dans la copie locale.)
     for (const key of (await globalThis.caches?.keys()) || []) await (await caches.open(key)).delete(url);
-    throw new Error('modèle abîmé pendant le téléchargement');
+    throw new Error(inLang('modèle abîmé pendant le téléchargement', 'model damaged during the download'));
   }
   return data;
 }
@@ -74,7 +75,7 @@ async function load() {
         console.error(err);
         loading = null;
         for (const s of sessions.splice(0)) await s.release().catch(() => {});
-        throw Object.assign(new Error("la puce graphique s'est arrêtée"), { advice: "Relance l'analyse" });
+        throw Object.assign(new Error(inLang("la puce graphique s'est arrêtée", 'the graphics chip stopped')), { advice: inLang("Relance l'analyse", 'Run the analysis again') });
       }
     };
   };

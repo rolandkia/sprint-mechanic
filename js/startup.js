@@ -26,7 +26,8 @@ function reload() {
   if (tries >= WAITS.length) return;
   const note = document.createElement('p');
   note.setAttribute('role', 'status');
-  note.textContent = "Mise à jour de l'app…";
+  // (Langue posée au début de index.html : ce fichier ne dépend d'aucun autre.)
+  note.textContent = document.documentElement.lang === 'en' ? 'Updating the app…' : "Mise à jour de l'app…";
   // (Style écrit ici : la feuille de style peut être l'ancienne.)
   note.style.cssText =
     'position:fixed;inset:0;z-index:999;margin:0;display:grid;place-items:center;background:#fff;color:#0b0c0e;font:600 18px Barlow,system-ui,sans-serif';

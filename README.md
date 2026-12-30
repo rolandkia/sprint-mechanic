@@ -37,7 +37,9 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 | **Genou, talon, bassin, bras** | Angle du genou à la pose et son écrasement, retour du talon, oscillation du bassin, coude et balancement des bras, avec l'écart gauche / droite |
 | **Ta foulée en 5 images** | Pose, milieu d'appui, décollage, vol, pose suivante : une planche à enregistrer |
 
-Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel français).
+Chaque appui se revoit sur la vidéo d'un toucher, et tout s'exporte en CSV (format Excel de la langue choisie).
+
+Le site est en **français et en anglais** : la langue du navigateur si c'est le français, sinon l'anglais. Le bouton « EN » / « FR » en haut en change.
 La vidéo se zoome (pincer, boutons + et −, Ctrl + molette) et le mode **Suivre** garde l'athlète au centre de
 l'image, pendant l'analyse comme en relecture image par image.
 
@@ -384,7 +386,7 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-L'app est testée sur **137 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+L'app est testée sur **139 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
 course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D, mises à jour de
@@ -667,6 +669,8 @@ js/
   track.js            géométrie de la piste et position le long du couloir (caméra qui pivote)
   technique.js        posture à la pose du pied, angles 3D, genou, talon, bassin, bras, images clés
   history.js          historique des séances, sur l'appareil
+  i18n.js             langue : inLang('français', 'English') pour les textes du code
+  en.js               traduction anglaise des textes de index.html
   slowmo.js           vidéo ralentie : facteur retrouvé d'après la cadence des pas
   geometry.js         homographie pixels ↔ mètres
   camera.js           caméra en perspective : piste → image, image → piste

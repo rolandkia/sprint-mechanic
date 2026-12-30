@@ -4,6 +4,7 @@
 import { toGray, estimateMotion } from './motion.js';
 import { hueGap } from './relink.js';
 import { wallsForRun, wallsDist } from './obstacles.js';
+import { inLang } from './i18n.js';
 
 const VERSION = '0.10.21';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -62,7 +63,7 @@ export function seek(video, time) {
     };
     const onError = () => {
       video.removeEventListener('seeked', onSeeked);
-      reject(new Error('Lecture de la vidéo impossible.'));
+      reject(new Error(inLang('Lecture de la vidéo impossible.', "The video can't be read.")));
     };
     video.addEventListener('seeked', onSeeked, { once: true });
     video.addEventListener('error', onError, { once: true });
