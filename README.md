@@ -11,10 +11,10 @@ Pas de cellules, pas de capteurs, pas de compte : la vidéo ne quitte jamais ton
 <p align="center">
   <img src="docs/mobile-accueil.png" alt="Écran d'accueil sur téléphone : ajouter la vidéo de sa course" width="250">
   &nbsp;
-  <img src="docs/mobile-resultats.png" alt="Résultats sur téléphone : un panneau sombre avec le chiffre principal en très grand, puis la frise des appuis" width="250">
+  <img src="docs/mobile-resultats.png" alt="Résultats sur téléphone : un dossard blanc à bandeau jaune fluo, le chiffre principal en très grand, puis la frise des appuis" width="250">
 </p>
 <p align="center">
-  <img src="docs/ordinateur-resultats.png" alt="Résultats sur ordinateur : le panneau à gauche, les graphiques dépliés à droite" width="760">
+  <img src="docs/ordinateur-resultats.png" alt="Résultats sur ordinateur : le dossard à gauche, les graphiques dépliés à droite" width="760">
 </p>
 <p align="center"><sub>Captures réalisées avec l'exemple intégré (course simulée).</sub></p>
 
@@ -44,7 +44,7 @@ l'image, pendant l'analyse comme en relecture image par image.
 **Sous la vidéo, une fiche suit le pas en cours**, en gros chiffres : longueur et durée du pas, temps de contact,
 temps de vol, vitesse, puis tronc, tibia, cuisse libre, genou à la pose et pied devant le bassin. Elle reste sur un
 pas jusqu'à l'appui suivant ; pendant l'appui, les angles sont aussi dessinés sur le squelette. Rien ne cache
-l'athlète, et en glissant le curseur de temps l'image suit (sur téléphone, la ligne de mesures défile).
+l'athlète, et en glissant le curseur de temps l'image suit.
 
 **La vidéo annotée s'enregistre** (« Exporter la vidéo », sous la vidéo ou dans les résultats) : la zone analysée,
 redessinée image par image avec le squelette, les appuis numérotés, les angles pendant l'appui et la fiche du pas
@@ -57,21 +57,28 @@ ou partager » ouvre le partage (Photos, Messages, WhatsApp…). Rien n'est envo
 
 ## À quoi ça ressemble
 
-L'interface reprend le **panneau d'affichage du stade** : une page claire, sans cartes, et un seul panneau sombre
-qui porte les chiffres clés.
+L'interface se lit comme un **dossard** : noir sur blanc, pour le plein soleil, avec un seul objet dessiné, la
+feuille épinglée qui porte tes chiffres clés.
 
-- **Le panneau** : le chiffre principal en très grand (le temps si tu as donné tes passages, sinon la vitesse ou
-  la fréquence), puis trois lignes libellé-valeur. Les unités, les voyants de confiance et l'onglet actif sont en
-  ambre ; le rouge est réservé à l'action principale.
-- **La frise des appuis**, sous le panneau : un trait par appui à son instant, bleu pour le pied gauche, vert pour
-  le droit, hachures là où tu n'es pas visible. Un toucher sur la frise ouvre la vidéo sur cet appui.
+- **Le dossard** : le chiffre principal en très grand (le temps si tu as donné tes passages, sinon la vitesse ou
+  la fréquence), puis trois lignes libellé-valeur et la confiance, sur 5, dans le bandeau.
+- **Trois couleurs, trois métiers** : le bouton noir est à toucher, le jaune fluo montre ce qui est choisi ou fait,
+  le rouge signale une erreur. Le pied gauche est bleu et le pied droit orange, partout : vidéo, frise, graphiques,
+  tableau, vidéo exportée (une paire que les daltoniens distinguent aussi).
+- **Un seul bouton dit la suite** : « Me désigner », puis « Marquer mes passages », « Lancer l'analyse », « Voir mes
+  résultats ». Sur ordinateur, il reste visible avec la vidéo, la fiche du pas et les commandes, sans défiler.
+- **Sur téléphone, tout se fait dans la vidéo en grand** : te désigner, marquer tes passages, lancer l'analyse,
+  revoir tes appuis. Une **molette** sous l'image avance d'une image par cran ; ◀ et ▶ maintenus font défiler. Sur
+  ordinateur, les flèches du clavier font de même.
+- **La frise des appuis**, sous le dossard : un trait par appui à son instant, hachures là où tu n'es pas visible. Un
+  toucher sur la frise, ou sur une ligne du tableau, ouvre la vidéo sur cet appui.
 - **Le reste est replié** : vérification du suivi, confiance, temps de passage, technique, graphiques, tableau et
-  séances tiennent chacun sur une ligne avec son résumé, et se déplient au besoin. Sur ordinateur, le panneau
+  séances tiennent chacun sur une ligne avec son résumé, et se déplient au besoin. Sur ordinateur, le dossard
   reste collé à gauche et les graphiques sont dépliés.
 - **Les étapes** forment un accordéon : celle à faire est dépliée, les autres se résument en une ligne
-  (« 50 i/s », « athlète choisi », « 200 m, couloir 1 · 2 passages »).
-- **Un chiffre qui change** après une correction (vignette retirée, passage ajouté) reste allumé en ambre jusqu'au
-  calcul suivant.
+  (« 50 i/s », « athlète choisi », « 2 passages · 200 m »).
+- **Un chiffre qui change** après une correction (vignette retirée, passage ajouté) reste passé au surligneur
+  jusqu'au calcul suivant.
 
 Les trois onglets ne changent pas : Vidéo, Résultats, Conseils. Le détail du système visuel (couleurs, polices,
 composants) est dans [DESIGN.md](DESIGN.md).
@@ -83,20 +90,24 @@ composants) est dans [DESIGN.md](DESIGN.md).
    lit au ralenti (un 240 i/s exporté en 30, par exemple), indique le facteur de ralenti (ici ×8) pour que les
    temps restent réels. Si tu ne le connais pas, l'app le retrouve après l'analyse et te le propose ; elle
    prévient aussi quand la vitesse de la vidéo change en cours de route (ralenti d'iPhone incrusté à l'export).
-2. **Désigne-toi au départ** : touche « C'est moi, ici ». Les coureurs présents sur l'image sont repérés :
-   touche ta vignette sous la vidéo (ou ton cadre sur l'image). Trop petit ? Zoome, ou trace un cadre autour de toi.
-   Tu passes derrière un mur, des tapis de saut, un panneau ? Mets la vidéo à ce moment, touche « Peindre un
-   obstacle » et peins-le du doigt : l'analyse saura que tu es caché là.
+2. **Désigne-toi au départ** : touche « Me désigner ». Les coureurs présents sur l'image sont repérés et numérotés :
+   touche ta vignette (ou ton cadre sur l'image). Pas encore au départ ? Avance d'abord avec la molette. Trop petit ?
+   Zoome, ou trace un cadre autour de toi. Tu passes derrière un mur, des tapis de saut, un panneau ? Mets la vidéo
+   à ce moment, touche « Obstacle » et peins-le du doigt : l'analyse saura que tu es caché là.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
-     passage** — mets la vidéo à l'instant où tu passes un repère connu et touche « Passage ici ». Pour un 100,
-     200 ou 400 m, choisis la course et ton couloir : départ, sortie de virage et arrivée se marquent d'un toucher.
+     passage**. Pour un 100, 200 ou 400 m, choisis la course et ton couloir, mets la vidéo au bon instant et touche
+     « Départ », « Sortie du virage » ou « Arrivée » : le prochain à marquer est en noir. Pour un autre repère,
+     indique sa distance et touche « Marquer 60 m ici ». Un repère marqué passe au jaune, avec son temps : le toucher
+     y ramène la vidéo, la croix le retire.
    - *Couloirs* (ligne droite filmée de côté, téléphone qui pivote sans se déplacer ni zoomer) : rien à mesurer, les
      lignes blanches de la piste servent de règle. Elles sont redessinées en jaune sur la vidéo pour que tu vérifies.
    - *Caméra fixe* : 4 plots au sol à deux distances connues, touchés sur la vidéo. C'est le plus précis.
-4. **Lance l'analyse** avec le bouton rouge, toujours sous le pouce. La vue suit l'athlète de près pendant l'analyse
-   et l'écran reste allumé. Les résultats s'ouvrent sur le panneau.
-5. **Vérifie d'un coup d'œil qui a été suivi** : sous le panneau, « C'est bien toi partout ? » montre en vignettes
+4. **Lance l'analyse** : dès que c'est possible, le bouton est sous ton pouce, sans quitter la vidéo. La vue suit
+   l'athlète de près pendant l'analyse et l'écran reste allumé. Les résultats s'ouvrent sur le dossard. Pressé ? Tu
+   peux te passer des étapes 2 et 3 (« Analyser sans passages ») : l'app suit alors le plus grand coureur, à
+   l'échelle de ta taille.
+5. **Vérifie d'un coup d'œil qui a été suivi** : sous le dossard, « C'est bien toi partout ? » montre en vignettes
    la personne suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
    relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses.
 6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
@@ -104,9 +115,8 @@ composants) est dans [DESIGN.md](DESIGN.md).
 7. **Compare tes séances** : chaque analyse est gardée sur ton appareil (les chiffres, jamais la vidéo), avec
    l'écart par rapport à l'analyse affichée.
 
-Sur téléphone, la vidéo reste épinglée en haut de l'écran pendant que tu règles les étapes. L'app s'installe sur
-l'écran d'accueil et fonctionne ensuite sans réseau (après une première analyse en ligne, qui garde le modèle de
-squelette sur l'appareil).
+L'app s'installe sur l'écran d'accueil et fonctionne ensuite sans réseau (après une première analyse en ligne, qui
+garde le modèle de squelette sur l'appareil ; il se charge dès que la vidéo est ouverte, pendant que tu la regardes).
 
 Pas de vidéo sous la main ? Le bouton « Voir un exemple de résultats » montre une analyse sur une course simulée ;
 l'adresse [sprint-video.vercel.app/?demo](https://sprint-video.vercel.app/?demo) l'ouvre directement.
@@ -180,7 +190,7 @@ sur la bonne personne à partir de cette image.
 | **Squelette** | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Pose Landmarker), exécuté dans le navigateur via WebAssembly et WebGL |
 | **Graphiques** | [Chart.js](https://www.chartjs.org/) |
 | **Vidéo** | Élément `<video>` et Canvas 2D ; cadence lue dans l'en-tête MP4 / MOV |
-| **Typographie** | Big Shoulders Display pour les chiffres et libellés du panneau, Barlow pour le texte (Google Fonts) |
+| **Typographie** | Big Shoulders Display pour les chiffres et libellés du dossard, Barlow pour le texte (Google Fonts) |
 | **Tests** | Lanceur de tests intégré à Node.js (`node --test`) sur des courses simulées |
 | **Hébergement** | Site statique sur Vercel, déployé à chaque `git push` sur `main` |
 
@@ -563,7 +573,7 @@ qui comptent.
 
 ```
 index.html            page unique : vidéo, étapes, résultats, conseils
-css/style.css         style : jetons de couleur, composants du « panneau du stade », téléphone puis ordinateur
+css/style.css         style : jetons de couleur, composants du « dossard », téléphone, vidéo en grand, ordinateur
 js/
   app.js              interface : vues, vidéo, zoom, désignation de l'athlète, passages, résultats
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
@@ -580,6 +590,7 @@ js/
   lanes.js            calage de la caméra sur les lignes des couloirs (sans dépendance, testé)
   lanefeed.js         images de la vidéo données à ce calage
   overlay.js          dessins sur la vidéo (squelette, appuis, repères)
+  wheel.js            molette image par image (écrans tactiles)
   export.js           vidéo annotée : images retenues, cadrage qui suit, fiche du pas, encodage WebCodecs
   mux.js              fichier MP4 (H.264) écrit en mémoire, sans dépendance
   charts.js           graphiques

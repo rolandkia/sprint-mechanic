@@ -1,5 +1,5 @@
 // Graphiques des résultats (Chart.js, chargé globalement dans index.html).
-// Code couleur unique sur toute la page : bleu = pied gauche, vert d'eau = pied droit (l'orange est réservé aux actions).
+// Code couleur unique sur toute la page : bleu = pied gauche, orange = pied droit.
 
 const nf = (d) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const FOOT_NAME = { G: 'pied gauche', D: 'pied droit', '?': 'pied ?' };

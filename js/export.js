@@ -7,8 +7,9 @@ import { muxMp4, splitAnnexB, lengthPrefixed, avcConfig } from './mux.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const even = (v) => Math.max(2, 2 * Math.round(v / 2));
 const DISPLAY = '"Big Shoulders Display", Barlow, system-ui, sans-serif';
-const BOARD = { bg: '#14171a', line: '#2b3136', dim: '#aab2ba', sub: '#8d969e', amber: '#ffb300', white: '#ffffff' };
-const FOOT = { G: '#3d8bf0', D: '#22c58b' };
+// La fiche reprend le dossard de l'app : chiffres noirs sur blanc, bandeau jaune fluo pour le pas en cours et le chrono.
+const BIB = { bg: '#ffffff', lit: '#e3ff2b', ink: '#0b0c0e', ink2: '#474c54', off: '#767c85', line: '#cfd3d8' };
+const FOOT = { G: '#1f66d1', D: '#d45b00' }; // (couleurs de la page, plus foncées que celles posées sur l'image)
 
 /** Le navigateur sait-il encoder une vidéo image par image ? (Safari 16.4, Chrome 94, Firefox 130 et plus récents) */
 export const canEncode = () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
@@ -177,7 +178,7 @@ function dot(ctx, x, y, r, foot) {
   ctx.fill();
 }
 
-/** Valeur (gros chiffres) et unité (ambre) qui tiennent dans `room` pixels : la taille baisse au besoin. */
+/** Valeur (gros chiffres) et unité qui tiennent dans `room` pixels : la taille baisse au besoin. */
 function valueFit(ctx, value, unit, room, size, unitSize) {
   ctx.font = `800 ${size}px ${DISPLAY}`;
   let vw = ctx.measureText(value).width;
@@ -191,63 +192,77 @@ function valueFit(ctx, value, unit, room, size, unitSize) {
   return { size, vw, uw };
 }
 
-/** Colonne à droite de l'image : chrono en grand, appui en cours, puis une ligne par mesure (comme le panneau). */
+/** Colonne à droite de l'image : chrono en grand et appui en cours dans le bandeau, puis une ligne par mesure. */
 function drawSide(ctx, x0, H, panel, info) {
   const { u, w } = panel;
-  ctx.fillStyle = BOARD.bg;
+  const edge = Math.max(2, Math.round(2.5 * u)); // trait noir du dossard
+  ctx.fillStyle = BIB.bg;
   ctx.fillRect(x0, 0, w, H);
   const px = x0 + 14 * u;
   const right = x0 + w - 14 * u;
   const inner = right - px;
-  let y = 14 * u;
+  const clockBase = 48 * u;
+  const titleBase = (info.clock ? clockBase + 16 * u : 14 * u) + 14 * u;
+  const band = titleBase + 30 * u;
+  ctx.fillStyle = BIB.lit;
+  ctx.fillRect(x0, 0, w, band);
+  ctx.fillStyle = BIB.ink;
+  ctx.fillRect(x0, band, w, edge);
+  ctx.fillRect(x0, 0, edge, H);
   if (info.clock) {
-    const base = y + 34 * u;
-    const cw = text(ctx, info.clock[0], px, base, { font: `800 ${42 * u}px ${DISPLAY}`, color: BOARD.white });
-    text(ctx, info.clock[1], px + cw + 5 * u, base, { font: `700 ${18 * u}px ${DISPLAY}`, color: BOARD.amber });
-    y = base + 16 * u;
+    const cw = text(ctx, info.clock[0], px, clockBase, { font: `800 ${42 * u}px ${DISPLAY}`, color: BIB.ink });
+    text(ctx, info.clock[1], px + cw + 5 * u, clockBase, { font: `700 ${18 * u}px ${DISPLAY}`, color: BIB.ink });
   }
-  // Appui en cours : « APPUI 12 » en ambre, le pied dessous.
+  // Appui en cours : « APPUI 12 », le pied dessous.
   let x = px;
-  const titleBase = y + 14 * u;
   if (info.foot && FOOT[info.foot]) {
     dot(ctx, x + 5 * u, titleBase - 5 * u, 5 * u, info.foot);
     x += 16 * u;
   }
-  text(ctx, (info.step || 'Pas d’appui').toUpperCase(), x, titleBase, { font: `700 ${16 * u}px ${DISPLAY}`, color: BOARD.amber, spacing: 1.9 * u, maxWidth: right - x });
-  text(ctx, info.step ? info.sub : 'à cet instant', px, titleBase + 19 * u, { font: `600 ${14 * u}px Barlow, system-ui, sans-serif`, color: BOARD.dim, maxWidth: inner });
-  y = titleBase + 32 * u;
+  text(ctx, (info.step || 'Pas d’appui').toUpperCase(), x, titleBase, { font: `700 ${16 * u}px ${DISPLAY}`, color: BIB.ink, spacing: 1.9 * u, maxWidth: right - x });
+  text(ctx, info.step ? info.sub : 'à cet instant', px, titleBase + 19 * u, { font: `600 ${14 * u}px Barlow, system-ui, sans-serif`, color: BIB.ink, maxWidth: inner });
   // Mesures : libellé à gauche, valeur à droite, un filet entre deux lignes.
+  const y = band + edge;
   const n = info.cells.length;
   if (!n) return;
-  const rowH = Math.min(46 * u, (H - 10 * u - y) / n);
+  const rowH = Math.min(46 * u, (H - 8 * u - y) / n);
   const big = Math.min(26 * u, 0.62 * rowH);
   info.cells.forEach(([label, value, unit], k) => {
     const top = y + k * rowH;
-    ctx.fillStyle = BOARD.line;
-    ctx.fillRect(px, top, inner, Math.max(1, Math.round(u)));
+    if (k) {
+      ctx.fillStyle = BIB.line;
+      ctx.fillRect(px, top, inner, Math.max(1, Math.round(u)));
+    }
     const base = top + rowH / 2 + 0.36 * big;
     const unitSize = 0.5 * big;
     // Valeur à droite d'abord : le libellé prend la place qui reste.
     const fit = valueFit(ctx, value, unit, 0.62 * inner, big, unitSize);
     const vx = right - fit.uw - fit.vw;
-    text(ctx, value, vx, base, { font: `800 ${fit.size}px ${DISPLAY}`, color: value === '—' ? BOARD.sub : BOARD.white });
-    if (unit) text(ctx, unit, right, base, { font: `700 ${unitSize}px ${DISPLAY}`, color: BOARD.amber, align: 'right' });
+    text(ctx, value, vx, base, { font: `800 ${fit.size}px ${DISPLAY}`, color: value === '—' ? BIB.off : BIB.ink });
+    if (unit) text(ctx, unit, right, base, { font: `700 ${unitSize}px ${DISPLAY}`, color: BIB.ink2, align: 'right' });
     text(ctx, label.toUpperCase(), px, top + rowH / 2 + 4.5 * u, {
       font: `700 ${12.5 * u}px ${DISPLAY}`,
-      color: BOARD.dim,
+      color: BIB.ink2,
       spacing: 1.2 * u,
       maxWidth: Math.max(10, vx - px - 8 * u),
     });
   });
 }
 
-/** Bande sous l'image : le titre et le chrono, puis les mesures en cases, comme la fiche sous la vidéo de l'app. */
+/** Bande sous l'image : l'appui et le chrono dans le bandeau, puis les mesures en cases. */
 function drawBottom(ctx, y0, W, band, info) {
   const { u, cols } = band;
-  ctx.fillStyle = BOARD.bg;
-  ctx.fillRect(0, y0, W, band.h);
+  const edge = Math.max(2, Math.round(2 * u));
   const px = 14 * u;
-  const titleY = y0 + (12 + 14) * u;
+  const head = 36 * u;
+  const titleY = y0 + 25 * u;
+  ctx.fillStyle = BIB.bg;
+  ctx.fillRect(0, y0, W, band.h);
+  ctx.fillStyle = BIB.lit;
+  ctx.fillRect(0, y0, W, head);
+  ctx.fillStyle = BIB.ink;
+  ctx.fillRect(0, y0, W, edge);
+  ctx.fillRect(0, y0 + head, W, edge);
   let x = px;
   if (info.foot && FOOT[info.foot]) {
     dot(ctx, x + 5 * u, titleY - 5.5 * u, 5 * u, info.foot);
@@ -256,21 +271,21 @@ function drawBottom(ctx, y0, W, band, info) {
   // Le chrono à droite, le titre dans la place qui reste.
   let right = W - px;
   if (info.clock) {
-    right -= text(ctx, info.clock[1], right, titleY, { font: `700 ${13 * u}px ${DISPLAY}`, color: BOARD.amber, align: 'right' }) + 4 * u;
-    right -= text(ctx, info.clock[0], right, titleY, { font: `800 ${22 * u}px ${DISPLAY}`, color: BOARD.white, align: 'right' }) + 16 * u;
+    right -= text(ctx, info.clock[1], right, titleY, { font: `700 ${13 * u}px ${DISPLAY}`, color: BIB.ink, align: 'right' }) + 4 * u;
+    right -= text(ctx, info.clock[0], right, titleY, { font: `800 ${22 * u}px ${DISPLAY}`, color: BIB.ink, align: 'right' }) + 16 * u;
   }
   const title = info.step ? `${info.step}${info.sub ? ` · ${info.sub}` : ''}` : 'Pas d’appui à cet instant';
-  text(ctx, title.toUpperCase(), x, titleY, { font: `700 ${15 * u}px ${DISPLAY}`, color: BOARD.amber, spacing: 1.8 * u, maxWidth: Math.max(10, right - x) });
+  text(ctx, title.toUpperCase(), x, titleY, { font: `700 ${15 * u}px ${DISPLAY}`, color: BIB.ink, spacing: 1.8 * u, maxWidth: Math.max(10, right - x) });
   const gap = 12 * u;
   const cellW = (W - 2 * px - (cols - 1) * gap) / Math.max(1, cols);
   info.cells.forEach(([label, value, unit], k) => {
     const cx = px + (k % cols) * (cellW + gap);
-    const top = y0 + (12 + 18 + 10) * u + Math.floor(k / cols) * 54 * u;
-    text(ctx, label.toUpperCase(), cx, top + 11 * u, { font: `700 ${11 * u}px ${DISPLAY}`, color: BOARD.dim, spacing: 1.1 * u, maxWidth: cellW });
+    const top = y0 + (12 + 18 + 12) * u + Math.floor(k / cols) * 54 * u;
+    text(ctx, label.toUpperCase(), cx, top + 11 * u, { font: `700 ${11 * u}px ${DISPLAY}`, color: BIB.ink2, spacing: 1.1 * u, maxWidth: cellW });
     const fit = valueFit(ctx, value, unit, cellW, 27 * u, 13 * u);
     const base = top + 42 * u;
-    text(ctx, value, cx, base, { font: `800 ${fit.size}px ${DISPLAY}`, color: value === '—' ? BOARD.sub : BOARD.white });
-    if (unit) text(ctx, unit, cx + fit.vw + 3 * u, base, { font: `700 ${13 * u}px ${DISPLAY}`, color: BOARD.amber, maxWidth: Math.max(4, cellW - fit.vw - 3 * u) });
+    text(ctx, value, cx, base, { font: `800 ${fit.size}px ${DISPLAY}`, color: value === '—' ? BIB.off : BIB.ink });
+    if (unit) text(ctx, unit, cx + fit.vw + 3 * u, base, { font: `700 ${13 * u}px ${DISPLAY}`, color: BIB.ink2, maxWidth: Math.max(4, cellW - fit.vw - 3 * u) });
   });
 }
 
@@ -294,11 +309,11 @@ function pauseBadge(c, u) {
   c.font = `700 15px ${DISPLAY}`;
   if ('letterSpacing' in c) c.letterSpacing = '1.8px';
   const w = c.measureText(label).width + 44;
-  c.fillStyle = 'rgba(20, 23, 26, 0.82)';
+  c.fillStyle = 'rgba(11, 12, 14, 0.86)';
   c.beginPath();
   c.roundRect(12, 12, w, 32, 8);
   c.fill();
-  c.fillStyle = BOARD.amber;
+  c.fillStyle = BIB.lit;
   c.fillRect(24, 21, 4, 14);
   c.fillRect(31, 21, 4, 14);
   c.textBaseline = 'middle';

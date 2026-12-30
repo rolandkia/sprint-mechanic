@@ -1,38 +1,33 @@
 ---
 name: Sprint Vidéo
-description: Les chiffres d'une course filmée au téléphone, affichés comme sur le panneau de la ligne d'arrivée.
+description: Les chiffres d'une course filmée au téléphone, écrits en noir sur blanc comme sur un dossard.
 colors:
-  ground: "#f3f5f0"
-  white: "#ffffff"
-  line: "#dde1d8"
-  line-strong: "#c3c9bd"
-  track: "#e6e9e2"
-  ink: "#14171a"
-  ink-2: "#535c56"
-  ink-3: "#8b948d"
-  text-muted: "#646d67"
-  board: "#14171a"
-  board-line: "#2b3136"
-  board-dim: "#aab2ba"
-  board-sub: "#8d969e"
-  lamp-off: "#3a4148"
-  amber: "#ffb300"
-  amber-wash: "#fff1cc"
-  action: "#d93a1e"
-  action-press: "#bf3017"
-  action-ink: "#b52c14"
-  action-wash: "#fbe3dd"
+  ground: "#ffffff"
+  soft: "#e9ebee"
+  line: "#d9dce0"
+  line-strong: "#a5abb3"
+  ink: "#0b0c0e"
+  ink-2: "#474c54"
+  ink-3: "#767c85"
+  text-muted: "#5f656e"
+  press: "#2a2d33"
+  lit: "#e3ff2b"
+  lit-wash: "#f4ffb8"
+  stage: "#0b0c0e"
   good: "#0f7a55"
   good-wash: "#dff2ea"
   warn: "#8f5b00"
+  warn-wash: "#fff1cc"
   critical: "#b3261e"
   critical-wash: "#fbe6e4"
-  critical-text: "#7a1d1d"
-  series-left: "#2a78d6"
-  series-right: "#1baf7a"
-  viz-context: "#8b948d"
-  viz-axis: "#c3c9bd"
-  calib-yellow: "#ffd34d"
+  critical-ink: "#8c1d18"
+  foot-left: "#1f66d1"
+  foot-right: "#d45b00"
+  foot-left-video: "#4aa3ff"
+  foot-right-video: "#ff9a2e"
+  viz-context: "#767c85"
+  viz-grid: "#e4e6ea"
+  viz-axis: "#a5abb3"
 typography:
   display:
     fontFamily: "\"Big Shoulders Display\", Barlow, system-ui, sans-serif"
@@ -40,7 +35,7 @@ typography:
     fontWeight: 800
     lineHeight: 0.86
     letterSpacing: "0"
-  board-number:
+  bib-number:
     fontFamily: "\"Big Shoulders Display\", Barlow, system-ui, sans-serif"
     fontSize: "38px"
     fontWeight: 800
@@ -52,7 +47,7 @@ typography:
     fontWeight: 800
     lineHeight: 1
     letterSpacing: "0"
-  board-label:
+  bib-label:
     fontFamily: "\"Big Shoulders Display\", Barlow, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 700
@@ -82,6 +77,11 @@ typography:
     fontWeight: 500
     lineHeight: 1.5
     fontFeature: "\"tnum\""
+  hint:
+    fontFamily: "Barlow, system-ui, -apple-system, \"Segoe UI\", sans-serif"
+    fontSize: "15px"
+    fontWeight: 500
+    lineHeight: 1.5
   button:
     fontFamily: "Barlow, system-ui, -apple-system, \"Segoe UI\", sans-serif"
     fontSize: "16px"
@@ -99,9 +99,10 @@ rounded:
   tick: "2px"
   mark: "6px"
   segment: "7px"
-  chip: "8px"
+  small: "8px"
   ctl: "10px"
-  board: "14px"
+  bib: "12px"
+  sheet: "18px"
   round: "50%"
 spacing:
   xs: "4px"
@@ -111,85 +112,127 @@ spacing:
   lg: "22px"
   xl: "28px"
 components:
-  board:
-    backgroundColor: "{colors.board}"
-    textColor: "{colors.white}"
-    rounded: "{rounded.board}"
-    padding: "16px 18px 14px"
-  board-title:
-    textColor: "{colors.amber}"
-    typography: "{typography.board-label}"
-  board-unit:
-    textColor: "{colors.amber}"
+  bib:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.bib}"
+    padding: "0 18px 14px"
+  bib-head:
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+    typography: "{typography.bib-label}"
+    padding: "10px 32px 9px"
+  bib-unit:
+    textColor: "{colors.ink-2}"
+  number-changed:
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
   appbar:
-    backgroundColor: "{colors.board}"
-    textColor: "{colors.white}"
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
   tab:
-    textColor: "{colors.board-dim}"
+    textColor: "{colors.ink-2}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.small}"
     height: "40px"
   tab-active:
-    textColor: "{colors.white}"
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
   button-primary:
-    backgroundColor: "{colors.action}"
-    textColor: "{colors.white}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
     typography: "{typography.button}"
     rounded: "{rounded.ctl}"
     padding: "0 20px"
-    height: "56px"
+    height: "54px"
   button-primary-hover:
-    backgroundColor: "{colors.action-press}"
+    backgroundColor: "{colors.press}"
   button-secondary:
+    backgroundColor: "{colors.ground}"
     textColor: "{colors.ink}"
     typography: "{typography.button}"
     rounded: "{rounded.ctl}"
     padding: "0 20px"
     height: "48px"
   button-secondary-pressed:
-    backgroundColor: "{colors.action-wash}"
-    textColor: "{colors.action-ink}"
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+  button-cue:
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.ctl}"
+    height: "54px"
   button-quiet:
     textColor: "{colors.ink-2}"
     typography: "{typography.button}"
     height: "44px"
+  link-button:
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
   chip:
     textColor: "{colors.ink-2}"
     typography: "{typography.label}"
-    rounded: "{rounded.chip}"
+    rounded: "{rounded.small}"
     padding: "0 12px 0 10px"
     height: "36px"
   chip-selected:
     textColor: "{colors.ink}"
   segment-track:
-    backgroundColor: "{colors.track}"
+    backgroundColor: "{colors.soft}"
     rounded: "{rounded.ctl}"
     padding: "4px"
   segment-selected:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.white}"
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.segment}"
     height: "40px"
   input-field:
-    backgroundColor: "{colors.white}"
+    backgroundColor: "{colors.ground}"
     textColor: "{colors.ink}"
     rounded: "{rounded.ctl}"
     padding: "0 14px"
     height: "48px"
   step-mark:
-    backgroundColor: "{colors.board}"
-    textColor: "{colors.white}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
     rounded: "{rounded.mark}"
     size: "30px"
   step-mark-done:
-    backgroundColor: "{colors.good}"
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+  runner-badge:
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.round}"
+    size: "24px"
+  mark-next:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    rounded: "{rounded.small}"
+    height: "52px"
+  mark-saved:
+    backgroundColor: "{colors.lit}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.small}"
+    height: "52px"
+  wheel:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.ctl}"
+    height: "48px"
+  step-board:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.ctl}"
+    padding: "7px 12px 9px"
   verdict-ok:
     backgroundColor: "{colors.good-wash}"
     textColor: "{colors.good}"
     rounded: "{rounded.mark}"
     height: "28px"
   verdict-limite:
-    backgroundColor: "{colors.amber-wash}"
+    backgroundColor: "{colors.warn-wash}"
     textColor: "{colors.warn}"
     rounded: "{rounded.mark}"
     height: "28px"
@@ -199,192 +242,221 @@ components:
     rounded: "{rounded.mark}"
     height: "28px"
   progress:
-    backgroundColor: "{colors.board}"
-    textColor: "{colors.white}"
-    rounded: "{rounded.board}"
-    padding: "14px 18px 16px"
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.bib}"
+    padding: "12px 14px 14px"
 ---
 
 # Design System: Sprint Vidéo
 
 ## Overview
 
-**Creative North Star : « Le panneau du stade »**
+**Creative North Star : « Le dossard »**
 
-Sprint Vidéo affiche les chiffres d'une course comme le panneau de la ligne d'arrivée : un seul panneau anthracite mat, un chiffre en très grand, quelques lignes libellé-valeur, et tout le reste rangé en lignes qui se déplient. La page autour est claire (gris-vert très pâle, `color-scheme: light`), sans cartes ni ombres : ce sont des filets qui séparent les parties. La scène est l'athlète au bord de la piste, téléphone dans une main, en plein soleil ; d'où le fort contraste, les gros chiffres et les cibles tactiles d'au moins 44 px.
+Sprint Vidéo écrit les chiffres d'une course comme on écrit un numéro de dossard : noir sur blanc, en très grand, lisible à dix mètres et en plein soleil. Un seul objet est dessiné, le dossard des résultats : une feuille blanche bordée de noir, un bandeau jaune fluo en tête, quatre trous d'épingle. Tout le reste est une page blanche découpée par des filets, sans cartes, sans ombres, sans surface sombre à part l'image de la vidéo. La scène est l'athlète au bord de la piste, téléphone dans une main, soleil sur l'écran ; d'où le contraste maximal, les gros chiffres et les cibles d'au moins 44 px.
 
-Deux voix typographiques se partagent le travail. Big Shoulders Display, étroite et haute, porte ce que le panneau annonce : chiffres, unités, libellés en capitales espacées, en-têtes de tableau, numéros d'étape. Barlow porte tout ce qui se lit et se touche. L'ambre des afficheurs est la lumière du panneau (unités, ligne d'épreuve, voyants, onglet actif, chiffre qu'une correction vient de changer) ; le rouge tartan est la couleur de l'action ; les données parlent en bleu (pied gauche) et vert (pied droit).
+Trois couleurs ont chacune un métier. Le noir agit : le bouton à toucher maintenant est noir, et il est seul. Le jaune fluo dit ce qui est choisi, actif ou fait : onglet ouvert, course choisie, étape terminée, repère marqué, chiffre qu'une correction vient de changer. Le rouge ne sert qu'aux erreurs. Les données parlent en bleu (pied gauche) et en orange (pied droit), une paire que les daltoniens distinguent aussi.
 
-Ce monde remplace « L'appli au pouce » (fond sable, cartes blanches, Nunito), à la demande de l'athlète : moins chargé, les chiffres tout de suite, et surtout pas un tableau de bord plein de cases.
+L'app guide : un seul bouton porte toujours la prochaine chose à faire, « Me désigner », puis « Marquer mes passages », puis « Lancer l'analyse », puis « Voir mes résultats ». Sur téléphone, tout se fait dans la vidéo en grand, sans jamais revenir à la page entre deux gestes.
+
+Ce monde remplace « Le panneau du stade » (panneau anthracite, ambre, rouge tartan), à la demande de l'athlète : plus pratique, sur téléphone et sur ordinateur, couleurs comprises.
 
 **Key Characteristics:**
-- Page claire sans cartes ni ombres, découpée par des filets de 1 px.
-- Une seule surface sombre porteuse de chiffres : le panneau anthracite à coins de 14 px ; barre d'app et barre d'onglets du même anthracite.
-- Big Shoulders Display 700/800 pour ce que le panneau annonce, Barlow 500/600/700 pour le reste ; chiffres tabulaires partout.
-- Ambre = lumière du panneau ; rouge tartan = action ; bleu et vert = pieds gauche et droit.
-- Tout ce qui n'est pas un chiffre clé est une ligne repliée avec son résumé, à déplier au besoin.
-- Mouvement discret : ressort à l'appui, fondu d'opacité entre vues, chiffre corrigé qui s'allume.
+- Page blanche sans cartes ni ombres, découpée par des filets de 1 px ; noir sur blanc à 19,6:1.
+- Un seul objet dessiné : le dossard, trait noir de 2,5 px, bandeau fluo, quatre trous d'épingle.
+- Big Shoulders Display 700/800 pour ce qu'un dossard porterait, Barlow 500/600/700 pour le reste ; chiffres tabulaires partout.
+- Noir = agir ; jaune fluo = choisi, actif ou fait ; rouge = erreur ; bleu et orange = pieds gauche et droit.
+- Un seul bouton noir par écran, qui porte la prochaine étape.
+- Tout ce qui n'est pas un chiffre clé est une ligne repliée avec son résumé.
 
 ## Colors
 
-Une page presque sans couleur, un anthracite unique, et quatre teintes qui ont chacune un seul métier : ambre, rouge, bleu, vert.
+Du noir, du blanc, et un jaune de brassard. Les couleurs des données sont à part.
 
 ### Primary
-- **Rouge tartan** (action) : remplissage du bouton principal ; aussi le bouton « suivre » enfoncé sur la vidéo, la pastille numérotée d'un coureur, le bord du champ en saisie et de la zone de dépôt survolée. Rien d'autre n'est rempli de rouge.
-- **Rouge appuyé** (action-press) : survol du bouton principal.
-- **Rouge texte** (action-ink) : liens et liens-boutons, bouton-pilule de correction au repos, date de la séance en cours dans l'historique.
-- **Voile rouge** (action-wash) : fond du bouton secondaire enfoncé et de la zone de dépôt survolée.
+- **Encre** (ink) : le texte, et ce qui agit : bouton de la prochaine étape, repère à marquer maintenant, bouton lecture, trait du dossard, anneau de focus. **Encre survolée** (press) : le bouton noir sous la souris.
 
 ### Secondary
-- **Ambre afficheur** (amber) : sur anthracite uniquement, ou comme voyant cerclé d'encre sur la page. Ligne d'épreuve et unités du panneau, voyants de confiance allumés, trait de l'onglet actif, carré de la marque, barre d'avancement de l'analyse, chiffre changé par la dernière correction, anneau de focus sur les surfaces sombres.
-- **Voile ambre** (amber-wash) : halo du chiffre corrigé quand il est sur la page claire ; fond du verdict « à la limite ».
+- **Jaune fluo** (lit) : bandeau du dossard, onglet ouvert, choix retenu d'un sélecteur, étape faite, repère marqué, voyant d'une option active, consigne pendant qu'on pointe, pastille d'un coureur, repère de la molette, grille des plots, remplissage de l'avancement, message de confirmation, chiffre changé par la dernière correction. Jamais seul : un trait ou un texte noir le borde ou le surmonte.
+- **Voile fluo** (lit-wash) : fond passager, l'étape où l'app vient d'amener, le champ à remplir maintenant, la ligne de tableau survolée, la zone de dépôt survolée.
 
 ### Tertiary (données et états)
-- **Bleu pied gauche** (series-left) et **Vert pied droit** (series-right) : traits de la frise des appuis, séries des graphiques, pastilles de pied du tableau. Sur la vidéo, l'overlay emploie des versions plus lumineuses de la même paire (`js/overlay.js`).
-- **Gris contexte** (viz-context) : pied inconnu, série de contexte, hachures des passages non vus ; **viz-axis** pour les axes, **track** pour la grille.
-- **Vert réussi** (good, good-wash) : étape terminée, coche de statut, verdict « ok ».
-- **Brun prudence** (warn) : icône des remarques, drapeau du tableau, texte du verdict « à la limite », cerne d'une vignette douteuse.
-- **Rouge alerte** (critical, critical-wash, critical-text) : verdict « à surveiller » et message d'erreur.
-- **Jaune repère** (calib-yellow) : uniquement les points de calibration.
+- **Bleu pied gauche** (foot-left, 5,4:1 sur blanc) et **Orange pied droit** (foot-right, 4,0:1) : frise, graphiques, pastilles du tableau et de la fiche. Assez pour un tracé, jamais pour du texte. Sur l'image, la même paire en plus lumineux (foot-left-video, foot-right-video), toujours sur un liseré noir. Écart vérifié pour les trois daltonismes (ΔE 27 au moins).
+- **Gris contexte** (viz-context) : pied inconnu, série de contexte ; **viz-axis** et **viz-grid** pour les axes et la grille.
+- **Vert réussi** (good, good-wash) : verdict technique « ok » seulement. Une étape faite est fluo, pas verte.
+- **Brun prudence** (warn, warn-wash) : icône des remarques, vignette douteuse, verdict « à la limite », alerte « vidéo ralentie ».
+- **Rouge alerte** (critical, critical-wash, critical-ink) : message d'erreur et verdict « à surveiller ».
 
 ### Neutral
-- **Gris-vert pâle** (ground) : la page, et le fond des boutons ronds de lecture et des lignes de passage.
-- **Blanc** (white) : champs de saisie, texte sur anthracite et sur rouge.
-- **Filet** (line) : séparateurs de mesures, de remarques, de listes. **Filet appuyé** (line-strong) : bords des étapes et des parties repliées, bordures de champs et d'options, voyant éteint sur la page.
-- **Piste** (track) : fond du sélecteur à segments, des notes de technique, grille des graphiques.
-- **Encre** (ink) : texte, bordure du bouton secondaire, segment choisi, règle de la frise, anneau de focus.
-- **Encre 2** (ink-2) : texte secondaire, résumés, libellés de champ. **Encre 3** (ink-3) : puces de liste, survol des bordures. **text-muted** : références et graduations des graphiques.
-- **Anthracite** (board) : panneau, barre d'app, barre d'onglets, pastille d'étape, cadre vidéo. Même valeur que l'encre.
-- **Filet du panneau** (board-line), **Gris panneau** (board-dim, libellés et onglets inactifs), **Gris sourd** (board-sub, légendes du panneau), **Voyant éteint** (lamp-off).
+- **Blanc** (ground) : la page, le dossard, les champs, les barres.
+- **Gris doux** (soft) : fond des sélecteurs, boutons ronds secondaires, notes, bouton principal indisponible.
+- **Filet** (line) entre deux lignes d'une liste ; **Filet appuyé** (line-strong) entre deux étapes ou deux parties.
+- **Encre 2** (ink-2, 8,6:1) : texte secondaire. **Texte discret** (text-muted, 5,9:1) : références, graduations. **Encre 3** (ink-3, 4,2:1) : bords de champ et tracés, jamais du texte.
+- **Noir de scène** (stage) : le fond autour de l'image. **Verre** (`rgba(11, 12, 14, 0.8)`) : commandes posées sur la vidéo, texte blanc.
 
 ### Named Rules
-**The Ambre-allumé Rule.** L'ambre est une lumière : il n'apparaît que sur l'anthracite, ou en petit voyant cerclé d'encre sur la page claire. Jamais en texte ambre sur fond clair.
+**The Fluo-avec-du-noir Rule.** Le fluo se voit à peine sur le blanc (1,1:1) : il est toujours un fond sous un texte noir, ou une forme cernée de noir. Jamais un texte fluo sur blanc, jamais un trait fluo nu.
 
-**The Rouge-qui-agit Rule.** Le rouge tartan ne remplit que l'action principale ; ailleurs il n'est qu'un texte de lien ou le bord d'un champ en saisie. Jamais une donnée, un titre ni un décor.
+**The Noir-qui-agit Rule.** Un seul bouton plein noir par écran (la lecture mise à part), et il porte la prochaine chose à faire. Quand le repère à marquer est à l'écran, c'est lui qui est noir et le bouton guidé s'efface. Les autres actions sont cernées de noir ou soulignées ; ce qui est choisi est fluo.
 
-**The Deux-pieds Rule.** Pied gauche en bleu, pied droit en vert, partout : vidéo, frise, graphiques, tableau. Aucune autre information ne prend ces deux teintes.
+**The Rouge-des-erreurs Rule.** Le rouge veut dire que quelque chose ne va pas. Jamais un bouton, un lien ni un décor.
+
+**The Deux-pieds Rule.** Pied gauche en bleu, pied droit en orange, partout : vidéo, frise, graphiques, tableau, vidéo exportée. Aucune autre information ne prend ces deux teintes.
+
+**The Liseré-noir Rule.** Tout ce qui est dessiné sur la vidéo (squelette, appuis, repères, angles, grille des plots) porte un liseré noir : l'image peut être une piste rouge, une pelouse ou un panneau blanc.
 
 ## Typography
 
 **Display Font:** Big Shoulders Display (avec Barlow, system-ui, sans-serif)
 **Body Font:** Barlow (avec system-ui, -apple-system, « Segoe UI », sans-serif)
 
-**Character:** Une étroite d'affichage pour ce que le panneau annonce, une grotesque technique pour ce qu'on lit. La première ne sert jamais à écrire une phrase ; la seconde ne porte jamais un chiffre clé. Chiffres tabulaires sur toute la page (`font-variant-numeric: tabular-nums`).
+**Character:** Une étroite de dossard pour les chiffres, une grotesque technique pour ce qu'on lit. La première ne sert jamais à écrire une phrase ; la seconde ne porte jamais un chiffre clé. Chiffres tabulaires sur toute la page.
 
 ### Hierarchy
-- **Display** (800, `clamp(84px, 27vw, 124px)`, interlignage 0,86 ; 116 px à partir de 960 px) : le chiffre vedette du panneau, aligné à gauche, son unité en ambre à 30 px.
-- **Board number** (800, 38 px, interlignage 1) : valeurs des lignes du panneau ; unité à 19 px/700 en ambre.
-- **Number** (800, 28 px) : mesures secondaires sous le panneau, en encre ; unité à 16 px/700 en encre 2.
-- **Board label** (700, 16 px, 0,12em, capitales) : libellés des lignes du panneau en gris panneau ; la ligne d'épreuve est à 15 px, 0,14em, en ambre.
-- **Table head** (700, 13 px, 0,1em, capitales) : en-têtes de tableau. Même famille pour le numéro d'étape (800, 15 px).
-- **Headline** (Barlow 700, 28 px, 1,2 ; 34 px pour l'intro à partir de 960 px, 25 px sous 380 px) : titres de vue.
-- **Title** (Barlow 700, 18 px, 1,3) : titres d'étape et de partie repliée ; sous-titres de graphique et de technique à 16 px.
+- **Display** (800, `clamp(84px, 27vw, 124px)`, interlignage 0,86 ; 116 px à partir de 960 px) : le chiffre vedette du dossard, aligné à gauche, son unité en encre 2 à 30 px.
+- **Bib number** (800, 38 px, interlignage 1) : valeurs des lignes du dossard ; unité à 19 px/700 en encre 2.
+- **Number** (800, 28 px) : mesures secondaires et technique. Sur la fiche du pas : 24 px (21 px dans la vidéo en grand).
+- **Bib label** (700, 16 px, 0,12em, capitales) : libellés des lignes du dossard ; le nom de la course est à 15 px, sur deux lignes au plus.
+- **Table head** (700, 13 px, 0,1em, capitales) : en-têtes de tableau, libellés de l'export. Même famille pour le numéro d'étape (800, 17 px) et le temps écrit sur la molette.
+- **Headline** (Barlow 700, 28 px, 1,2 ; 34 px pour l'intro à partir de 960 px, 26 px sous 380 px) : titres de vue.
+- **Title** (Barlow 700, 18 px, 1,3) : titres d'étape et de partie repliée ; 16 px pour un graphique ou un repère technique.
 - **Body** (Barlow 500, 16 px, 1,5) : texte courant ; aides et remarques à 15 px, largeur max 62ch (66ch dans les conseils).
 - **Button** (Barlow 700, 16 px ; 18 px sur le bouton principal).
 - **Label** (Barlow 700, 14 px) : libellés de champ, options, liens-boutons, temps de lecture.
-- **Caption** (Barlow 600 ou 500, 13 à 14 px, encre 2) : résumés des lignes repliées, légende de la frise, sous-titre de la marque.
+- **Caption** (Barlow 600 ou 500, 13 à 14 px, encre 2) : résumés des lignes repliées, légende de la frise, raccourcis.
+
+Rien sous 12 px.
 
 ### Named Rules
-**The Voix-du-panneau Rule.** Big Shoulders Display est réservée à ce qu'un panneau afficherait : chiffres, unités, libellés courts en capitales espacées, en-têtes de colonnes, numéros. Dès qu'il y a une phrase, c'est Barlow.
+**The Voix-du-dossard Rule.** Big Shoulders Display est réservée à ce qu'un dossard ou une feuille de résultats porterait : chiffres, unités, libellés courts en capitales espacées, en-têtes de colonnes, numéros. Dès qu'il y a une phrase, c'est Barlow.
 
-**The Capitales-au-panneau Rule.** Les capitales espacées sont le matériau natif du panneau et des en-têtes de tableau. Sur la page claire, les titres restent en Barlow, en bas de casse, sans surtitre.
+**The Capitales-au-dossard Rule.** Les capitales espacées restent sur le dossard, la fiche du pas et les en-têtes de tableau. Ailleurs, les titres sont en Barlow, en bas de casse, sans surtitre.
 
 ## Layout
 
-Téléphone d'abord. La barre d'app anthracite occupe toute la largeur ; le contenu tient dans 1180 px avec une gouttière de 16 px (10 px sous 380 px). La page n'a pas de boîtes : chaque vue est une suite verticale de lignes séparées par des filets, avec un retrait de 2 px pour que le texte ne colle pas au filet.
+Téléphone d'abord, et d'abord un petit : l'écran de référence est un iPhone SE dans Safari (375 × 548). Gouttière de 16 px (12 px sous 380 px, 24 px sur ordinateur). La page n'a pas de boîtes : une suite de lignes séparées par des filets.
 
-Vue Résultats : le panneau d'abord, puis la frise des appuis, les mesures secondaires, les remarques, puis les parties repliées (62 px de haut au minimum, titre et résumé sur une ligne chacun, chevron à droite qui pivote à l'ouverture). Vue Vidéo : la vidéo, puis les étapes numérotées, chacune une ligne repliable de 58 px ; celle à faire est dépliée. Sur téléphone, la vidéo chargée reste épinglée en haut sur le fond de page, soulignée d'un filet, et le bouton principal reste fixé au-dessus de la barre d'onglets (64 px plus la zone sûre), adouci par un fondu vers le fond de page.
+**Téléphone, la page.** Barre d'app, aperçu de la vidéo, bouton de la prochaine étape fixé au-dessus des onglets. L'aperçu ne sert qu'à se repérer : le toucher l'ouvre en grand. Les étapes numérotées sont dessous, celle à faire est dépliée. Pendant l'analyse, il ne reste que la vidéo, l'avancement et « Annuler ».
 
-À partir de 960 px : la barre d'onglets du bas disparaît au profit d'onglets dans la barre d'app collante ; la vue Vidéo passe en deux colonnes (vidéo collante, étapes sur 380 px) ; la vue Résultats place le panneau et ses mesures dans une colonne collante de 400 px, les parties repliées à droite, avec 28 px entre les deux ; les graphiques vont par deux, 22 px d'écart.
+**Téléphone, la vidéo en grand** (`.stage.fs`). C'est là que tout se fait. En haut, fermer et les onglets « Toi », « Passages » (ou « Plots »), « Affichage » ; quand on pointe, la consigne prend leur place et la lecture s'efface devant le zoom. L'image, le curseur, la molette. En bas, une seule suite de boutons, et « Lancer l'analyse » dès que c'est possible. Trois agencements :
+- vidéo en largeur, téléphone debout : l'image en haut, les commandes dessous ;
+- vidéo en hauteur, téléphone debout (`.tall`) : l'image garde la hauteur, les boutons se rangent dans une colonne de 142 px au moins à sa droite ;
+- téléphone couché : l'image à gauche, les commandes dans une colonne de 300 à 350 px à droite, « fermer » sur l'image. En relecture, la fiche du pas remplit la colonne : les options passent sous l'image, ou à gauche d'une vidéo en hauteur.
 
-Rythme observé : 4, 8, 12, 16, 22, 28 px.
+Une liste de boutons plus longue que l'écran s'estompe sur ses 14 derniers pixels pour montrer qu'elle continue, et seulement dans ce cas.
+
+**Ordinateur** (dès 960 px). Onglets dans la barre d'app collante. Vidéo collante à gauche, étapes sur 360 à 440 px à droite, le bouton de la prochaine étape collé en bas de la colonne. À 1280 × 800, la vidéo, la fiche du pas, la lecture, les options et le bouton tiennent sans défiler (`--rest` réserve leur place). Pendant qu'on se désigne, les vignettes de 72 px prennent la place des options ; pendant l'analyse, la lecture est grisée. Dès 1180 px, une vidéo en hauteur prend toute la hauteur et ses commandes se rangent à sa droite. Contenu jusqu'à 1560 px de large. Résultats : dossard collant à gauche (380 à 440 px), parties repliées à droite.
+
+**Résultats.** Le dossard, « Revoir mes appuis » et « Exporter la vidéo annotée », la frise des appuis, les mesures secondaires, les remarques, puis les parties repliées (62 px de haut au minimum, titre et résumé, chevron).
+
+Rythme : 4, 8, 12, 16, 22, 28 px.
 
 ## Elevation & Depth
 
-Aucune ombre portée : `--shadow` et `--shadow-lift` valent `none`. La profondeur se lit par contraste de surface (l'anthracite sur la page claire) et par les filets. Les `box-shadow` qui subsistent sont des traits et des cernes nets, sans flou.
+Aucune ombre portée. La profondeur se lit par le trait : 2,5 px pour le dossard et la fenêtre d'export, 2 px pour les barres, la fiche du pas, la molette et l'avancement, 1,5 px pour les contrôles, 1 px pour les filets.
 
 ### Shadow Vocabulary
-- **Trait d'onglet** (`box-shadow: inset 0 -3px 0 var(--amber)` ; `inset 0 3px 0` dans la barre du bas) : marque l'onglet actif.
-- **Filet d'épinglage** (`box-shadow: 0 1px 0 var(--line-strong)`) : sous la vidéo épinglée sur téléphone.
-- **Cerne de voyant** (`box-shadow: 0 0 0 1.5px var(--ink)`) : autour du voyant ambre d'une option active.
-- **Halo corrigé** (`box-shadow: 0 0 0 6px var(--amber-wash)`) : autour d'un chiffre changé, sur la page claire.
-- **Cerne de doute** (`box-shadow: 0 0 0 3px var(--warn)`) : vignette de suivi à vérifier.
+Les `box-shadow` qui subsistent sont des traits ou des aplats nets, sans flou, sauf le dernier.
+- **Trait de barre** (`inset 0 -2px 0 var(--ink)`) : sous la barre d'app.
+- **Cerne d'étape faite** (`inset 0 0 0 2px var(--ink)`) : autour de la pastille fluo.
+- **Débord surligné** (`0 0 0 5px var(--lit)`) : le surligneur dépasse le chiffre changé.
+- **Cerne de doute** (`0 0 0 3px var(--warn)`) : vignette de suivi à vérifier.
+- **Fond de bouton collé** (`0 10px 0, 0 -6px 6px var(--ground)`) : détache « Lancer l'analyse » de la liste qui défile dessous.
 
 ### Named Rules
-**The Sans-ombre Rule.** Rien ne flotte. Une surface se distingue par sa couleur ou par un filet, jamais par une ombre floue.
+**The Sans-ombre Rule.** Rien ne flotte. Une surface se distingue par un trait ou par un filet, jamais par une ombre floue.
 
 ## Shapes
 
-Des coins peu arrondis, d'autant plus petits que l'objet est petit : 14 px pour le panneau, la carte d'avancement et la zone de dépôt ; 10 px pour les boutons, les champs, le cadre vidéo et le fond du sélecteur ; 8 px pour les options, vignettes et étiquettes posées sur la vidéo ; 7 px pour le segment choisi ; 6 px pour les pastilles d'étape, les verdicts et l'anneau de focus. Les onglets n'ont aucun rayon. Le cercle est réservé aux voyants, aux pastilles de pied, aux boutons de lecture et au curseur.
+Coins peu arrondis, d'autant plus petits que l'objet est petit : 12 px pour le dossard, l'avancement et la zone de dépôt ; 10 px pour les boutons, les champs, la fiche du pas, la molette et la vidéo ; 8 px pour les options, les vignettes, les repères et l'onglet ouvert ; 7 px pour le segment choisi ; 6 px pour les pastilles d'étape et les verdicts. La feuille d'export, sur téléphone, a deux coins de 18 px en haut. Le cercle est réservé aux voyants, aux pastilles, aux boutons de lecture et au curseur.
 
-Bordures : filets de 1 px pour séparer, 1,5 px pour les contrôles, 2 px pour la règle de la frise. Icônes en trait de 2 px à extrémités arrondies, 24 px par défaut (20 px dans les boutons et chevrons).
+Icônes en trait de 2 px à bouts ronds, 24 px par défaut (20 px dans les boutons et chevrons). La marque est un carré fluo cerné de noir, barré de deux traits de foulée ; sur l'écran d'accueil d'un téléphone, l'icône est fluo jusqu'aux bords.
 
 ## Components
 
-### Le panneau (signature)
-Rectangle anthracite à coins de 14 px, marge intérieure 16/18/14 px. En tête, la ligne d'épreuve en capitales ambre, tronquée d'une ellipse, et à droite les cinq voyants de confiance (7 px, ambre allumé ou éteint). Dessous, le chiffre vedette en Display, son unité ambre, puis sa légende en libellé blanc avec une précision en gris sourd. Suivent trois lignes libellé-valeur séparées par des filets du panneau, alignées sur la ligne de base : libellé en capitales gris panneau à gauche, valeur blanche à 38 px et unité ambre à droite. Une ligne de contexte en 13 px gris sourd ferme le panneau. Les lignes entrent en fondu montant de 8 px sur 600 ms, échelonnées de 50 ms.
+### Le dossard (signature)
+Feuille blanche, trait noir de 2,5 px, coins de 12 px. En tête, un bandeau fluo souligné du même trait : le nom de la course en capitales et, à droite, « Confiance » et ses cinq voyants noirs. Quatre trous d'épingle, deux dans le bandeau, deux en bas, dessinés en dégradé radial. Dessous, le chiffre vedette en Display, sa légende, puis des lignes libellé-valeur séparées par des filets appuyés et alignées sur la ligne de base. Une ligne de contexte en 13 px ferme le dossard. Les lignes entrent en fondu montant de 8 px sur 600 ms, échelonnées de 50 ms. La vidéo exportée porte le même objet : bandeau fluo pour le chrono et le pas, chiffres noirs sur blanc.
 
-### Le chiffre allumé
-Un chiffre que la dernière correction a changé reste allumé jusqu'au prochain calcul : ambre et souligné de 3 px sur le panneau ; en encre sur halo voile ambre, souligné d'ambre, sur la page. Il apparaît en fondu de 500 ms.
+### Le chiffre surligné
+Un chiffre que la dernière correction a changé est passé au surligneur jusqu'au prochain calcul : fond fluo qui déborde de 5 px, texte noir, en fondu de 500 ms. Sur la page comme sur le dossard.
 
-### Frise des appuis
-Une règle de temps : un trait d'encre de 2 px, des appuis en bâtons de 17 px (bleu gauche, vert droit, gris inconnu, coins hauts de 2 px), des hachures grises à 135° là où l'athlète n'est pas vu. Légende au-dessus en 13 px : nombre d'appuis, clé des couleurs, durée.
+### Le bouton de la prochaine étape
+Un seul bouton noir, dont le texte dit quoi faire (« Indiquer la cadence », « Me désigner », « Marquer mes passages », « Marquer mon 2e passage », « Placer mes 4 plots », « Lancer l'analyse », « Voir mes résultats », « Relancer l'analyse ») et qui y emmène. Sous lui, souligné, le moyen de s'en passer (« Analyser sans passages »).
+
+Pendant qu'on pointe sur la vidéo, il devient la consigne (`.cue`) : fluo cerné de noir, sans action (« Touche-toi sur la vidéo », « Touche les 4 plots sur la vidéo », « Touche 4 lignes sur la vidéo »), avec « Annuler » à côté. Dans la vidéo en grand, il s'efface dans l'onglet où l'étape se fait : le repère à marquer y porte le noir.
 
 ### Buttons
 - **Shape:** coins de 10 px, bordure de 1,5 px.
-- **Primary:** rouge tartan, texte blanc 700 à 18 px, 56 px de haut ; survol en rouge appuyé. Un seul par écran.
-- **Secondary:** sans fond, bordure et texte encre, 48 px. Enfoncé (`aria-pressed`) : voile rouge, bordure rouge, texte rouge.
+- **Primary:** plein encre, texte blanc 700 à 18 px, 54 px de haut. Un seul par écran. Indisponible : gris doux, texte encre 2.
+- **Secondary:** fond blanc, bordure et texte encre, 48 px. Enfoncé (`aria-pressed`) : fluo. Deux exceptions pendant un geste : « Annuler » reste blanc, « Terminé » est noir.
 - **Quiet:** sans fond ni bordure, texte encre 2, 44 px.
+- **Lien-bouton:** texte encre 700 à 14 px, souligné de 1,5 px, 44 px de haut au doigt.
+- **Boutons ronds de lecture:** cercles de 44 px sur gris doux ; « lecture » plein encre. ◀ et ▶ maintenus font défiler les images.
+- **Double toucher:** un repère marqué ou retiré, une désignation ou un lancement change les boutons sous le doigt ; les touchers sont alors ignorés 400 ms (1 s au lancement), sauf sur la lecture.
 - **Appui:** `scale(0.97)` en 80 ms, retour en ressort `cubic-bezier(0.34, 1.4, 0.5, 1)` sur 400 ms.
-- **Boutons ronds de lecture:** cercles de 44 px sur fond de page ; le grand (56 px) est plein encre, icône blanche.
-- **Lien-bouton:** texte rouge 700 à 14 px, souligné (décalage 3 px) ; en ambre sur le panneau d'avancement.
-- **Focus:** anneau de 3 px encre, décalé de 2 px ; ambre sur les surfaces anthracite, blanc sur la vidéo.
+- **Survol:** à la souris seulement (`@media (hover: hover)`) ; au doigt il resterait allumé.
+- **Focus:** anneau encre de 3 px, décalé de 2 px.
 
 ### Chips (options et segments)
-- **Option à voyant:** 36 px, coins de 8 px, bordure 1,5 px filet appuyé, texte encre 2 en 700, précédée d'un voyant rond de 9 px éteint. Active : bordure et texte encre, voyant ambre cerclé d'encre. Pas de fond.
-- **Segments:** piste gris clair à coins de 10 px et 4 px de marge ; le choix retenu est un pavé encre de 40 px à texte blanc, coins de 7 px, sans ombre.
-- **Verdict:** étiquette de 28 px à coins de 6 px avec icône : vert réussi sur voile vert, brun prudence sur voile ambre, rouge alerte sur voile rouge.
+- **Option à voyant:** 36 px (44 px au doigt), coins de 8 px, bordure filet appuyé ; un voyant rond de 11 px. Active : bordure et texte encre, voyant fluo cerné d'encre.
+- **Segments:** piste gris doux ; le choix retenu est un pavé fluo cerné d'encre (2 px), coins de 7 px. Servent aussi d'onglets dans la vidéo en grand, avec une coche quand l'étape est faite.
+- **Verdict:** étiquette de 28 px avec icône : vert, brun ou rouge sur son voile.
+
+### Repères de passage
+À marquer : bouton cerné de noir, nom et distance (« Arrivée, 200 m ») ; le prochain est plein noir (`.next`). Marqué : le même en fluo, avec son temps ; le toucher y ramène la vidéo, la croix le retire. Un repère garde sa place une fois marqué. Seuls les repères qui restent à marquer sont proposés, le départ, puis l'arrivée, puis la sortie du virage. Sans course choisie, on tape la distance : le champ à remplir est cerné de 2 px sur voile fluo, et le bouton dit ce qu'il marque (« Marquer 60 m ici »).
+
+### La molette
+Une règle graduée, un trait par image, qui glisse sous un repère noir sur fond fluo ; 10 px de doigt pour une image, un trait plus haut toutes les 5 et 10 images, le temps écrit au-dessus. Au doigt seulement. À la souris, les raccourcis du clavier sont écrits à cet endroit (← → image par image, Espace lecture, + − zoom).
 
 ### Lignes repliées (étapes et parties)
-Pas de carte. Chaque étape et chaque partie des résultats est un `details` bordé d'un filet appuyé en haut. L'en-tête d'étape aligne une pastille anthracite de 30 px à coins de 6 px (numéro en Big Shoulders 800, remplacé par une coche sur vert réussi quand l'étape est faite), le titre, et à droite un résumé gris tronqué. L'en-tête de partie empile titre (18 px) et résumé (14 px), chevron à droite.
+Pas de carte : un `details` entre deux filets appuyés. En-tête d'étape : pastille de 30 px (numéro blanc sur encre ; faite : coche noire sur fluo cerné), titre, résumé gris tronqué à droite, chevron. En-tête de partie : titre et résumé empilés.
 
 ### Inputs / Fields
-- **Style:** 48 px de haut, fond blanc, bordure 1,5 px filet appuyé, coins de 10 px, texte Barlow 700 à 16 px en chiffres tabulaires.
-- **Hover / Focus:** bordure encre 3 au survol ; bordure rouge tartan en saisie.
+- **Style:** 48 px de haut, fond blanc, bordure 1,5 px encre 3, coins de 10 px, texte Barlow 700 à 16 px (pas moins : Safari zoomerait).
+- **Hover / Focus:** bordure encre, doublée en saisie.
 - **Disabled:** opacité 0,55.
-- **Curseur de position:** piste de 6 px en filet, pouce rond blanc de 24 px cerclé d'encre.
+- **Curseur de temps:** piste de 6 px, zone analysée plus foncée, pouce rond blanc cerné d'encre, traits noirs pour les passages.
+
+### Sur la vidéo
+Pastilles fluo numérotées pour les coureurs trouvés, les mêmes sur leurs vignettes. Squelette de 3,5 px en bleu, orange et blanc sur un liseré noir de 7 px ; angles et distances en fluo, liserés aussi. Zone d'obstacle hachurée. Grille des plots en fluo, un trait par mètre, sur le même liseré. Confirmation d'un repère : une étiquette fluo en bas de l'image, quelques secondes.
+
+### Fiche du pas
+Sous l'image, ou à sa droite pour une vidéo en hauteur : cadre noir de 2 px, l'appui et son pied en titre, puis les mesures du pas. Sa largeur vient de la vidéo, jamais de ses cases.
 
 ### Navigation
-- **Barre d'app:** anthracite pleine largeur ; marque en carré ambre à double trait anthracite, nom en blanc 700, contexte de la course en gris panneau.
-- **Téléphone:** barre d'onglets anthracite fixe en bas, 3 entrées (Vidéo, Résultats, Conseils), icône au-dessus du libellé 700 à 13 px, gris panneau ; l'onglet actif passe en blanc avec un trait ambre de 3 px en haut.
-- **≥ 960 px:** onglets de 40 px dans la barre d'app, sans fond ni rayon ; actif en blanc, trait ambre de 3 px en bas.
+- **Barre d'app:** blanche, soulignée de noir ; marque, nom, contexte de la course.
+- **Téléphone:** barre d'onglets blanche fixe, 3 entrées, icône au-dessus du libellé ; l'icône de l'onglet ouvert est posée sur un pavé fluo de 48 × 30 px.
+- **≥ 960 px:** onglets de 40 px dans la barre d'app ; ouvert : fond fluo, texte encre.
 
 ### Avancement de l'analyse
-Un petit panneau : fond anthracite, coins de 14 px, texte blanc 700 à 15 px, piste de 8 px en filet du panneau, remplissage ambre, lien « Annuler » en ambre.
+Cadre noir de 2 px, texte 700 à 15 px (« Image 120 / 640 · encore 8 s »), « Annuler » souligné, piste de 12 px cernée de noir et remplie de fluo. Dessous, ce qu'on peut faire en attendant : « Ce n'est pas toi ? Touche-toi sur la vidéo. »
 
 ### Tableau et remarques
-Tableau sans cadre : en-têtes en capitales Big Shoulders sous un filet appuyé de 1,5 px, cellules Barlow 600 alignées à droite, filet de 1 px entre lignes, première colonne collante. Les remarques sont de simples lignes séparées par des filets : icône d'alerte brune sans fond, texte encre 500 à 15 px.
+Tableau sans cadre : en-têtes en capitales sous un trait encre de 2 px, cellules Barlow 600 alignées à droite, première colonne collante. Toucher une ligne ouvre la vidéo à cet appui. Remarques : de simples lignes, icône brune, texte encre à 15 px.
 
 ### Mouvement
-Changement de vue en fondu d'opacité seule (0,3 → 1 en 350 ms, `cubic-bezier(0.16, 1, 0.3, 1)`), sans transformation : le bouton principal fixe en dépend. Chevrons en rotation de 90° sur 200 ms. Tout est réduit à 0,01 ms sous `prefers-reduced-motion`.
+Changement de vue en fondu d'opacité seule (0,3 → 1 en 350 ms, `cubic-bezier(0.16, 1, 0.3, 1)`), sans transformation : le bouton principal fixe en dépend. Tout est réduit à 0,01 ms sous `prefers-reduced-motion`.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** garder une seule surface sombre porteuse de chiffres par vue : le panneau anthracite à coins de 14 px.
-- **Do** séparer les parties par des filets de 1 px et ranger tout ce qui n'est pas un chiffre clé dans une ligne repliée avec son résumé.
-- **Do** composer chiffres, unités et libellés du panneau en Big Shoulders Display 700/800, et tout texte lu en Barlow 500/600/700.
-- **Do** réserver l'ambre à l'anthracite, ou à un voyant cerclé d'encre sur la page claire.
-- **Do** réserver le remplissage rouge tartan à l'action principale.
-- **Do** coder les pieds en bleu (gauche) et vert (droit) partout, gris pour l'inconnu.
-- **Do** garder des cibles tactiles d'au moins 44 px (48 px pour champs et boutons, 56 px pour l'action principale).
-- **Do** marquer l'onglet actif par un trait ambre de 3 px, et le focus par un anneau net de 3 px (encre sur clair, ambre sur anthracite).
+- **Do** garder le blanc et le noir pour presque tout, et un seul dossard par vue.
+- **Do** donner au fluo un texte ou un trait noir, toujours.
+- **Do** faire dire au bouton noir la prochaine chose à faire, et l'y emmener.
+- **Do** faire tenir chaque geste dans la vidéo en grand sur téléphone, sans retour à la page.
+- **Do** coder les pieds en bleu (gauche) et orange (droit) partout, gris pour l'inconnu, et poser un liseré noir sous tout ce qui est dessiné sur l'image.
+- **Do** composer chiffres, unités et libellés du dossard en Big Shoulders Display 700/800, et tout texte lu en Barlow.
+- **Do** garder des cibles d'au moins 44 px au doigt (48 px pour champs et boutons, 54 px pour l'action principale).
+- **Do** écrire les libellés comme on se parle au bord de la piste, avec le verbe de ce qui va se passer (« Marquer 0 m ici », « Me désigner »).
+- **Do** vérifier à 375 × 548, 375 × 667, 667 × 331, 667 × 375, 1280 × 800 et 1600 × 1000, avec une vidéo en hauteur et une vidéo en largeur.
 
 ### Don't:
-- **Don't** remettre des cartes blanches, des tuiles de chiffres ou une grille de cases : la page est une suite de lignes.
-- **Don't** utiliser d'ombre portée floue ; la profondeur vient du contraste et des filets.
-- **Don't** écrire en ambre sur fond clair, ni utiliser l'ambre comme couleur d'action.
-- **Don't** utiliser le rouge tartan pour une donnée, un titre ou un décor.
-- **Don't** écrire une phrase en Big Shoulders Display, ni mettre de surtitre en capitales au-dessus d'un titre de la page claire.
+- **Don't** remettre des cartes, des tuiles de chiffres ou une grille de cases : la page est une suite de lignes.
+- **Don't** écrire en fluo sur blanc, ni tracer en fluo sans noir.
+- **Don't** utiliser le rouge pour un bouton, un lien ou un décor.
+- **Don't** mettre deux boutons noirs sur un même écran, ni noircir ce qui est seulement choisi : c'est le métier du fluo.
+- **Don't** utiliser d'ombre portée floue ; la profondeur vient du trait.
+- **Don't** écrire une phrase en Big Shoulders Display, ni mettre de surtitre en capitales au-dessus d'un titre de la page.
 - **Don't** mettre une transformation (translate, scale) sur un conteneur de vue : le bouton principal fixe en dépend.
-- **Don't** arrondir en pilule : les coins vont de 6 à 14 px, le cercle est réservé aux voyants et aux boutons de lecture.
+- **Don't** cacher une commande au survol : au doigt, elle n'existerait pas.
