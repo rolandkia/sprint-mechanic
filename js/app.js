@@ -2632,6 +2632,8 @@ async function run({ from = null } = {}) {
   // correction : elles ont déjà été lues.)
   Object.assign(state.lanes, { sol: null, cams: null });
   const feed = calMode() === 'couloirs' && !startFrame ? new LaneFeed(video, f * slow()) : null;
+  const read = feed || state.lanes.feed;
+  const feet = new Map(); // pieds des images dont le squelette est refait après coup ; gardés si l'analyse va au bout
   const bar = $('progressBar');
   const label = $('progressLabel');
   bar.style.width = '0%';
@@ -2685,6 +2687,7 @@ async function run({ from = null } = {}) {
       },
       onReread: (done, total, frame) => {
         state.tracking = false; // le suivi est fini : toucher la vidéo ne corrige plus rien
+        feet.set(frame.i, read?.again(frame.i, frame.pts));
         if (fix) bar.style.width = `${(70 + (30 * done) / total).toFixed(1)}%`;
         state.livePts = frame.pts;
         state.liveBox = null;
@@ -2707,6 +2710,7 @@ async function run({ from = null } = {}) {
     state.frames = withoutRejected(state.rawFrames, state.thumbs);
     state.livePts = null;
     state.liveBox = null;
+    for (const [i, patches] of feet) if (patches) read.toes.set(i, patches);
     if (calMode() === 'couloirs') {
       if (feed) state.lanes.feed = feed;
       await findLanes({ signal: state.abort.signal, report: (_, text) => (label.textContent = text) });

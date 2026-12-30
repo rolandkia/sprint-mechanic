@@ -82,6 +82,11 @@ export class LaneFeed {
     this.watch.add(i, () => this.gray(), () => this.green(), this.box);
   }
 
+  /** Image déjà lue, de nouveau affichée, dont le squelette a changé : les morceaux autour de ses nouveaux pieds, ou null. */
+  again(i, pts) {
+    return pts && this.watch.frames.includes(i) ? this.feet(pts) : null;
+  }
+
   /** Les images de ce suivi ont-elles toutes été lues ? */
   covers(frames) {
     const seen = this.watch.frames;

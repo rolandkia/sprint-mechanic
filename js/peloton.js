@@ -27,7 +27,11 @@ const SHOW = 0.35; // score à partir duquel une personne est proposée à l'éc
 
 const middle = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 const height = (b) => b[3] - b[1];
-let clock = 0; // MediaPipe exige des horodatages strictement croissants, même d'une analyse à l'autre
+// MediaPipe lisse le squelette d'une image à l'autre quand on ne lui demande qu'une personne, d'autant plus que les images
+// sont proches dans le temps : les pieds se posaient alors une image trop tard. On lui annonce donc des images très
+// espacées (ms), il ne lisse plus rien.
+const TICK = 100000;
+let clock = 0;
 
 /**
  * Personnes visibles sur l'image affichée (dans `region`, la zone affichée quand on a zoomé), pour désigner l'athlète.
@@ -110,7 +114,6 @@ function createReader(video, landmarker, finder) {
   canvas.width = canvas.height = CROP;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
-  const base = clock + 1000;
   const look = (raw, [zoom, margin], others, run) => {
     const h = raw[3] - raw[1];
     const side = Math.min(W, H, Math.max(100, zoom * h));
@@ -136,8 +139,8 @@ function createReader(video, landmarker, finder) {
     return null;
   };
   /** Image suivante de l'analyse : MediaPipe s'aide de la précédente. */
-  const read = (raw, others, mediaTime) => {
-    clock = Math.max(clock + 1, Math.round(base + mediaTime * 1000));
+  const read = (raw, others) => {
+    clock += TICK;
     return look(raw, READ, others, (c) => landmarker.detectForVideo(c, clock)) || reread(raw, others);
   };
   return { read, reread };
@@ -338,7 +341,7 @@ async function track(video, options) {
 
     // 3. Son squelette, sauf si quelqu'un passe devant lui.
     const others = pack.folk.filter((k) => k.det).map((k) => k.det.raw);
-    const pose = mine && !hiddenBy(mine.raw, people) ? reader.read(mine.raw, others, mediaTime) : null;
+    const pose = mine && !hiddenBy(mine.raw, people) ? reader.read(mine.raw, others) : null;
     boxes = people.filter((p) => p.score > 0.3).map((p) => p.raw);
     const frame = { i, mediaTime, t: mediaTime / slow, ...skeleton(pose, cam), cam, fixed: !!anchor, box: mine ? mine.raw : null, people, zone };
     frames.push(frame);

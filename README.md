@@ -234,7 +234,9 @@ suivi « Peloton » (« Peloton serré » quand tu te désignes, ou « Suivi » 
   tenue sont les mêmes. Elle sert à reprendre l'athlète après une perte. Et si un voisin lui ressemble durablement plus
   que la personne suivie, c'est qu'ils ont été confondus : les images passées sont corrigées.
 - **Le squelette est lu tous voisins masqués** (`js/peloton.js`) : MediaPipe ne voit que le cadre de l'athlète, le reste
-  est gris. Au 60 m du banc, il trouve alors un squelette sur 90 % des images où le cadre est bon, au lieu de 35 %.
+  est gris. Au 60 m du banc, il trouve alors un squelette sur 90 % des images où le cadre est bon, au lieu de 35 %. Seul,
+  un squelette est lissé d'une image à l'autre par MediaPipe : ce lissage est neutralisé, il datait les poses du pied une
+  image trop tard.
 - **Une correction ne refait que ce qu'elle change.** Toucher l'athlète dit que le suivi était faux, mais ni depuis quand,
   ni jusqu'à quand. L'app le suit donc à partir de ce toucher, dans les deux sens, parmi les personnes déjà vues ; la
   vidéo n'est relue que s'il sort de la zone regardée la première fois. Puis elle compare les deux suivis à ce que tu as
@@ -243,7 +245,7 @@ suivi « Peloton » (« Peloton serré » quand tu te désignes, ou « Suivi » 
   MediaPipe réunit parfois en un seul squelette (juste après le départ du 60 m, il montre les cinq coureurs du groupe là
   où MediaPipe donne deux cadres faux). Les obstacles peints suivent les mêmes règles que le suivi ordinaire.
 - Il marche aussi avec « Couloirs » : sur la vidéo de référence, la caméra retrouvée est la même, et la longueur des pas
-  aussi juste (2,8 cm d'erreur médiane au lieu de 2,7).
+  aussi juste (2,0 cm d'erreur médiane, 2,4 en suivi simple). Après une correction, les chaussures sont relues aussi.
 
 Sur le banc (instants annotés justes / sur un autre coureur / manqués, mêmes départs que plus bas) :
 
