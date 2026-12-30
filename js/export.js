@@ -3,6 +3,7 @@
 // Rien ne quitte l'appareil.
 
 import { muxMp4, splitAnnexB, lengthPrefixed, avcConfig } from './mux.js';
+import { inLang } from './i18n.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const even = (v) => Math.max(2, 2 * Math.round(v / 2));
@@ -219,8 +220,8 @@ function drawSide(ctx, x0, H, panel, info) {
     dot(ctx, x + 5 * u, titleBase - 5 * u, 5 * u, info.foot);
     x += 16 * u;
   }
-  text(ctx, (info.step || 'Pas d’appui').toUpperCase(), x, titleBase, { font: `700 ${16 * u}px ${DISPLAY}`, color: BIB.ink, spacing: 1.9 * u, maxWidth: right - x });
-  text(ctx, info.step ? info.sub : 'à cet instant', px, titleBase + 19 * u, { font: `600 ${14 * u}px Barlow, system-ui, sans-serif`, color: BIB.ink, maxWidth: inner });
+  text(ctx, (info.step || inLang('Pas d’appui', 'No contact')).toUpperCase(), x, titleBase, { font: `700 ${16 * u}px ${DISPLAY}`, color: BIB.ink, spacing: 1.9 * u, maxWidth: right - x });
+  text(ctx, info.step ? info.sub : inLang('à cet instant', 'at this moment'), px, titleBase + 19 * u, { font: `600 ${14 * u}px Barlow, system-ui, sans-serif`, color: BIB.ink, maxWidth: inner });
   // Mesures : libellé à gauche, valeur à droite, un filet entre deux lignes.
   const y = band + edge;
   const n = info.cells.length;
@@ -274,7 +275,7 @@ function drawBottom(ctx, y0, W, band, info) {
     right -= text(ctx, info.clock[1], right, titleY, { font: `700 ${13 * u}px ${DISPLAY}`, color: BIB.ink, align: 'right' }) + 4 * u;
     right -= text(ctx, info.clock[0], right, titleY, { font: `800 ${22 * u}px ${DISPLAY}`, color: BIB.ink, align: 'right' }) + 16 * u;
   }
-  const title = info.step ? `${info.step}${info.sub ? ` · ${info.sub}` : ''}` : 'Pas d’appui à cet instant';
+  const title = info.step ? `${info.step}${info.sub ? ` · ${info.sub}` : ''}` : inLang('Pas d’appui à cet instant', 'No contact at this moment');
   text(ctx, title.toUpperCase(), x, titleY, { font: `700 ${15 * u}px ${DISPLAY}`, color: BIB.ink, spacing: 1.8 * u, maxWidth: Math.max(10, right - x) });
   const gap = 12 * u;
   const cellW = (W - 2 * px - (cols - 1) * gap) / Math.max(1, cols);
@@ -305,7 +306,7 @@ export function drawBand(ctx, lay, info) {
 function pauseBadge(c, u) {
   c.save();
   c.setTransform(u, 0, 0, u, 0, 0);
-  const label = 'POSE DU PIED';
+  const label = inLang('POSE DU PIED', 'TOUCHDOWN');
   c.font = `700 15px ${DISPLAY}`;
   if ('letterSpacing' in c) c.letterSpacing = '1.8px';
   const w = c.measureText(label).width + 44;
@@ -353,7 +354,7 @@ function seek(video, time) {
     };
     const fail = () => {
       video.removeEventListener('seeked', done);
-      reject(new Error('Lecture de la vidéo impossible.'));
+      reject(new Error(inLang('Lecture de la vidéo impossible.', "The video can't be read.")));
     };
     video.addEventListener('seeked', done, { once: true });
     video.addEventListener('error', fail, { once: true });
@@ -407,7 +408,7 @@ function fromAnnexB(samples) {
     });
     return { ...s, data: lengthPrefixed(nalus) };
   });
-  if (!sps || !pps) throw new Error("L'encodeur n'a pas donné les paramètres de la vidéo.");
+  if (!sps || !pps) throw new Error(inLang("L'encodeur n'a pas donné les paramètres de la vidéo.", "The encoder didn't provide the video parameters."));
   return { samples: out, description: avcConfig(sps, pps) };
 }
 

@@ -4,6 +4,7 @@
 
 import { project } from './camera.js';
 import { applyH } from './geometry.js';
+import { inLang } from './i18n.js';
 
 // Bleu et orange : le couple de pieds qu'un daltonien distingue le mieux, plus clair ici que sur la page.
 // Tout trait posé sur l'image est bordé de noir : il reste visible sur la piste, l'herbe et un fond blanc.
@@ -122,7 +123,7 @@ export function drawCalibration(ctx, k, { points, Hinv, d1, d2, width }) {
     }
     for (const X of [d1, d2]) {
       const p = worldToImage(Hinv, X, width, refSign);
-      if (p) label(ctx, `${String(X).replace('.', ',')} m`, p[0] * k, p[1] * k - 16, { color: '#111', bg: COLORS.calib });
+      if (p) label(ctx, `${String(X).replace('.', inLang(',', '.'))} m`, p[0] * k, p[1] * k - 16, { color: '#111', bg: COLORS.calib });
     }
   }
   if (points.length > 1) {

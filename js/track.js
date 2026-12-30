@@ -23,6 +23,8 @@
 //
 // Module pur, sans dépendance : testé par tests/track.test.js sur une simulation de la vraie géométrie.
 
+import { inLang } from './i18n.js';
+
 const TWO_PI = 2 * Math.PI;
 const finite = Number.isFinite;
 
@@ -63,8 +65,8 @@ export function racePath(race, lane = 1, opts = {}) {
   const D = isLine ? Number(race.straight) : Number(race);
   // Jusqu'à 110 m, la course se fait en ligne droite (le 100 m part d'un prolongement de la ligne droite).
   const straightOnly = isLine || D <= 110;
-  if (!(D > 0)) throw new Error('Distance de course invalide.');
-  if (!straightOnly && D > lap + 1e-6) throw new Error("La course dépasse un tour de piste : ce cas n'est pas géré.");
+  if (!(D > 0)) throw new Error(inLang('Distance de course invalide.', 'Invalid race distance.'));
+  if (!straightOnly && D > lap + 1e-6) throw new Error(inLang("La course dépasse un tour de piste : ce cas n'est pas géré.", "The race is longer than one lap of the track: this case isn't supported."));
 
   /** Point situé u mètres avant l'arrivée, le long du couloir. */
   const before = (u) => {
@@ -512,33 +514,33 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
   const s = new Float64Array(n).fill(NaN);
   const v = new Float64Array(n).fill(NaN);
   const fail = (reason) => ({ ok: false, reason, s, v, camera: null, residual: null, quality: 0 });
-  if (!path || !(path.D > 0) || typeof path.point !== 'function') return fail('Tracé de la course manquant.');
-  if (n < 10 || x?.length !== n || scale?.length !== n) return fail('Mesures manquantes.');
-  if (!(width > 0)) return fail("Largeur de l'image inconnue.");
+  if (!path || !(path.D > 0) || typeof path.point !== 'function') return fail(inLang('Tracé de la course manquant.', 'Race path missing.'));
+  if (n < 10 || x?.length !== n || scale?.length !== n) return fail(inLang('Mesures manquantes.', 'Measurements missing.'));
+  if (!(width > 0)) return fail(inLang("Largeur de l'image inconnue.", 'Picture width unknown.'));
 
   // Passages : triés, dans les bornes de la course, compatibles avec une vitesse humaine.
   const ps = (passages || [])
     .filter((p) => p && finite(p.t) && finite(p.d) && p.d >= -0.5 && p.d <= path.D + 0.5)
     .map((p) => ({ t: p.t, d: Math.min(path.D, Math.max(0, p.d)) }))
     .sort((a, b) => a.t - b.t);
-  if (ps.length < 2) return fail('Il faut au moins deux temps de passage (départ et arrivée, par exemple).');
+  if (ps.length < 2) return fail(inLang('Il faut au moins deux temps de passage (départ et arrivée, par exemple).', 'At least two split times are needed (start and finish, for example).'));
   for (let k = 1; k < ps.length; k++) {
     const dt = ps[k].t - ps[k - 1].t;
     const dd = ps[k].d - ps[k - 1].d;
-    if (!(dt > 0.2) || !(dd > 1)) return fail('Les temps de passage doivent se suivre, à des distances croissantes.');
-    if (dd / dt > V_MAX) return fail('Les temps de passage donnent une vitesse impossible (plus de 13 m/s).');
+    if (!(dt > 0.2) || !(dd > 1)) return fail(inLang('Les temps de passage doivent se suivre, à des distances croissantes.', 'Split times must follow one another, at increasing distances.'));
+    if (dd / dt > V_MAX) return fail(inLang('Les temps de passage donnent une vitesse impossible (plus de 13 m/s).', 'The split times give an impossible speed (over 13 m/s).'));
   }
-  if (ps[ps.length - 1].d - ps[0].d < 20) return fail('Les passages sont trop rapprochés pour situer la caméra.');
+  if (ps[ps.length - 1].d - ps[0].d < 20) return fail(inLang('Les passages sont trop rapprochés pour situer la caméra.', 'The splits are too close together to locate the camera.'));
 
   const ls = Float64Array.from(scale, (q) => (q > 0 && finite(q) ? Math.log(q) : NaN));
   const xp = ps.map((p) => valueAtPassage(t, x, p.t));
   if (xp.filter(finite).length < 2) {
-    return fail("L'athlète doit être visible à au moins deux temps de passage.");
+    return fail(inLang("L'athlète doit être visible à au moins deux temps de passage.", 'The athlete must be visible at two or more of the split times.'));
   }
 
   const i0 = lowerBound(t, ps[0].t - 1e-9);
   const i1 = lowerBound(t, ps[ps.length - 1].t + 1e-9) - 1;
-  if (i1 - i0 < 10) return fail('Trop peu d’images entre les passages.');
+  if (i1 - i0 < 10) return fail(inLang('Trop peu d’images entre les passages.', 'Too few frames between the splits.'));
 
   const base = { t, x, ls, ps, xp, path, width };
   // Finesse du calcul adaptée à la course (la recherche coûte le même temps pour un 400 m que pour un 200 m)
@@ -547,9 +549,9 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
   const frameDt = duration / (i1 - i0);
   const hMin = Math.max(0.1, 2.5 * frameDt);
   const coarse = makeEvaluator({ ...base, ds: Math.max(1, path.D / 200), h: Math.max(2 * hMin, duration / 125) });
-  if (!coarse.feasible) return fail('Les temps de passage donnent une vitesse impossible (plus de 13 m/s).');
-  if (coarse.nX < 8) return fail("L'athlète est trop peu visible entre les passages.");
-  if (coarse.nS < 8) return fail("L'échelle de l'athlète (longueur de ses jambes) n'est pas mesurable : impossible de situer la caméra.");
+  if (!coarse.feasible) return fail(inLang('Les temps de passage donnent une vitesse impossible (plus de 13 m/s).', 'The split times give an impossible speed (over 13 m/s).'));
+  if (coarse.nX < 8) return fail(inLang("L'athlète est trop peu visible entre les passages.", 'The athlete is visible too little between the splits.'));
+  if (coarse.nS < 8) return fail(inLang("L'échelle de l'athlète (longueur de ses jambes) n'est pas mesurable : impossible de situer la caméra.", "The athlete's scale (leg length) can't be measured, so the camera can't be located."));
 
   // 1. Recherche grossière : une grille de 8 m couvrant la piste et ses abords.
   let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
@@ -567,7 +569,7 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
     }
   }
   if (!cells.length) {
-    return fail("Aucun emplacement de caméra ne correspond : vérifie les temps de passage, ou ajoute-en un au milieu de la course.");
+    return fail(inLang("Aucun emplacement de caméra ne correspond : vérifie les temps de passage, ou ajoute-en un au milieu de la course.", 'No camera position fits: check the split times, or add one in the middle of the race.'));
   }
   cells.sort((a, b) => a.cost - b.cost);
   const starts = [];
@@ -602,12 +604,12 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
     const cur = descend(descend(st, coarse, [4, 2]), mid, [1, 0.5]);
     if (cur.cost < Infinity && (!best || cur.cost < best.cost)) best = cur;
   }
-  if (!best) return fail("Aucun emplacement de caméra ne correspond aux mesures.");
+  if (!best) return fail(inLang("Aucun emplacement de caméra ne correspond aux mesures.", 'No camera position fits the measurements.'));
 
   // 3. Parcours final, cases de 12,5 cm (les vitesses permises sont alors respectées à 1,25 m/s près).
   const fine = makeEvaluator({ ...base, ds: 0.125, h: hMin });
   const sol = fine.evaluate(best.cx, best.cy, true);
-  if (!(sol.cost < Infinity)) return fail("Aucun emplacement de caméra ne correspond aux mesures.");
+  if (!(sol.cost < Infinity)) return fail(inLang("Aucun emplacement de caméra ne correspond aux mesures.", 'No camera position fits the measurements.'));
   const { T, tau, passageOf, hasX, hasS, am, ae, ed, lr, pathIdx, lsm } = fine;
   const lnf = Math.log(Math.abs(sol.f));
   // L'échelle s'avère souvent plus fiable que la tolérance prudente utilisée pour chercher la caméra : le
@@ -708,7 +710,7 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
     s.fill(NaN);
     v.fill(NaN);
     return {
-      ...fail("Les mesures ne correspondent pas à une caméra fixe qui suit l'athlète sur ce tracé : vérifie la course, le couloir et les temps de passage."),
+      ...fail(inLang("Les mesures ne correspondent pas à une caméra fixe qui suit l'athlète sur ce tracé : vérifie la course, le couloir et les temps de passage.", "The measurements don't match a fixed camera following the athlete along this path: check the race, the lane and the split times.")),
       camera,
       residual,
     };
@@ -730,9 +732,9 @@ export function solveTrackPositions({ t, x, scale, passages, path, width, margin
   // Conseil quand la géométrie est mal contrainte par les passages.
   const hint =
     sol.span < 0.5
-      ? "Le départ et l'arrivée sont vus presque au même endroit : ajoute un temps de passage au milieu de la course."
+      ? inLang("Le départ et l'arrivée sont vus presque au même endroit : ajoute un temps de passage au milieu de la course.", 'The start and the finish are seen in almost the same place: add a split time in the middle of the race.')
       : ps.length < 3
-        ? 'Un temps de passage au milieu de la course (sortie de virage, par exemple) rendrait la courbe plus sûre.'
+        ? inLang('Un temps de passage au milieu de la course (sortie de virage, par exemple) rendrait la courbe plus sûre.', 'A split time in the middle of the race (end of bend, for example) would make the curve more reliable.')
         : null;
 
   return {
