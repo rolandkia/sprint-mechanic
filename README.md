@@ -308,10 +308,11 @@ limite et donc quoi changer au prochain tournage.
 
 ## Précision
 
-Le moteur est testé sur **84 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
+L'app est testée sur **116 cas** (`npm test`), dont des courses simulées, avec un squelette volontairement bruité :
 caméra basse, caméra en tribune en biais, 30 i/s, jambes inversées, sans calibration, téléphone qui suit
 l'athlète, temps de passage, vue de face, passages cachés, relecture du suivi (trous, sosie, croisements),
-course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D.
+course sur piste vue d'une caméra qui pivote, calage sur les couloirs, technique en 2D et en 3D, mises à jour de
+l'app sur un réseau lent.
 
 | Mesure | Caméra fixe + plots, 240 i/s | Couloirs, téléphone qui pivote | Caméra libre + temps de passage |
 |---|---|---|---|
@@ -576,6 +577,7 @@ index.html            page unique : vidéo, étapes, résultats, conseils
 css/style.css         style : jetons de couleur, composants du « dossard », téléphone, vidéo en grand, ordinateur
 js/
   app.js              interface : vues, vidéo, zoom, désignation de l'athlète, passages, résultats
+  startup.js          recharge l'app si elle n'a pas démarré (mise à jour arrivée à moitié)
   pose.js             MediaPipe : coureurs présents sur une image, lecture image par image, suivi
   motion.js           mouvement de la caméra estimé sur le décor
   obstacles.js        obstacles peints sur la vidéo (pinceau), posés sur le décor pour le suivi
@@ -596,10 +598,10 @@ js/
   charts.js           graphiques
   mp4.js              cadence exacte lue dans l'en-tête MP4 / MOV
   simulate.js         course simulée (tests et exemple)
-sw.js                 service worker : app installable, utilisable sans réseau
+sw.js                 service worker : app installable, utilisable sans réseau, une version entière à la fois
 manifest.webmanifest  nom, couleurs et icônes de l'app installée
 icons/                icônes
-tests/                tests du moteur (npm test) ; scene.js : images de synthèse d'une piste vue par une caméra connue
+tests/                tests du moteur et des mises à jour (npm test) ; scene.js : images de synthèse d'une piste vue par une caméra connue
 tests/bench/          banc d'essai du suivi sur de vraies vidéos (voir plus bas)
 tests/validation/     écarts entre l'app et une référence de terrain (npm run validation, docs/validation.md)
 docs/                 captures d'écran du README et script qui les refait (captures.sh), protocole de validation
@@ -613,6 +615,12 @@ DESIGN.md             système visuel (couleurs, typographie, composants)
 Le site est hébergé sur Vercel et relié à ce dépôt : chaque `git push` sur `main` met à jour
 [sprint-video.vercel.app](https://sprint-video.vercel.app) en une trentaine de secondes, et une autre branche obtient
 sa propre adresse de prévisualisation. `.vercelignore` écarte du site les tests, le serveur local et les vidéos d'essai.
+
+Rien à faire pour que les téléphones suivent : à chaque ouverture, `sw.js` redemande toute l'app au réseau (quelques Ko
+si rien n'a changé). Arrivée en moins de 3 secondes, la nouvelle version s'ouvre. Sinon la dernière version gardée
+s'ouvre sans attendre, et la nouvelle sert à l'ouverture suivante. Chaque version est gardée en entier : la page et le
+code viennent toujours de la même. La liste des fichiers se déduit de la page et des modules, il n'y en a pas à tenir à
+jour.
 
 ## Confidentialité
 

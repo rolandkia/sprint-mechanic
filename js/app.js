@@ -18,6 +18,8 @@ import { diagnoseSlow } from './slowmo.js';
 import { createWheel } from './wheel.js';
 import { canEncode, speedChoices, planFrames, holdFrames, followCrop, layout, composeFrame, encoderConfig, encodeVideo } from './export.js';
 
+import('./startup.js').catch(() => {}); // surveille le démarrage (l'app ne l'attend pas : il peut manquer ou tarder)
+
 const $ = (id) => document.getElementById(id);
 const video = $('video');
 const overlay = $('overlay');
@@ -3889,3 +3891,5 @@ $('btnInstall').addEventListener('click', async () => {
   installPrompt = null;
   $('btnInstall').hidden = true;
 });
+
+document.body.dataset.started = ''; // tout est en place (lu par startup.js)
