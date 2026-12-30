@@ -644,7 +644,7 @@ function render() {
   if (state.running) {
     if (state.liveBox) {
       const { sx, sy, side } = state.liveBox;
-      drawBox(ctx, k, sx, sy, sx + side, sy + side, { label: state.livePts ? 'suivi' : 'recherche' });
+      drawBox(ctx, k, sx, sy, sx + side, sy + side, { label: state.livePts ? inLang('suivi', 'tracking') : inLang('recherche', 'searching') });
     }
     drawSkeleton(ctx, k, state.livePts);
     return;
