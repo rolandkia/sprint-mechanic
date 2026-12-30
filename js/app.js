@@ -3,8 +3,6 @@
 import { computeHomography, invertH, isConvexQuad, mul3 } from './geometry.js';
 import { analyzeRun, stabilizeFrames, toCSV } from './analysis.js';
 import { loadPose, extractPoses, detectFps, detectPeople } from './pose.js';
-import { detectRunners, extractPack } from './peloton.js';
-import { canPack, loadPeople } from './people.js';
 import { mp4Fps } from './mp4.js';
 import { COLORS, drawCalibration, drawLanes, drawPicks, drawSkeleton, drawContacts, drawTarget, drawBox, drawPeople, drawTechnique, drawObstacles } from './overlay.js';
 import { strokeDabs } from './obstacles.js';
@@ -730,7 +728,7 @@ function updateClickHint() {
     const n = state.calib.points.length;
     hint.textContent = `Point ${n + 1}/4 : touche le plot « ${CALIB_STEPS[n]} »`;
   } else if (state.mode === 'pick') {
-    if (state.people === null) hint.textContent = peopleReady ? 'Recherche des coureurs…' : 'Préparation de la détection, plus longue la première fois…';
+    if (state.people === null) hint.textContent = (inPack() ? packReady : peopleReady) ? 'Recherche des coureurs…' : 'Préparation de la détection, plus longue la première fois…';
     else if (detectFailed) hint.textContent = 'Détection impossible sans connexion. Tu peux tracer un cadre autour de toi';
     else if (state.people.length) hint.textContent = state.fixing ? 'Touche le bon coureur' : 'Mets la vidéo au départ, puis touche-\u2060toi';
     else hint.textContent = 'Personne de repéré ici : avance la vidéo, ou trace un cadre autour de toi';
@@ -757,6 +755,7 @@ let detector = null; // { model, ready } : le détecteur demandé, prêt ou en r
  * soit prêt quand on se désigne. (Sans connexion, l'échec est dit au moment où on en a besoin.)
  */
 function prepareDetector() {
+  if (inPack()) loadPack().catch(() => {});
   const model = $('model').value;
   if (detector?.model !== model) {
     const next = { model, ready: null };
@@ -778,7 +777,9 @@ async function findPeople({ keep = false } = {}) {
   try {
     const region = visibleRegion();
     // En peloton, le même détecteur que l'analyse : il sépare des coureurs côte à côte. À défaut (hors ligne), l'autre.
-    const inside = inPack() && (await loadPeople().then((models) => detectRunners(video, models, region)).catch((err) => console.error(err)));
+    const pack = inPack();
+    const inside = pack && (await loadPack().then((p) => p.detectRunners(video, p.models, region)).catch((err) => console.error(err)));
+    if (pack && !inside && token === detectToken) showError('Le suivi « Peloton » n\'a pas pu se charger : vérifie ta connexion, ou décoche « Peloton serré ».');
     if (!inside) await prepareDetector();
     people = inside || (await detectPeople(video, { model: $('model').value, region }));
     peopleReady = true;
@@ -832,6 +833,8 @@ function renderPeopleStrip() {
   const people = state.mode === 'pick' ? state.people : null;
   strip.style.setProperty('--n', String(people?.length || 1));
   strip.hidden = !people?.length;
+  // Le suivi « Peloton » se choisit ici, toujours : dans un peloton, ce détecteur-ci ne voit parfois qu'un coureur.
+  if ($('packChip')) $('packChip').hidden = state.mode !== 'pick' || !packOk;
   $('peopleHelp').hidden = strip.hidden;
   if (strip.hidden) {
     strip.replaceChildren();
@@ -1396,21 +1399,42 @@ $('height').addEventListener('change', () => {
 $('laneGap').addEventListener('change', () => (savePrefs(), relane()));
 $('model').addEventListener('change', () => (savePrefs(), markStale()));
 
-// Suivi en peloton (js/peloton.js) : il lui faut la puce graphique, que tous les navigateurs ne donnent pas.
-const inPack = () => $('suivi').value === 'peloton';
+// Suivi en peloton (js/peloton.js), au choix : il lui faut la puce graphique, que tous les navigateurs ne donnent pas, et
+// 18 Mo de modèles. Son code n'est donc chargé que si on s'en sert. On le choisit en se désignant (« Peloton serré »)
+// ou à l'étape 4. (Réseau lent juste après une mise à jour : la page gardée par le téléphone n'a pas encore ces
+// réglages, le suivi reste alors le simple.)
 const SUIVI_PREF = 'sprint-video-suivi';
-$('suivi').addEventListener('change', () => {
+let packOk = false; // ce navigateur en est capable
+let packReady = false; // modèles déjà chargés une fois
+const inPack = () => packOk && $('suivi')?.value === 'peloton';
+
+/** Le code et les modèles du peloton. (Redemandés à chaque usage : la puce graphique a pu les perdre entre-temps.) */
+async function loadPack() {
+  const [{ detectRunners, extractPack }, { loadPeople }] = await Promise.all([import('./peloton.js'), import('./people.js')]);
+  const models = await loadPeople();
+  packReady = true;
+  return { detectRunners, extractPack, models };
+}
+
+function chooseSuivi(value) {
+  hideError();
+  $('suivi').value = value;
   try {
-    localStorage.setItem(SUIVI_PREF, $('suivi').value);
+    localStorage.setItem(SUIVI_PREF, value);
   } catch {
     /* ignoré */
   }
   renderSuivi();
   markStale();
-  if (inPack()) loadPeople().catch(() => {}); // téléchargé dès maintenant ; en cas d'échec, l'analyse le redemandera
-});
+  if (state.mode === 'pick') findPeople(); // les deux suivis n'ont pas le même détecteur
+  else if (inPack()) loadPack().catch(() => {}); // téléchargé dès maintenant ; en cas d'échec, l'analyse le redemandera
+}
+
 function renderSuivi() {
-  $('suiviHint').textContent = $('suivi').querySelector('[value="peloton"]').disabled
+  if (!$('suivi')) return;
+  if ($('packPick')) $('packPick').checked = inPack();
+  $('suivi').querySelector('[value="peloton"]').disabled = !packOk;
+  $('suiviHint').textContent = !packOk
     ? `Le suivi « Peloton », pour ne pas te confondre avec un coureur tout proche, ne marche pas ici : ${
         window.isSecureContext ? 'il lui faut un navigateur plus récent (Chrome, Edge ou Safari 26, avec WebGPU).' : "il faut ouvrir l'app par son adresse en https."
       }`
@@ -1418,15 +1442,25 @@ function renderSuivi() {
       ? "L'app suit aussi les coureurs autour de toi, pour ne pas te confondre avec eux. Jusqu'à deux fois plus lent, et 18 Mo à télécharger la première fois."
       : "Si d'autres coureurs passent tout près de toi, choisis « Peloton » : l'app les suit aussi, pour ne pas te confondre avec eux.";
 }
-canPack().then((ok) => {
-  $('suivi').querySelector('[value="peloton"]').disabled = !ok;
-  try {
-    if (ok && localStorage.getItem(SUIVI_PREF) === 'peloton') $('suivi').value = 'peloton';
-  } catch {
-    /* stockage indisponible */
-  }
-  renderSuivi();
+
+$('suivi')?.addEventListener('change', () => chooseSuivi($('suivi').value));
+$('packPick')?.addEventListener('change', () => {
+  chooseSuivi($('packPick').checked ? 'peloton' : 'simple');
+  if (inPack() && fs.open) toast(`Suivi « Peloton » : plus lent${packReady ? '' : ', et 18 Mo la première fois'}`);
 });
+import('./people.js')
+  .then(({ canPack }) => canPack())
+  .catch(() => false)
+  .then((ok) => {
+    packOk = ok;
+    try {
+      if (ok && $('suivi') && localStorage.getItem(SUIVI_PREF) === 'peloton') $('suivi').value = 'peloton';
+    } catch {
+      /* stockage indisponible */
+    }
+    renderSuivi();
+    updateSteps();
+  });
 $('fps').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), markStale()));
 // Le facteur de ralenti ne change que l'échelle du temps : pas besoin de relire la vidéo.
 $('slow').addEventListener('input', () => (updateZone(), updateTime(), renderPassages(), remeasure()));
@@ -2106,7 +2140,7 @@ function updateSteps() {
       : state.calib.H
         ? '4 plots placés'
         : 'plots à placer';
-  $('stepRunSum').textContent = state.result?.ok && !state.stale ? 'terminée' : '';
+  $('stepRunSum').textContent = state.result?.ok && !state.stale ? 'terminée' : loaded && inPack() ? 'suivi « Peloton »' : '';
   // Onglets de la vidéo en grand : une coche quand c'est repéré.
   $('markTabZone').classList.toggle('done', !!state.target);
   $('markTabDist').classList.toggle('done', $('stepCalib').classList.contains('done'));
@@ -2520,7 +2554,7 @@ function setRunning(on, { keepFs = false } = {}) {
   for (const id of ['btnRun', 'btnPick', 'btnEnd', 'btnCalib', 'btnCalibClear', 'btnLanes', 'btnLanesClear', 'btnChangeVideo', 'fps', 'slow', 'model']) {
     $(id).disabled = on;
   }
-  $('suivi').disabled = on;
+  if ($('suivi')) $('suivi').disabled = on;
   updateSteps();
   updateFollowButton();
 }
@@ -2598,14 +2632,14 @@ async function run({ from = null } = {}) {
     const landmarker = await loadPose($('model').value);
     const finder = await loadPose($('model').value, 'IMAGE');
     if (pack) label.textContent = 'Chargement du suivi en peloton (18 Mo la première fois)…';
-    const models = pack ? await loadPeople() : null;
+    const packing = pack ? await loadPack() : null;
     const started = performance.now();
     const past = startFrame ? old.rawFrames.slice(0, k0) : [];
     state.tracking = true;
-    const fresh = await (pack ? extractPack : extractPoses)(video, {
+    const fresh = await (pack ? packing.extractPack : extractPoses)(video, {
       landmarker,
       finder,
-      models,
+      models: packing?.models,
       past,
       fps: f,
       slow: slow(),
@@ -2633,6 +2667,7 @@ async function run({ from = null } = {}) {
           (done > 5 ? ` · encore ${Math.ceil(remaining)} s` : '');
       },
       onReread: (done, total, frame) => {
+        state.tracking = false; // le suivi est fini : toucher la vidéo ne corrige plus rien
         state.livePts = frame.pts;
         state.liveBox = null;
         render();
@@ -3095,6 +3130,8 @@ function renderReview() {
   ]
     .filter(Boolean)
     .join(' ');
+  // Quelqu'un d'autre a été suivi : c'est le moment de proposer l'autre suivi.
+  if ($('btnPackAgain')) $('btnPackAgain').hidden = !(off || doubt) || !packOk || !!state.frames?.some((f) => f.people);
   $('thumbStrip').replaceChildren(
     ...thumbs.map((th) => {
       const b = document.createElement('button');
@@ -3112,6 +3149,14 @@ function renderReview() {
     })
   );
 }
+
+// On se désigne à nouveau : le premier détecteur réunit parfois deux coureurs côte à côte dans un seul cadre.
+$('btnPackAgain')?.addEventListener('click', () => {
+  chooseSuivi('peloton');
+  showView('video');
+  video.currentTime = Math.min(video.duration - 1e-3, state.start);
+  setMode('pick');
+});
 
 function toggleThumb(th) {
   if (state.running || !state.rawFrames) return;

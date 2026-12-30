@@ -92,8 +92,10 @@ composants) est dans [DESIGN.md](DESIGN.md).
    prévient aussi quand la vitesse de la vidéo change en cours de route (ralenti d'iPhone incrusté à l'export).
 2. **Désigne-toi au départ** : touche « Me désigner ». Les coureurs présents sur l'image sont repérés et numérotés :
    touche ta vignette (ou ton cadre sur l'image). Pas encore au départ ? Avance d'abord avec la molette. Trop petit ?
-   Zoome, ou trace un cadre autour de toi. Tu passes derrière un mur, des tapis de saut, un panneau ? Mets la vidéo
-   à ce moment, touche « Obstacle » et peins-le du doigt : l'analyse saura que tu es caché là.
+   Zoome, ou trace un cadre autour de toi. D'autres coureurs tout près ? Coche « Peloton serré » sous les vignettes :
+   l'app les suit aussi, c'est plus lent mais elle te confond bien moins souvent avec eux. Tu passes derrière un mur,
+   des tapis de saut, un panneau ? Mets la vidéo à ce moment, touche « Obstacle » et peins-le du doigt : l'analyse
+   saura que tu es caché là.
 3. **Donne les distances** :
    - *Caméra libre* (téléphone à la main, panoramique, zoom) : ta taille et au moins deux **temps de
      passage**. Pour un 100, 200 ou 400 m, choisis la course et ton couloir, mets la vidéo au bon instant et touche
@@ -107,11 +109,10 @@ composants) est dans [DESIGN.md](DESIGN.md).
    l'athlète de près pendant l'analyse et l'écran reste allumé. Les résultats s'ouvrent sur le dossard. Pressé ? Tu
    peux te passer des étapes 2 et 3 (« Analyser sans passages ») : l'app suit alors le plus grand coureur, à
    l'échelle de ta taille.
-   D'autres coureurs passent tout près de toi ? Choisis d'abord le suivi « Peloton » dans cette étape : plus lent,
-   mais il te confond bien moins souvent avec eux.
 5. **Vérifie d'un coup d'œil qui a été suivi** : sous le dossard, « C'est bien toi partout ? » montre en vignettes
    la personne suivie du départ à l'arrivée. Touche celles où ce n'est pas toi : le passage est retiré des mesures, sans
-   relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses.
+   relancer l'analyse. Les vignettes marquées « à vérifier » sont celles que la relecture du suivi juge douteuses. Un
+   voisin a pris ta place ? « Refaire en « Peloton » », sous les vignettes, te laisse te désigner à nouveau.
 6. **Ajuste sans attendre** : changer ta taille, un temps de passage ou la course recalcule les résultats tout de
    suite, sans relire la vidéo. Pour repartir d'une autre personne, touche « Corriger le suivi » puis le bon coureur.
 7. **Compare tes séances** : chaque analyse est gardée sur ton appareil (les chiffres, jamais la vidéo), avec
@@ -220,7 +221,7 @@ relit le suivi à partir de toutes les personnes vues à chaque image, sans rien
 
 Le suivi ordinaire choisit l'athlète à chaque image, parmi les squelettes vus près de l'endroit où il est attendu. Dans
 un peloton, c'est ce choix qui échoue : caché un instant, l'athlète est remplacé par un voisin au maillot semblable. Le
-suivi « Peloton » (étape 4, réglage « Suivi ») raisonne autrement :
+suivi « Peloton » (« Peloton serré » quand tu te désignes, ou « Suivi » à l'étape 4) raisonne autrement :
 
 - **Chacun garde sa piste** (`js/pack.js`). Un détecteur donne le cadre de chaque personne autour de l'athlète, et
   chaque coureur est suivi, pas seulement lui. Quelqu'un vu en même temps que l'athlète, à côté de lui, est quelqu'un
@@ -233,8 +234,11 @@ suivi « Peloton » (étape 4, réglage « Suivi ») raisonne autrement :
   est gris. Au 60 m du banc, il trouve alors un squelette sur 90 % des images où le cadre est bon, au lieu de 35 %.
 - **Une correction vaut aussi pour le passé.** Toucher l'athlète dit que le suivi d'avant était faux : l'app remonte le
   temps depuis ce toucher et corrige les images jusqu'à l'endroit où l'erreur a commencé.
-- Les coureurs proposés par « C'est moi, ici » viennent du même détecteur : il sépare des coureurs côte à côte que
-  MediaPipe réunit parfois en un seul squelette. Les obstacles peints suivent les mêmes règles que le suivi ordinaire.
+- Les coureurs proposés quand tu te désignes viennent du même détecteur : il sépare des coureurs côte à côte que
+  MediaPipe réunit parfois en un seul squelette (juste après le départ du 60 m, il montre les cinq coureurs du groupe là
+  où MediaPipe donne deux cadres faux). Les obstacles peints suivent les mêmes règles que le suivi ordinaire.
+- Il marche aussi avec « Couloirs » : sur la vidéo de référence, la caméra retrouvée est la même, et la longueur des pas
+  aussi juste (2,8 cm d'erreur médiane au lieu de 2,7).
 
 Sur le banc (instants annotés justes / sur un autre coureur / manqués, mêmes départs que plus bas) :
 

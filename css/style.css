@@ -2243,6 +2243,7 @@ body:not(.has-video) .run-bar {
 .fold-body > .link-btn {
   margin-top: 8px;
   padding-left: 0;
+  text-align: left;
 }
 
 /* Planche d'une foulée en images clés. */
@@ -3200,6 +3201,13 @@ td {
     line-height: 1.3;
   }
 
+  /* « Peloton serré » et l'aide partagent une ligne : la vidéo ne perd presque rien. */
+  .stage.fs #packChip:not([hidden]) + .people-help {
+    flex: 1 1 0;
+    align-self: center;
+    min-width: 0;
+  }
+
   #markZone .wall-status {
     gap: 0 12px;
   }
@@ -3620,6 +3628,15 @@ td {
 
   .stage.fs :is(.people-help, .mark-hint.seen) {
     display: none;
+  }
+
+  /* « Peloton serré » au-dessus des vignettes, un peu plus petites : il reste visible quand elles sont nombreuses. */
+  .stage.fs #packChip {
+    order: -1;
+  }
+
+  .stage.fs .people-strip:has(+ #packChip:not([hidden])) .thumb.person {
+    max-width: 76px;
   }
 
   .mark-panel :is(.pass-presets .pill-btn, .passages li) {
