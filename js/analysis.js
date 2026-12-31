@@ -840,6 +840,10 @@ export function analyzeRun(frames, opts = {}) {
     const known = lanes ? seen && (finite(s.pace) ? s.pace > 1 : s.valid) : scaled ? seen && usual(s) : s.valid;
     s.lengthOk = known && finite(s.length) && !s.flags.some((f) => DIST_FLAGS.includes(f));
   }
+  if (scaled) {
+    evenOut(moving);
+    for (let i = 1; i < moving.length; i++) moving[i].step.length = dir * (moving[i].X - moving[i - 1].X);
+  }
   const lasting = lanes || scaled ? (s) => s.span : (s) => s.time;
   // Longueur des pas cachés. Avec une calibration au sol ou des couloirs, la distance parcourue pendant le trou est connue :
   // on la partage entre les pas. Sinon (échelle d'après la taille, caméra qui suit), elle est trop incertaine
@@ -1044,6 +1048,24 @@ export function analyzeRun(frames, opts = {}) {
 
   const confidence = rateConfidence({ s: summary, technique, panning, flagged, steps });
   return { ok: true, contacts: moving, allContacts: contacts, steps, hidden, speedCurve, summary, warnings, technique, confidence };
+}
+
+/**
+ * Les pieds ne suivent pas la même ligne : filmé de biais, l'un paraît toujours plus loin que l'autre, et un pas sur deux
+ * semble trop long. La moyenne d'un appui avec ses deux voisins (1-2-1) annule cet écart, sans changer ni la longueur
+ * moyenne ni son évolution. Une vraie différence entre gauche et droite disparaît avec lui : elle ne se mesure pas ainsi.
+ * (Seulement entre des pas sûrs : un appui en trop ou manqué fausserait ses voisins.)
+ */
+function evenOut(contacts) {
+  const X = contacts.map((c) => c.X);
+  const linked = (i) => !!contacts[i]?.step?.lengthOk; // pas sûr entre l'appui i - 1 et l'appui i
+  const off = X.map((x, i) => (linked(i) && linked(i + 1) ? (2 * x - X[i - 1] - X[i + 1]) / 4 : NaN));
+  contacts.forEach((c, i) => {
+    // Au bout d'une suite de pas sûrs : l'écart du voisin, en sens contraire.
+    if (finite(off[i])) c.X -= off[i];
+    else if (linked(i + 1) && finite(off[i + 1])) c.X += off[i + 1];
+    else if (linked(i) && finite(off[i - 1])) c.X += off[i - 1];
+  });
 }
 
 /** Milieu de l'appui, ou sa pose quand son décollage n'est pas vu. */

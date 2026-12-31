@@ -275,6 +275,28 @@ test('temps de passage : vitesse, longueur et fréquence justes, même sans une 
   close(short.s.speed, 7 / (short.passages[1].t - short.passages[0].t), 1e-9, 'vitesse sur 7 m');
 });
 
+test('temps de passage, filmé de biais : pas de fausse différence entre gauche et droite', () => {
+  // De biais, le pied le plus proche de la caméra paraît décalé le long de la piste : un pas sur deux semblait trop long.
+  for (const C of [[62, -9, 1.5], [14, -9, 1.5]]) {
+    const sim = simulateRun({ fps: 120, camera: { C }, follow: true, wobble: 0.01, noisePx: 2, seed: 3 });
+    const passages = [28, 44].map((d) => ({ t: sim.passageAt(d), d }));
+    const r = analyzeRun(stabilizeFrames(sim.frames), { H: null, athleteHeight: 0.86 / 0.49, passages });
+    assert.ok(r.ok, r.error);
+    const near = (c) => sim.truth.reduce((n, g, i) => (Math.abs(g.td - c.td) < Math.abs(sim.truth[n].td - c.td) ? i : n), 0);
+    const errs = r.contacts.flatMap((c, i) => {
+      const k = near(c);
+      if (!c.step?.lengthOk || near(r.contacts[i - 1]) !== k - 1) return [];
+      return [{ foot: c.foot, e: c.step.length / sim.truth[k - 1].len - 1 }];
+    });
+    assert.ok(errs.length >= 5, `${errs.length} pas comparés`);
+    assert.ok(errs.every(({ e }) => Math.abs(e) < 0.12), `longueur de chaque pas : ${errs.map(({ e }) => (100 * e).toFixed(0)).join(' ')} % d'écart`);
+    const mean = (foot) => errs.filter((x) => x.foot === foot).reduce((a, x, i, all) => a + x.e / all.length, 0);
+    assert.ok(Math.abs(mean('G') - mean('D')) < 0.03, `gauche ${mean('G')}, droite ${mean('D')}`);
+    // Appuis et longueurs vont ensemble : un pas = l'écart entre deux appuis.
+    r.contacts.slice(1).forEach((c, i) => assert.ok(Math.abs(Math.abs(c.X - r.contacts[i].X) - Math.abs(c.step.length)) < 1e-9));
+  }
+});
+
 test('vue de face : longueurs seulement avec des temps de passage', () => {
   // Téléphone posé au bord de la piste, l'athlète arrive face à lui (de 40 m à 10 m de distance).
   // Bruit du squelette faible ici : de face, le pied bouge très peu à l'image près de l'appui, et la

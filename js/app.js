@@ -2939,13 +2939,17 @@ function showResults(r, { open = true } = {}) {
     : s.lanes || splits
     ? inLang('Points\u00a0: vitesse du bassin pendant chaque pas, la plus fiable. Courbe\u00a0: la même image par image, qui ondule à chaque appui.', 'Dots: pelvis speed during each step, the most reliable. Curve: the same frame by frame, rising and falling with each contact.')
     : inLang('Points\u00a0: vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe\u00a0: position des hanches, plus détaillée mais plus bruitée.', 'Dots: speed measured on each step (length ÷ time), the most reliable. Curve: hip position, more detailed but noisier.');
-  $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);
+  const lengthCard = $('chartLength').closest('.chart-card');
+  lengthCard.hidden = !!s.estimated || !Number.isFinite(s.stepLength);
+  lengthCard.querySelector('figcaption p').textContent = splits
+    ? inLang("Distance entre deux appuis, lissée avec les pas voisins. Ne compare pas gauche et droite ici\u00a0: filmé de biais, un pied paraît plus loin que l'autre.", "Distance between two contacts, smoothed with the neighbouring steps. Don't compare left and right here: filmed at an angle, one foot looks further away than the other.")
+    : inLang('Distance entre deux appuis. Compare gauche et droite pour repérer une asymétrie.', 'Distance between two contacts. Compare left and right to spot an asymmetry.');
   renderCharts(r, { speed: $('chartSpeed'), length: $('chartLength'), contact: $('chartContact') });
   if (!$('chartsFold').dataset.init) {
     $('chartsFold').dataset.init = '1';
     $('chartsFold').open = matchMedia('(min-width: 960px)').matches; // sur ordinateur, la place ne manque pas
   }
-  $('chartsSum').textContent = [(s.estimated && !s.track) || noDist ? inLang('fréquence', 'step frequency') : inLang('vitesse', 'speed'), $('chartLength').closest('.chart-card').hidden ? '' : inLang('longueur de pas', 'step length'), inLang('temps de contact', 'contact time')].filter(Boolean).join(', ');
+  $('chartsSum').textContent = [(s.estimated && !s.track) || noDist ? inLang('fréquence', 'step frequency') : inLang('vitesse', 'speed'), lengthCard.hidden ? '' : inLang('longueur de pas', 'step length'), inLang('temps de contact', 'contact time')].filter(Boolean).join(', ');
   renderTable(r);
   renderTechnique(r);
   renderConfidence(r);

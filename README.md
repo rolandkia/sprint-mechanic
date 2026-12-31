@@ -314,6 +314,32 @@ sur des courses aux repères connus.
 Quand les distances d'après la taille sortent des longueurs humaines (pas de 5 m, vitesse au-delà de 12,5 m/s),
 elles ne sont plus affichées du tout : l'app demande des temps de passage plutôt que de montrer des chiffres faux.
 
+### Caméra libre : l'échelle calée sur les temps de passage
+
+L'échelle d'après la taille est corrigée pour que le bassin parcoure la bonne distance entre le premier et le dernier
+repère (vue de face, ou pas incohérents entre eux : longueur = vitesse du tronçon × durée d'un pas).
+
+- **Vitesse moyenne** : distance ÷ temps entre les repères, même si la durée d'aucun pas n'est sûre (départ à 60 i/s).
+- **Longueur et fréquence** : tous les pas mesurés entre les repères comptent. La durée d'un pas est sa longueur divisée par
+  la vitesse du bassin pendant ces mêmes pas ; lue sur les appuis, elle est moins sûre, le premier étant souvent coupé par
+  le début de la zone.
+- **Vitesse max** : celle tenue pendant une seconde entre les repères, ou celle du tronçon le plus rapide si elle est
+  plus haute.
+- **Gauche et droite ne se comparent pas** : filmé de biais, un pied paraît toujours plus loin que l'autre, et un pas sur
+  deux semble trop long. La place de chaque appui est moyennée avec celles de ses deux voisins (1-2-1), ce qui annule cet
+  écart ; une vraie différence disparaît avec lui. Le mode « Couloirs », lui, la mesure.
+
+Sur la vraie course de 43 m vérifiée appui par appui (60 i/s), écart moyen avec les vraies valeurs :
+
+| | Avant ces règles | Avec |
+|---|---|---|
+| Vitesse moyenne (60 essais, repères au hasard) | 7,6 %, et « — » au départ | exacte |
+| Longueur de pas moyenne | 9,8 % (13,3 % si l'athlète est caché 0,5 s) | 1,1 % (2,9 %) |
+| Fréquence | 5,8 % (19,1 %) | 1,1 % (3,1 %) |
+| Longueur d'un pas seul | 13 % | 8 % |
+| Vitesse d'un pas seul | 22 %, et plus d'un pas sur deux sans valeur | 11 % |
+| Vitesse max | 5,5 %, parfois sous la moyenne | 1,7 % |
+
 ### Ligne droite : la caméra calée sur les couloirs
 
 La taille de l'athlète donne une échelle approximative : sur la première vidéo vérifiée appui par appui, la longueur
@@ -409,7 +435,7 @@ l'app sur un réseau lent.
 | Mesure | Caméra fixe + plots, 240 i/s | Couloirs, téléphone qui pivote | Caméra libre + temps de passage |
 |---|---|---|---|
 | Appuis détectés | tous, sans fausse détection | tous de côté | tous de côté ; vue de face plus fragile |
-| Longueur de pas | ±1 à 3 cm | ±2 à 6 cm (une vraie vidéo entière) | ±5 à 10 % |
+| Longueur de pas | ±1 à 3 cm | ±2 à 6 cm (une vraie vidéo entière) | ±1 à 3 % en moyenne, ±5 à 10 % pour un pas seul |
 | Vitesse | ±3 à 5 % par pas, ±0,3 % en moyenne | ±1 à 3 % en moyenne | exacte par tronçon si les passages le sont |
 | Temps de contact | ±8 à 14 ms | comme en caméra libre | ±10 à 20 ms de 30 à 60 i/s, sans biais |
 
