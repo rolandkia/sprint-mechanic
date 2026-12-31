@@ -4,9 +4,9 @@
 30 à 240 i/s), en la comparant à une référence. À la fin, une phrase publiable du type « temps de contact :
 +3 ms en moyenne, 95 % des écarts entre −12 et +18 ms à 240 i/s, sur 160 appuis de 5 athlètes ».
 
-Aujourd'hui, rien n'a encore été mesuré sur de vraies courses : les temps de contact « à une fraction d'image
-près » ne sont vérifiés que sur la course simulée. Tant que ce protocole n'a pas tourné, l'app ne doit afficher
-aucune promesse de précision.
+Aujourd'hui, l'app n'a été comparée à aucun système de référence. Une seule vraie course (43 m, 60 i/s) a été vérifiée
+appui par appui, à l'œil : la longueur des pas y est bonne, les temps de contact environ 20 ms trop courts. Tant que ce
+protocole n'a pas tourné, l'app ne doit afficher aucune promesse de précision.
 
 ## Ce qu'on compare, et contre quoi
 

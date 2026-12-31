@@ -4,7 +4,7 @@
 set -e
 BASE="${1:-http://localhost:8000}"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/images"
 
 shot() { # nom largeur hauteur adresse largeur_finale
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \

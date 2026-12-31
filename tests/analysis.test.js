@@ -300,7 +300,7 @@ test('temps de passage, filmé de biais : pas de fausse différence entre gauche
 test('vue de face : longueurs seulement avec des temps de passage', () => {
   // Téléphone posé au bord de la piste, l'athlète arrive face à lui (de 40 m à 10 m de distance).
   // Bruit du squelette faible ici : de face, le pied bouge très peu à l'image près de l'appui, et la
-  // détection des appuis devient fragile dès que l'athlète est petit (limite assumée, voir README).
+  // détection des appuis devient fragile dès que l'athlète est petit (limite assumée, voir docs/suivi-et-precision.md).
   const opts = { fps: 120, camera: { C: [66, 1.6, 1.3], yawDeg: -90 }, noisePx: 0.5, seed: 31 };
   const sim = simulateRun(opts);
   const sans = analyzeRun(sim.frames, { H: null, athleteHeight: 0.86 / 0.49 });

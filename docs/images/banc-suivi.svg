@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="318" viewBox="0 0 900 318" font-family="Helvetica, Arial, sans-serif"><rect width="900" height="318" fill="#fff"/>
+<text x="20" y="28" font-size="17" fill="#0b0c0e" text-anchor="start" font-weight="600">Instants où l'app suit la bonne personne</text>
+<text x="20" y="72" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">300 m de nuit, 53 instants annotés</text>
+<text x="238" y="103" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Premier essai</text>
+<text x="258" y="103" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">0 sur 53</text>
+<text x="238" y="133" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Départ accroupi, haut blanc</text>
+<path d="M250 118h154.49056603773585q4 0 4 4v12q0 4 -4 4h-154.49056603773585z" fill="#1f66d1"/>
+<text x="416.49056603773585" y="133" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">15 sur 53</text>
+<text x="238" y="163" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Reprise en mosaïque</text>
+<path d="M250 148h503.1698113207547q4 0 4 4v12q0 4 -4 4h-503.1698113207547z" fill="#1f66d1"/>
+<text x="765.1698113207547" y="163" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">48 sur 53</text>
+<text x="238" y="193" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Prévision pendant les pertes</text>
+<path d="M250 178h524.3018867924528q4 0 4 4v12q0 4 -4 4h-524.3018867924528z" fill="#1f66d1"/>
+<text x="786.3018867924528" y="193" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">50 sur 53</text>
+<text x="20" y="234" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">Six vidéos, 12 passages, 373 instants</text>
+<text x="238" y="265" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Suivi simple</text>
+<path d="M250 250h414.8739946380697q4 0 4 4v12q0 4 -4 4h-414.8739946380697z" fill="#1f66d1"/>
+<text x="676.8739946380697" y="265" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">279 sur 373</text>
+<text x="238" y="295" font-size="14" fill="#474c54" text-anchor="end" font-weight="400">Suivi « Peloton »</text>
+<path d="M250 280h513.9624664879357q4 0 4 4v12q0 4 -4 4h-513.9624664879357z" fill="#1f66d1"/>
+<text x="775.9624664879357" y="295" font-size="14" fill="#0b0c0e" text-anchor="start" font-weight="600">345 sur 373</text>
+</svg>

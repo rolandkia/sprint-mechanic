@@ -28,10 +28,38 @@ Analyse automatique appui par appui depuis une simple vidéo de téléphone, y c
 
 - Site statique (HTML/CSS/JS sans étape de construction), hébergé sur Vercel, dépôt GitHub `rolandkia/sprint-mechanic`.
 - Squelette : MediaPipe Pose (CDN jsDelivr, modèle Google), exécuté dans le navigateur ; graphiques : Chart.js.
-- Deux modes de distances : « caméra libre » (taille de l'athlète + temps de passage) et « caméra fixe + plots » (homographie de la piste).
-- Mesures : appuis (pied gauche/droit), longueur et durée de pas, fréquence, vitesse par pas et par tronçon, temps de contact et de vol, temps de passage, export CSV.
-- Limites connues : temps de contact approximatifs sous 100 i/s ; suivi perdu quand l'athlète est caché ; vue de face peu fiable pour les appuis lointains ; 3 000 images max par analyse.
+- Trois modes de distances : « caméra libre » (taille de l'athlète + temps de passage), « couloirs » (caméra calée sur les lignes de la piste, en ligne droite) et « caméra fixe » (4 plots, homographie de la piste).
+- Deux suivis : simple (par défaut) et « Peloton » (détecteur de personnes et signature d'apparence, WebGPU).
+- Mesures : appuis (pied gauche/droit), longueur et durée de pas, fréquence, vitesse par pas et par tronçon, temps de contact et de vol, temps de passage, technique à la pose du pied, export CSV et vidéo annotée (MP4).
+- Limites connues : temps de contact approximatifs sous 100 i/s ; appuis estimés, et non mesurés, quand l'athlète est caché ; vue de face peu fiable pour les appuis lointains ; 3 000 images max par analyse.
 - Langues : français et anglais. Celle du navigateur si c'est le français, sinon l'anglais ; le bouton « EN » / « FR » de la barre d'app en change.
+
+## L'interface en bref
+
+L'interface se lit comme un **dossard** : noir sur blanc, pour le plein soleil, avec un seul objet dessiné, la
+feuille épinglée qui porte tes chiffres clés.
+
+- **Le dossard** : le chiffre principal en très grand (le temps si tu as donné tes passages, sinon la vitesse ou
+  la fréquence), puis trois lignes libellé-valeur et la confiance, sur 5, dans le bandeau.
+- **Trois couleurs, trois métiers** : le bouton noir est à toucher, le jaune fluo montre ce qui est choisi ou fait,
+  le rouge signale une erreur. Le pied gauche est bleu et le pied droit orange, partout : vidéo, frise, graphiques,
+  tableau, vidéo exportée (une paire que les daltoniens distinguent aussi).
+- **Un seul bouton dit la suite** : « Me désigner », puis « Marquer mes passages », « Lancer l'analyse », « Voir mes
+  résultats ». Sur ordinateur, il reste visible avec la vidéo, la fiche du pas et les commandes, sans défiler.
+- **Sur téléphone, tout se fait dans la vidéo en grand** : te désigner, marquer tes passages, lancer l'analyse,
+  revoir tes appuis. Une **molette** sous l'image avance d'une image par cran ; ◀ et ▶ maintenus font défiler. Sur
+  ordinateur, les flèches du clavier font de même.
+- **La frise des appuis**, sous le dossard : un trait par appui à son instant, hachures là où tu n'es pas visible. Un
+  toucher sur la frise, ou sur une ligne du tableau, ouvre la vidéo sur cet appui.
+- **Le reste est replié** : vérification du suivi, confiance, temps de passage, technique, graphiques, tableau et
+  séances tiennent chacun sur une ligne avec son résumé, et se déplient au besoin. Sur ordinateur, le dossard
+  reste collé à gauche et les graphiques sont dépliés.
+- **Les étapes** forment un accordéon : celle à faire est dépliée, les autres se résument en une ligne
+  (« 50 i/s », « athlète choisi », « 2 passages · 200 m »).
+- **Un chiffre qui change** après une correction (vignette retirée, passage ajouté) reste passé au surligneur
+  jusqu'au calcul suivant.
+
+Les trois onglets ne changent pas : Vidéo, Résultats, Conseils. Le détail du système visuel est dans [DESIGN.md](DESIGN.md).
 
 ## Brand Commitments
 
