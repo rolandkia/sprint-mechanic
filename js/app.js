@@ -2836,7 +2836,7 @@ function showResults(r, { open = true } = {}) {
           ? inLang('calé sur tes temps de passage', 'scaled from your split times')
           : inLang("échelle d'après ta taille", 'scaled from your height');
   // (Le nom de la course est déjà en tête du dossard.)
-  $('resultsMeta').textContent = inLang(`${s.lanes ? s.measuredLengths : s.validSteps} pas mesurés · ${source} · ${fmt(s.fps, 0)}\u00a0images/s`, `${s.lanes ? s.measuredLengths : s.validSteps} steps measured · ${source} · ${fmt(s.fps, 0)}\u00a0frames/s`);
+  $('resultsMeta').textContent = inLang(`${s.countedSteps} pas mesurés · ${source} · ${fmt(s.fps, 0)}\u00a0images/s`, `${s.countedSteps} steps measured · ${source} · ${fmt(s.fps, 0)}\u00a0frames/s`);
 
   // En tête : le temps de course quand les passages le donnent, sinon la vitesse moyenne.
   const splits = s.splits;
@@ -2863,7 +2863,7 @@ function showResults(r, { open = true } = {}) {
         inLang('Vitesse max', 'Top speed'),
         approx + fmt(s.vmax, 2),
         'm/s',
-        s.track || s.lanes?.vmaxAt ? inLang(`tenue sur 1 s${(s.track || s.lanes).vmaxAt ? `, vers ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}`, `held for 1 s${(s.track || s.lanes).vmaxAt ? `, around ${fmt((s.track || s.lanes).vmaxAt.d, 0)} m` : ''}`) : s.estimated ? inLang('tronçon le plus rapide', 'fastest section') : '',
+        s.vmaxAt ? inLang(`tenue sur 1 s, vers ${fmt(s.vmaxAt.d, 0)} m`, `held for 1 s, around ${fmt(s.vmaxAt.d, 0)} m`) : splits ? inLang('tronçon le plus rapide', 'fastest section') : '',
         false,
         cf.vmax
       )
@@ -2936,7 +2936,7 @@ function showResults(r, { open = true } = {}) {
     ? inLang('Courbe\u00a0: ta vitesse le long de la piste, d’après sa géométrie et tes temps de passage. Points\u00a0: la même vitesse à chaque pas.', 'Curve: your speed along the track, based on its geometry and your split times. Dots: the same speed at each step.')
     : s.estimated
     ? inLang("Nombre de pas par seconde, mesuré pas à pas. La vitesse, elle, est connue par tronçon (tableau des temps de passage) : ajoute des passages intermédiaires pour suivre son évolution.", 'Steps per second, measured step by step. Speed itself is known per section (see the split times table): add intermediate splits to see how it changes.')
-    : s.lanes
+    : s.lanes || splits
     ? inLang('Points\u00a0: vitesse du bassin pendant chaque pas, la plus fiable. Courbe\u00a0: la même image par image, qui ondule à chaque appui.', 'Dots: pelvis speed during each step, the most reliable. Curve: the same frame by frame, rising and falling with each contact.')
     : inLang('Points\u00a0: vitesse mesurée sur chaque pas (longueur ÷ durée), la plus fiable. Courbe\u00a0: position des hanches, plus détaillée mais plus bruitée.', 'Dots: speed measured on each step (length ÷ time), the most reliable. Curve: hip position, more detailed but noisier.');
   $('chartLength').closest('.chart-card').hidden = !!s.estimated || !Number.isFinite(s.stepLength);

@@ -211,6 +211,70 @@ test('caméra mobile + temps de passage : échelle corrigée', () => {
   assert.ok(Math.abs(r.summary.splits[0].speed - 20 / (passages[1].t - passages[0].t)) < 1e-9);
 });
 
+test('temps de passage : vitesse, longueur et fréquence justes, même sans une seule durée de pas connue', () => {
+  const run = (marks, { change = () => {}, ...opts } = {}) => {
+    const sim = simulateRun({ fps: 60, camera: { C: [40, -12, 1.5] }, follow: true, wobble: 0.01, noisePx: 2, seed: 22, nSteps: 20, ...opts });
+    const passages = marks.map((d) => ({ t: sim.passageAt(d), d: d - marks[0] }));
+    change(sim.frames, sim.truth);
+    const frames = sim.frames.filter((f) => f.t > passages[0].t - 0.3 && f.t < passages.at(-1).t + 0.3);
+    const r = analyzeRun(stabilizeFrames(frames), { H: null, athleteHeight: 0.86 / 0.49, passages });
+    assert.ok(r.ok, r.error);
+    assert.ok(!r.summary.estimated, 'pas mesurés un à un');
+    // Pas réels entre deux instants, d'un milieu d'appui au suivant.
+    const mid = sim.truth.map((g) => (g.td + g.to) / 2);
+    const real = (t0, t1) => {
+      const ks = mid.map((_, i) => i).filter((i) => i + 1 < mid.length && (mid[i] + mid[i + 1]) / 2 >= t0 && (mid[i] + mid[i + 1]) / 2 <= t1);
+      const last = ks.at(-1) + 1;
+      return { length: (sim.truth[last].X - sim.truth[ks[0]].X) / ks.length, frequency: ks.length / (mid[last] - mid[ks[0]]) };
+    };
+    return { r, s: r.summary, truth: sim.truth, real, passages };
+  };
+  const close = (v, real, part, what) => assert.ok(Math.abs(v / real - 1) < part, `${what} : ${v} au lieu de ${real}`);
+  // Chaque pose de pied est cachée : on voit tous les appuis, mais aucune durée de pas n'est sûre (départ filmé à 60 i/s).
+  const unsure = (frames, truth) => {
+    for (const g of truth) for (const f of frames) if (f.t > g.td - 0.1 && f.t < g.td + 0.02) f.pts = null;
+  };
+
+  for (const change of [undefined, unsure]) {
+    const what = change ? 'durées inconnues' : 'durées connues';
+    const { r, s, truth, real, passages: [a, b] } = run([30, 46], { change });
+    assert.ok(change ? s.validSteps === 0 : s.validSteps >= 4, `${s.validSteps} durées connues`);
+    assert.ok(s.countedSteps >= 5, `${s.countedSteps} pas comptés`);
+    assert.ok(Math.abs(s.speed - b.d / (b.t - a.t)) < 1e-9, `vitesse ${s.speed}`);
+    close(s.stepLength, real(a.t, b.t).length, 0.03, `longueur, ${what}`);
+    close(s.frequency, real(a.t, b.t).frequency, 0.03, `fréquence, ${what}`);
+    close(s.stepLength * s.frequency, s.speed, 1e-9, 'longueur × fréquence');
+    // Vitesse max : tenue sur 1 s, entre les deux repères, et jamais plus basse que la moyenne.
+    assert.ok(s.vmaxAt && s.vmax >= s.speed && s.vmax < 1.15 * s.speed, `vitesse max ${s.vmax}, moyenne ${s.speed}`);
+    assert.ok(s.vmaxAt.d > 0 && s.vmaxAt.d < b.d, `vitesse max à ${s.vmaxAt.d} m`);
+    // Vitesse de chaque pas : celle du bassin, connue même quand la durée du pas ne l'est pas.
+    for (const { step, td } of r.contacts.filter((c) => c.step?.lengthOk)) {
+      const k = truth.reduce((n, g, i) => (Math.abs(g.td - td) < Math.abs(truth[n].td - td) ? i : n), 0);
+      close(step.speed, truth[k - 1].speed, 0.12, `vitesse du pas à ${step.t.toFixed(2)} s, ${what}`);
+    }
+  }
+
+  // Trois repères : chaque tronçon a sa vitesse, sa longueur et sa fréquence.
+  const three = run([28, 40, 54], { change: unsure });
+  for (const sp of three.s.splits) {
+    close(sp.speed * sp.stepTime, three.real(sp.t0, sp.t1).length, 0.05, `longueur de ${sp.from} à ${sp.to} m`);
+    close(1 / sp.stepTime, three.real(sp.t0, sp.t1).frequency, 0.05, `fréquence de ${sp.from} à ${sp.to} m`);
+  }
+  assert.ok(three.s.vmax >= Math.max(...three.s.splits.map((sp) => sp.speed)), 'vitesse max sous celle d’un tronçon');
+
+  // Caché 0,6 s au milieu : les pas vus suffisent.
+  const gone = run([28, 48], { change: (frames) => { for (const f of frames) if (f.t > 1.5 && f.t < 2.1) f.pts = null; } });
+  const seen = gone.real(gone.passages[0].t, gone.passages[1].t);
+  assert.ok(gone.s.hiddenSteps >= 2, `${gone.s.hiddenSteps} pas cachés`);
+  close(gone.s.stepLength, seen.length, 0.04, 'longueur, un passage caché');
+  close(gone.s.frequency, seen.frequency, 0.04, 'fréquence, un passage caché');
+
+  // Repères à moins d'une seconde l'un de l'autre : pas de vitesse max, la moyenne suffit.
+  const short = run([32, 39]);
+  assert.ok(Number.isNaN(short.s.vmax) && !short.s.vmaxAt, `vitesse max ${short.s.vmax}`);
+  close(short.s.speed, 7 / (short.passages[1].t - short.passages[0].t), 1e-9, 'vitesse sur 7 m');
+});
+
 test('vue de face : longueurs seulement avec des temps de passage', () => {
   // Téléphone posé au bord de la piste, l'athlète arrive face à lui (de 40 m à 10 m de distance).
   // Bruit du squelette faible ici : de face, le pied bouge très peu à l'image près de l'appui, et la
